@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.wrangler/
+.DS_Store
+
+# The APK is copied in at deploy time by scripts/pack-apk.sh. Never commit it.
+public/downloads/*.apk

@@ -1,0 +1,9 @@
+name = "subtrack-site"
+compatibility_date = "2026-10-01"
+pages_build_output_dir = "dist"
+
+# The APK is served from R2 through functions/downloads/[[path]].js.
+# Create the bucket once: npx wrangler r2 bucket create subtrack-downloads
+[[r2_buckets]]
+binding = "DOWNLOADS"
+bucket_name = "subtrack-downloads"

@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "subtrack-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd subtrack/app && npx expo start --web --port 8081"],
+      "port": 8081
+    },
+    {
+      "name": "subtrack-site",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["subtrack/site/scripts/serve.mjs"],
+      "port": 4173
+    }
+  ]
+}

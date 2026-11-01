@@ -1,0 +1,13 @@
+{
+  "name": "subtrack-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Marketing site and APK download for subtrack (Android)",
+  "scripts": {
+    "pack": "./scripts/pack-apk.sh",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/serve.mjs 4173",
+    "dev": "npx wrangler pages dev dist",
+    "deploy": "npm run pack && npm run build && npx wrangler pages deploy dist --project-name subtrack-site --commit-dirty=true && npx wrangler r2 object put subtrack-downloads/$(node -p \"require('./public/downloads/latest.json').file\") --file public/downloads/$(node -p \"require('./public/downloads/latest.json').file\") --content-type application/vnd.android.package-archive --remote"
+  }
+}
