@@ -1,0 +1,29 @@
+import type { Subscription } from './types';
+
+type Charge = { date: string; amount: number };
+// Reminders are a phone setting, not data about your subscriptions, so they aren't exported.
+export type ExportData = { subscriptions: Subscription[]; history: Record<string, Charge[]> };
+
+const csvCell = (v: string | number) => {
+  const s = String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** One row per subscription, in the columns a spreadsheet user expects. */
+export function toCsv({ subscriptions }: ExportData) {
+  const head = ['Name', 'Amount (GHS)', 'Repeats', 'Next charge', 'Paid from', 'Category'];
+  const rows = subscriptions.map((s) => [s.name, s.amount, s.cycle, s.nextCharge, s.sourceLabel, s.category]);
+  return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
+}
+
+/** One row per payment, oldest first. */
+export function spendingCsv(list: { date: string; name: string; amount: number; category: string; source: string; note?: string }[], label: (category: string) => string) {
+  const head = ['Date', 'Paid to', 'Amount (GHS)', 'Category', 'Paid from', 'Note'];
+  const rows = [...list].sort((a, b) => a.date.localeCompare(b.date)).map((e) => [e.date, e.name, e.amount, label(e.category), e.source, e.note ?? '']);
+  return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
+}
+
+/** Everything, structured: subscriptions with their charge history. */
+export function toJson({ subscriptions, history }: ExportData) {
+  return JSON.stringify({ exportedFrom: 'subtrack', subscriptions: subscriptions.map((s) => ({ ...s, charges: history[s.id] ?? [] })) }, null, 2);
+}

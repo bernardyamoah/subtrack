@@ -1,0 +1,29 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { cedi, cediShort, setMasked, setShowDollars, shownAs } from '../money.ts';
+
+test('amounts show in cedis by default', () => {
+  setShowDollars(null);
+  assert.equal(cedi(1863), 'GH₵ 1,863');
+  assert.equal(cediShort(834), '₵834');
+});
+
+test('in dollars: converted at the rate, cents under $100', () => {
+  setShowDollars(11.67);
+  assert.equal(cedi(24), 'US$ 2.06');
+  assert.equal(cedi(1863), 'US$ 160');
+  assert.equal(cediShort(834), '$71.47');
+  assert.equal(shownAs().prefix, 'US$ ');
+  setShowDollars(null);
+});
+
+test('hidden amounts keep the currency but hide the figure', () => {
+  setMasked(true);
+  assert.equal(cedi(500), 'GH₵ ••••');
+  setShowDollars(11.67);
+  assert.equal(cediShort(500), '$••••');
+  setShowDollars(null);
+  setMasked(false);
+});

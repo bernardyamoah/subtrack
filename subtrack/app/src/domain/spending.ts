@@ -1,0 +1,293 @@
+import type { PaymentSource, Transaction } from './types';
+
+// The spending log: every debit we read, plus what you log by hand. Subscriptions stay the
+// headline; this is the wider picture around them. Pure functions only (tested in node).
+
+/** One payment in the log. Parsed fields only: the message text itself is never stored. */
+export type Expense = {
+  id: string;
+  date: string; // ISO day
+  amount: number; // cedis
+  /** Category id; 'to-sort' until it's filed. */
+  category: string;
+  /** Normalised merchant from the SMS ("SHOPRITE ACCRA MALL"). */
+  merchant?: string;
+  /** What the row shows: the plan's name, a title-cased merchant, or the category. */
+  name: string;
+  note?: string;
+  source: PaymentSource | 'cash';
+  origin: 'sms' | 'manual';
+  /** Set when it's a tracked subscription's charge. */
+  subId?: string;
+  /** A known service's brand (its logo), tracked or not. */
+  brand?: string;
+  /** A dollar charge: what it cost in dollars (the amount is converted, so it's approximate). */
+  usd?: number;
+  /** The SMS transaction reference, so one debit is never counted twice. */
+  ref?: string;
+  /** True once you've filed or edited it yourself: a later rule doesn't move it. */
+  edited?: boolean;
+};
+
+export const TO_SORT = 'to-sort';
+export const SUBSCRIPTIONS = 'subscriptions';
+export const CASH = 'cash';
+export const FEES = 'fees';
+
+// Statement names we can file without asking, matched on the normalised merchant.
+// Anything not here (people, small shops) goes to To sort; your own rules come first.
+const known: [RegExp, string][] = [
+  [/\b(SHOPRITE|MELCOM|MAX ?MART|PALACE|CHINA MALL|GAME STORES?|KOALA|SUPERMARKET|MARKET|MART)\b/, 'groceries'],
+  [/\b(KFC|PAPAYE|CHICKEN REPUBLIC|PIZZA|BURGER|STARBITES|CAFE|COFFEE|RESTAURANT|CHOP ?BAR|CHOPSHOP|SHAWARMA|EATERY|KITCHEN|GLOVO|JUMIA FOOD)\b/, 'eating-out'],
+  [/\b(BOLT|UBER|YANGO|SHELL|TOTALENERGIES|TOTAL|GOIL|STAR OIL|STC|VIP|METRO MASS|FUEL)\b/, 'transport'],
+  // MoMo sends airtime and data bought for yourself as a payment "to MTN".
+  [/^(MTN|TELECEL|AT)$/, 'data'],
+  // Wallet-to-bank and wallet-to-wallet pushes move money; they aren't a purchase.
+  [/PUSH\b/, 'transfers'],
+  [/\b(AIRTIME|BUNDLE|DATA|TOPUP\w*)\b/, 'data'],
+  // Money sent to a bank from the wallet (usually your own account there).
+  [/\bBANK$/, 'transfers'],
+  [/\b(ECG|GWCL|GHANA WATER|ELECTRICITY|PREPAID|NEDCO|ZOOMLION)\b/, 'bills'],
+  [/\b(PHARMACY|CHEMIST|HOSPITAL|CLINIC|NHIS|LAB|DIAGNOSTIC)\b/, 'health'],
+  [/\b(CHURCH|TITHE|OFFERING|MOSQUE|MINISTR(Y|IES)|FOUNDATION|CHARITY)\b/, 'giving'],
+  [/\b(SALON|BARBER|SPA)\b/, 'personal'],
+  [/\bBANK FEE\b/, 'fees'],
+  [/^CASH WITHDRAWAL$/, 'cash'],
+  [/\b(PETRA|DATABANK|ACHIEVE|INVESTMENTS?|SECURITIES|PENSIONS?|SUSU)\b/, 'savings'],
+];
+
+// Payment gateways stand between you and many different shops: their name says nothing about
+// what was bought, so "always file it here" would be wrong for them.
+const GATEWAYS = /\b(PAYSTACK|BLUPAY|CELLULANT|ZEEPAY\w*|EPAYMENT|PAWAPAY|EXPRESSPAY|ONEWALLET|PALMPAY|HUBTEL|GHQR|OVA|TEKPAY|PAYSWITCH|QUICKPAY|DIRECTPAY|MERCHANT \d+|MOMO POS|\w+ INV)\b/;
+export const isGateway = (merchant?: string) => !!merchant && GATEWAYS.test(merchant);
+
+// Words a business name has and a person's name doesn't.
+const BUSINESS =
+  /\b(ENTERPRISES?|TRADING|VENTURES?|MINI|MART|SHOPS?|STORES?|LTD|LIMITED|COMPANY|SERVICES?|TECH\w*|BANK|MOMO|POS|INV|MERCHANT|\w*PAY|CHURCH|MINISTR\w*|SECURITIES|FUND|CAPITAL|INSURANCE|HOSPITAL|PHARMACY|CHEMIST|SCHOOL|ACADEMY|RESTAURANT|KITCHEN|CAFE|GHANA|NETWORKS?|EMPIRE|LOG|CASH|GLOBAL|INTERNATIONAL|CONSULT\w*|AGENCY|GROUP|HOLDINGS|SOLUTIONS|SYSTEMS|MOTORS?|ELECTRONICS|FASHION|BOUTIQUE|SALON|HOTEL|LODGE|FARMS?|FOODS?|COLLECTIONS?|CENTRE|CENTER|ASSOCIATES|PLUS|PRO|PRIME|PREMIUM|ONE|GYM|BROADBAND|BUNDLE|DATA|AIRTIME|TOPUP\w*|WITHDRAWAL|FEE)\b/;
+
+/**
+ * A payment to a person ("JENNIFER SAMUEL"): two to five plain words, none of them a business
+ * word. Money sent to people is a transfer, never a subscription.
+ */
+export const isPerson = (merchant: string) => {
+  const words = merchant.trim().split(/\s+/);
+  return words.length >= 2 && words.length <= 5 && words.every((w) => /^[A-Z][A-Z'-]+$/.test(w)) && !BUSINESS.test(merchant) && !GATEWAYS.test(merchant);
+};
+
+/** The category a merchant files under: your rule first, then what we know, then people under Transfers, else To sort. */
+export function categorise(merchant: string, rules: Record<string, string>): string {
+  if (rules[merchant]) return rules[merchant];
+  return known.find(([re]) => re.test(merchant))?.[1] ?? (isPerson(merchant) || merchant === 'OTHER NETWORKS' ? 'transfers' : TO_SORT);
+}
+
+/**
+ * Could repeat payments to this merchant be a subscription? Not when it's a person, a payment
+ * gateway, your own transfer, a bank fee or cash, or a place already filed as everyday
+ * spending (food, fuel, savings, giving…). Known services are let through before this.
+ */
+const NOT_PLANS = new Set(['groceries', 'eating-out', 'transport', 'transfers', 'giving', 'fees', 'cash', 'savings', 'health', 'personal', 'bills']);
+export const couldBePlan = (merchant: string) => !isGateway(merchant) && !/\bBANK\b/.test(merchant) && !NOT_PLANS.has(categorise(merchant, {}));
+
+// Initialisms stay in capitals: "KFC Accra Mall", "ECG Prepaid", not "Kfc", "Ecg".
+const ACRONYMS = new Set(['OVA', 'POS', 'MTN', 'ECG', 'GCB', 'NHIS', 'GWCL', 'STC', 'VIP', 'ATM', 'UBA', 'GTB', 'SG', 'DSTV', 'AT']);
+const SMALL = new Set(['OF', 'AND', 'THE', 'FOR', 'AT', 'IN']);
+/**
+ * Gateway payments ("OVA", "TekPay") get the shop's name from a processor's receipt for the
+ * same amount on the same day. Each receipt names one payment.
+ */
+export function nameFromReceipts<T extends { merchant: string; amount: number; date: string }>(txs: T[], receipts: { amount: number; date: string; shop: string }[]): T[] {
+  const left = [...receipts];
+  return txs.map((t) => {
+    if (!isGateway(t.merchant)) return t;
+    const i = left.findIndex((r) => r.amount === t.amount && r.date === t.date);
+    if (i < 0) return t;
+    const [r] = left.splice(i, 1);
+    return { ...t, merchant: r.shop };
+  });
+}
+
+/** "SHOPRITE ACCRA MALL" → "Shoprite Accra Mall"; "KFC ACCRA MALL" → "KFC Accra Mall". */
+export const titleCase = (merchant: string) =>
+  merchant
+    .split(' ')
+    .map((w, i) => (ACRONYMS.has(w) || (w.length > 1 && !/[AEIOUY]/.test(w)) ? w : i && SMALL.has(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase()))
+    .join(' ');
+
+/** A stable id for a debit: its reference when the message had one, else what it was. */
+export const idFor = (t: Transaction) => (t.reference ? `sms-${t.source}-${t.reference}` : `sms-${t.source}-${t.date}-${t.merchant}-${t.amount}`.replace(/\s+/g, '_'));
+
+/**
+ * One payment, one entry. The same text can end up as two entries when the way entries are
+ * keyed changes (older versions keyed some texts by day, place and amount; now by the
+ * transaction number), so this folds them together:
+ * - entries from the same wallet with the same transaction number are one payment;
+ * - on the same day, place and amount, an entry without a transaction number is the same
+ *   payment as one with it (two different numbers are two real payments, and both stay).
+ * What you changed on a dropped copy (category, note, name) moves to the one that stays, and
+ * a dropped payment's fee entry goes with it. Manual entries are never touched.
+ */
+export function dedupe(list: Expense[]): Expense[] {
+  const groups = new Map<string, Expense[]>();
+  for (const e of list) {
+    if (e.origin !== 'sms' || e.id.endsWith('-fee') || !e.merchant) continue;
+    const k = `${e.source}|${e.date}|${e.merchant}|${e.usd ?? e.amount}`;
+    groups.set(k, [...(groups.get(k) ?? []), e]);
+  }
+  const drop = new Set<string>();
+  const carry = new Map<string, Expense>();
+  // Same wallet, same transaction number: one payment, even if its name changed in between.
+  const seen = new Map<string, Expense>();
+  for (const e of list) {
+    if (e.origin !== 'sms' || e.id.endsWith('-fee') || !e.ref || !txn(e.ref)) continue;
+    const k = `${e.source}|${e.ref}`;
+    const kept = seen.get(k);
+    if (!kept) {
+      seen.set(k, e);
+      continue;
+    }
+    drop.add(e.id);
+    carry.set(kept.id, pick(carry.get(kept.id) ?? kept, e));
+  }
+  for (const g of groups.values()) {
+    g.splice(0, g.length, ...g.filter((e) => !drop.has(e.id)));
+    if (g.length < 2) continue;
+    const byRef = new Map<string, Expense>();
+    for (const e of g) {
+      if (!e.ref || !txn(e.ref)) continue;
+      const kept = byRef.get(e.ref);
+      if (!kept) {
+        byRef.set(e.ref, e);
+        continue;
+      }
+      drop.add(e.id);
+      carry.set(kept.id, pick(carry.get(kept.id) ?? kept, e));
+    }
+    const keep = byRef.size ? [...byRef.values()][0] : g[0];
+    for (const e of g) {
+      if (txn(e.ref) || e === keep) continue;
+      drop.add(e.id);
+      carry.set(keep.id, pick(carry.get(keep.id) ?? keep, e));
+    }
+  }
+  if (!drop.size) return list;
+  return list.filter((e) => !drop.has(e.id) && !(e.id.endsWith('-fee') && drop.has(e.id.slice(0, -4)))).map((e) => carry.get(e.id) ?? e);
+}
+
+/** A real transaction number (older versions also kept short references like "1" or "ben"). */
+const txn = (ref?: string) => !!ref && ref.length >= 5 && /\d/.test(ref);
+
+/** The entry that stays, with your changes from its copy when it has none of its own. */
+const pick = (keep: Expense, copy: Expense): Expense => (!keep.edited && copy.edited ? { ...keep, category: copy.category, note: copy.note ?? keep.note, name: copy.name, subId: copy.subId ?? keep.subId, edited: true } : keep);
+
+/**
+ * Debits → log entries. A payment's fee and E-levy become their own entry under Fees, so
+ * the payment keeps its real price and the fees add up in one place.
+ */
+export function expensesFrom(txs: Transaction[], rules: Record<string, string>, usdRate?: number): Expense[] {
+  const out: Expense[] = [];
+  for (const t of txs) {
+    // Dollar card charges are converted at today's rate (approximate); without a rate they wait.
+    if (t.currency === 'USD' && !usdRate) continue;
+    const usd = t.currency === 'USD' ? t.amount : undefined;
+    const amount = usd ? Math.round(usd * usdRate! * 100) / 100 : t.amount;
+    const id = idFor(t);
+    out.push({ id, date: t.date, amount, ...(usd ? { usd } : {}), category: categorise(t.merchant, rules), merchant: t.merchant, name: titleCase(t.merchant), source: t.source, origin: 'sms', ref: t.reference });
+    if (t.fee) out.push({ id: `${id}-fee`, date: t.date, amount: t.fee, category: FEES, name: 'Fees & E-levy', source: t.source, origin: 'sms' });
+  }
+  return out;
+}
+
+/** Bank "push" services move money between your own bank account and wallet. */
+export const isOwnService = (merchant: string) => /PUSH\b/.test(merchant);
+
+const PAIR_MS = 30 * 60_000;
+
+/**
+ * Money moved between your own accounts isn't spending: a payment out of one of your accounts
+ * is yours if the same amount lands in another of them within half an hour. Each arrival pairs
+ * with one payment. Returns the paired payments' ids.
+ */
+export function ownTransfers(outs: { id: string; amount: number; source: string; at: string }[], ins: { amount: number; source: string; at: string }[]): Set<string> {
+  const own = new Set<string>();
+  for (const c of ins) {
+    const t = Date.parse(c.at);
+    const match = outs.find((o) => !own.has(o.id) && o.source !== c.source && Math.abs(o.amount - c.amount) < 0.01 && Math.abs(Date.parse(o.at) - t) <= PAIR_MS);
+    if (match) own.add(match.id);
+  }
+  return own;
+}
+
+/**
+ * New entries into the log. What's already there wins (your edits stay); entries you removed
+ * stay removed. Newest first.
+ */
+export function mergeExpenses(current: Expense[], incoming: Expense[], removed: string[]): Expense[] {
+  const have = new Set(current.map((e) => e.id));
+  const gone = new Set(removed);
+  const fresh = incoming.filter((e) => !have.has(e.id) && !gone.has(e.id));
+  return dedupe([...current, ...fresh]).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Entries from texts the parser no longer counts (money coming in, once read as spending) go,
+ * but only within the days `from` the read covers, and never ones you changed by hand.
+ */
+export function dropUnread(current: Expense[], incoming: Expense[], from: string): Expense[] {
+  const read = new Set(incoming.map((e) => e.id));
+  return current.filter((e) => e.origin !== 'sms' || e.edited || e.date < from || read.has(e.id));
+}
+
+/**
+ * "Always file X here": every entry from that merchant moves, except ones you set by hand
+ * to something else.
+ */
+export function applyRule(list: Expense[], merchant: string, category: string): Expense[] {
+  return list.map((e) => (e.merchant === merchant && (!e.edited || e.category === TO_SORT) ? { ...e, category } : e));
+}
+
+/**
+ * Cash is counted when it leaves your account (a withdrawal, under Cash). When you log what you
+ * spent it on, that amount comes off the month's withdrawals, so the money isn't counted twice:
+ * it just moves from Cash to where it went. Withdrawals used up entirely drop out.
+ */
+export function settleCash(list: Expense[]): Expense[] {
+  const logged = new Map<string, number>();
+  for (const e of list) if (e.origin === 'manual' && e.source === 'cash') logged.set(monthOf(e.date), (logged.get(monthOf(e.date)) ?? 0) + e.amount);
+  if (!logged.size) return list;
+  // Oldest withdrawal first, so the cash spent comes out of the money taken out earliest.
+  const left = new Map(logged);
+  const reduced = new Map<string, number>();
+  for (const e of [...list].reverse()) {
+    if (e.category !== CASH || e.origin !== 'sms') continue;
+    const m = monthOf(e.date);
+    const take = Math.min(e.amount, left.get(m) ?? 0);
+    if (!take) continue;
+    left.set(m, (left.get(m) ?? 0) - take);
+    reduced.set(e.id, Math.round((e.amount - take) * 100) / 100);
+  }
+  return list.flatMap((e) => (reduced.has(e.id) ? (reduced.get(e.id)! > 0 ? [{ ...e, amount: reduced.get(e.id)! }] : []) : [e]));
+}
+
+export const monthOf = (iso: string) => iso.slice(0, 7);
+export const inMonth = (list: Expense[], month: string) => list.filter((e) => monthOf(e.date) === month);
+export const total = (list: Expense[]) => Math.round(list.reduce((n, e) => n + e.amount, 0) * 100) / 100;
+
+/** A month's spend by category, biggest first. */
+export function byCategory(list: Expense[]): { category: string; amount: number; count: number }[] {
+  const acc = new Map<string, { amount: number; count: number }>();
+  for (const e of list) {
+    const a = acc.get(e.category) ?? { amount: 0, count: 0 };
+    acc.set(e.category, { amount: a.amount + e.amount, count: a.count + 1 });
+  }
+  return [...acc].map(([category, v]) => ({ category, ...v })).sort((a, b) => b.amount - a.amount);
+}
+
+/** Where a category's money went, by merchant (or name for hand-logged entries), biggest first. */
+export function byPlace(list: Expense[]): { name: string; amount: number; count: number; cash: boolean }[] {
+  const acc = new Map<string, { amount: number; count: number; cash: boolean }>();
+  for (const e of list) {
+    const a = acc.get(e.name) ?? { amount: 0, count: 0, cash: true };
+    acc.set(e.name, { amount: a.amount + e.amount, count: a.count + 1, cash: a.cash && e.source === 'cash' });
+  }
+  return [...acc].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.amount - a.amount);
+}

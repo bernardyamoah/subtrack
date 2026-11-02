@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.pasqo.smsinbox'
+version = '0.1.0'
+
+android {
+  namespace "app.pasqo.smsinbox"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // HeadlessJsTaskService: runs the app's background task when a payment text arrives.
+  implementation "com.facebook.react:react-android"
+}
