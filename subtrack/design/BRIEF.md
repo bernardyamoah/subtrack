@@ -569,3 +569,95 @@ One page at `subtrack.bernardyamoah.com`, the distribution channel while the app
 - On a real inbox To sort held 629 payments; most were people (now filed under Transfers on their own) and payment gateways. The screen now shows one card per place ("Mel Dansoman Mini · 4 payments · Sept – Nov"), the total, the three latest payments and "+N more", and "File all 4 under". A pick files every payment there, now and later.
 - Gateways (**32c**) read "Paid through OVA · 37 payments" and get no rule (they pay many shops); "Different shops? Sort these one by one" splits them into single cards.
 - The footer has "Skip for now" and "Rest under Other", which files everything left. Frames light at y 10000, dark at y 11300 (x 6110, 6580).
+
+## Sort with AI (1 Nov 2026)
+- **32d**: under the title on To sort, a quiet row "Sort the rest with AI · Only place names are sent" (grape sparkle badge). First use asks once (a dialog says exactly what's sent); Settings → App has an "AI sorting" switch.
+- What's sent per place: the statement name, a rough pattern ("4 payments, about monthly, usually GHS 50-100, paid by MoMo") and the note you typed when paying, when it's words. Never the text, exact amounts, dates, balances, gateways or people.
+- Picks the AI is sure of (confidence 0.5 or more; guesses under 0.25 are not shown) are filed like a tap (with a rule); the rest show the AI's guess as the first button, yellow with a sparkle.
+- The model is Jev (TypeSafe), through a relay on Cloudflare (`subtrack/ai-relay`) that holds the API key.
+- After a run, the AI row gives way to a yellow "N suggestions ready · Accept all" row (one Undo reverses it), places with a suggestion move to the front, and gateways always sit at the back of the queue. The row has no second line ("Only place names are sent" was cut; the first-use question says it).
+- Waiting To sort entries are re-filed by today's rules each time the app opens (`refileToSort`), so a rule change (people → Transfers) applies to old payments without waiting for a new text. On the real phone this took To sort from 26 places to 7 (all gateways).
+- **32e To sort · Start** (light and dark): when the AI could help, To sort opens on a start step: a grape sparkle badge, "26 places to sort.", the yellow **Sort with AI** button, and "Sort them myself" under it. With only gateways left it goes straight to the cards.
+
+## Settings: no privacy banner (1 Nov 2026)
+- The static "Everything stays on this phone · N payments read · 0 bytes uploaded" card is gone from 19 Settings (app and Pencil): it never changed, and with AI sorting on it wasn't strictly true.
+- **File all under** is one row of category chips that scrolls sideways through every category (the AI's pick first, then Groceries, Eating out, Transfers, Bills, then the rest). The "More" button is gone. Same in Pencil (32, 32c, 32d, light and dark).
+- **All sorted** (end of To sort) bursts real confetti from behind the coin (the same Confetti as the cancel celebration); still with reduced motion.
+
+## AI in scans (1 Nov 2026)
+- One switch, **Use AI** (Settings → App, under Categories; was "AI sorting"). With it on, after every scan (on open, a new text, Rescan, Gmail):
+  - new places in To sort are sorted in the background (confident picks filed, the rest saved as suggestions that show on To sort with "Accept all");
+  - Review cards for unknown names are checked "is this a plan that renews?" and clear no's are dropped (texts under 0.25: name + rough pattern; emails under 0.3: sender + subject, never the body).
+- Each place or card is asked once (`subtrack.ai` store). Tried on the relay: "Kente Fit · Membership receipt" 0.81, "Jumia · order shipped" 0.04; a gym 0.44, Chopshop 0.22.
+
+## 32e To sort · Start, redesigned; 32f All sorted (1 Nov 2026)
+- **What was wrong with 32e:** the grape sparkle badge was a second colour block fighting the yellow button; two thirds of the screen was empty paper, so "26 places to sort." floated with nothing showing what the places were; the frame still carried hidden leftovers from the Gmail screen it was copied from ("Step 4 of 4", "We read / We never read"), and there was no Close.
+- **32e now (`C5MS7r`, dark `C1bH9`):** Close in the corner, "26 places to sort." with one fact under it ("84 payments · GH₵ 3,420"), and in the middle a quiet preview of the deck: two paper-2 back cards fanned at -4° and 3° behind a white card listing the first three places (shop icon, name, "4 payments · Aug – Nov", amount) and "+23 more places". The yellow **✦ Sort with AI** button is the one loud thing (the sparkle moved into the button; the badge is gone). "Sort them myself" steps down to soft ink.
+- **32f To sort · Done (`bK37w`, dark `kwhZS`), new:** the end of the deck, built like 10b All caught up: the celebrating coin at lg, **All sorted**, "26 places · 84 payments", a small white card of where the money went (category icon on its tinted square, name, "9 payments", amount; three, then "and N more"), "GH₵ 3,420 filed", one **Done**. Undo stays in the corner.
+- **Motion (user: "it should be animated", "add confettis"):** on the start step the top card drops in and settles (spring, 500ms, damping 0.75), then the back cards fan out from under it (180ms later) and the rows fade in one after another (70ms apart). On All sorted the coin pops in (spring from 0.8, damping 0.6), the card drops in at 420ms as the confetti bursts from behind the coin, the rows follow. Reduced motion: no springs, still confetti pieces around the coin (as on Cancelled).
+- App: `spend/sort.tsx` (`DeckPeek`, `AllSorted`); `Button` takes an optional icon. Checked in the web preview, light and dark. The Pencil rows use the first three places busiest first, the same order the deck opens on.
+- **09c Scan Results:** a stack with no subscriptions in it is no longer shown (app only; the frames already show four full stacks).
+
+## 07i Use AI, in setup (1 Nov 2026)
+- The last setup step (after the texts and Gmail steps, before the scan; skipped when AI is already on): grape sparkle badge, "Let AI sort your payments?", **We send**: shop names and email subjects, how often you pay (roughly), notes you type when paying; **We never send**: your texts or email bodies, exact amounts or balances, people's names. "Use AI" / "Not now". Light and dark.
+- With it on, the first scan sorts To sort straight after reading, and Review cards are checked as the results are saved.
+
+## Cut: History and the Reminders list (1 Nov 2026)
+User agreed to cut both after a redundancy pass ("Yes, cut both").
+- **28 History** repeated Spending: the same month-by-month "what left your account", one loud total with quiet charges below. Subscription charges already live in Spending's Subscriptions category (34, `/spend/category/subscriptions`), which also has last month and six months of bars. Home's History shortcut and the "Scan finished" notification now open that page. The 28 History boards (light and dark) are deleted.
+  - Trade-off: History projected charges from each plan; the category page lists real debits from the SMS log. A plan added by hand with no matching SMS shows no charges there. Its own detail page still has Charge history.
+- **27 Reminders list** was a fourth view of "what's charging soon", after Home's Coming up list, the Calendar tab and Notifications. Each plan's reminder is still set from its detail page (26 Reminder), and the default reminder from Settings. Home's Remind shortcut is removed on every Home and Add-sheet board; the row is now Review · Scan MoMo · History · Receipts.
+- Code: `src/app/history.tsx` and `src/app/reminders.tsx` deleted; `(tabs)/index.tsx` tiles and `data/notifications.ts` repointed.
+
+## Release 1.0.1 (1 Nov 2026)
+- Version 1.0.1, versionCode 2 (app.json and android/app/build.gradle). The higher versionCode lets the APK install over 1.0.0 without uninstalling. Contents: the ink-poster widgets with brand logos, History and the Reminders list cut, plus the SMS reader and Gmail work landed today.
+- Installed over the existing app on the test phone (CPH2747) and the emulator; data kept.
+- Site: `subtrack-1.0.1.apk` is in R2, and `latest.json` and both download buttons point to it. The 1.0.0 object is still in R2, but nothing links to it.
+- **Deploy gotcha:** `wrangler pages deploy` names the branch after the local git branch (`master`), which made the first upload a Preview. The site's `npm run deploy` now passes `--branch main` so it goes to Production.
+
+## Version, and no more reassurance lines (1 Nov 2026)
+- 19 Settings ends with a quiet "subtrack 1.0.1 (2)", read from the app's own config, so it always matches the installed build.
+- Cut: "Reads your MoMo and bank texts, on this phone…" and "Stays on your phone · No bank login" (02 Welcome), "Turn it off any time in Settings." (07), and "Nothing is uploaded" from the texts permission prompt (not true with AI on). App and Pencil. The website (W1) still says "Nothing leaves your phone / No server"; it's the site session's, and now out of date.
+- **Scanning never goes blank**: while texts (then Gmail) are read, 08 Scanning shows its own header ("Reading your texts…" / "Reading your Gmail…", the searching coin, "0 found so far") instead of an empty dark panel; Rescan shows its header, a "Reading your texts…" card and empty rows instead of a transparent view (the dark window showed through).
+- **19e Export**: Receipt or CSV only; JSON is gone (and the "Charge history · JSON only" row with it).
+- **Setup skips what is already done**: on "Get started", texts already allowed and a Gmail account already connected (and signed in) count as connected and get no step; with AI on too, setup goes straight to the scan.
+- The "We never read" boxes are gone from the texts and Gmail steps (07, 07g), and "We never send" from the AI step (07i); each step keeps only what it reads or sends. App and Pencil.
+- **08a Reading Gmail** (Pencil, x 2820 y 12600): while the first scan reads, the searching coin sits still in the middle, with "Reading your texts" then "Reading your Gmail", and for Gmail a sun bar that fills with real progress and "142 of 300 emails". Replaces the header with the coin in the corner.
+- The same reading screen shows in Settings → Gmail while it reads (after connecting an account, and on Check now), with the email count, before the "N waiting in Review" toast.
+
+## Second copy pass: fewer explanations (1 Nov 2026)
+- Cut: the empty-state lines on Home ("Find them in your texts…"), Insights, Calendar, Export and Spending ("Paid in cash? Log it."); "Not listed? Add it by name." (the button already says Add "…"); "Your subscriptions stay." in the disconnect dialogs; the status-card details "Receipts and bills" and "New payments won't show up."; "Choose what" on the Wipe data row.
+- Kept, because they stop a mistake or answer what you just did: "This only removes it from subtrack, not from the service.", "Cancel it with … first.", Wipe's "Nothing is cancelled.", the AI consent text, "Nothing has changed.", "Pick at least one thing to wipe.", and "A free day." (a status, not an explanation).
+- **19d Currency**: cedi and dollar only. Naira and shilling are gone (app and Pencil); "Show amounts in" lists Ghana cedi (selected) and US dollar.
+- **Show amounts in US dollar** works: picking it in 19d converts every figure (cedi(), the short forms, the counting totals, the widget) at today's or your own rate, cents under $100 ("US$ 2.06"), whole dollars above. Amounts are still kept and typed in cedis. Switching redraws every screen once and lands back on Settings with a toast. No rate yet → it stays on cedis and says so.
+- **Wipe data → everything keeps Gmail connected** (it used to sign you out); setup then skips the Gmail step.
+
+## Spending on the Calendar (1 Nov 2026)
+- **14d** (light and dark): a full-width **All · Subscriptions · Spending** switch under the month title. Day cells are shaded by everything that went out that day; charge days keep their logos, spending-only days (and every day in Spending) show a small amount ("₵228"). The month line follows the switch: All "GH₵ 6,073 · 13 charges · 42 payments", Subscriptions "13 charges · GH₵ 1,863" (with the paid bar), Spending "42 payments · GH₵ 4,210". The category filter shows only in Subscriptions. The day list shows "SPENT" only when both kinds are there; the list view adds each week's payments under its charges.
+
+## 19e Export receipt, retouched (1 Nov 2026)
+- The subtrack coin mark (the app icon) instead of a generic layers icon; a faint "Printed 1 Nov 2026, 22:00" line under the title.
+- "PLAN · GH₵ A MONTH" column header once, so rows stay bare numbers (it follows Settings → Currency); a small logo on every row; "yearly" as a muted tag, not "(yearly)" in the name; dotted leaders like a till roll.
+- No container: the receipt sits on the page full length (the page scrolls), notches cut to the page colour. Saved receipts always show real figures, even with amounts hidden.
+- The single-plan receipt matches: "Monthly" (not "Monthly subscription"), the same faint Printed line, and a small coin + "subtrack" above the barcode, so a saved image says where it came from.
+
+## 19e Export: Subscriptions | Spending (1 Nov 2026)
+- The tabs choose **which receipt**, not a file format: **Subscriptions** (the till receipt as before, with "One for each subscription") or **Spending**.
+- **Spending receipt** (Pencil "Receipt export · Spending"): the same ticket, "My spending · {month}", each category with its colour dot, biggest first, "TOTAL SPENT" and "N payments · {month}". Code: `components/spend-receipt.tsx`, reusing the ticket, perforation and barcode from `receipt.tsx`.
+- Month chips above it list only the last six months that have spending; the newest one is picked first. They're hidden when there's just one.
+- CSV is a quiet row under Options, "Spreadsheet (CSV)", and exports whichever tab is open: subscriptions, or that month's payments (date, paid to, amount, category, paid from, note).
+
+## Export receipt variants (1 Nov 2026)
+Three directions for the shareable receipt, to pick one. On the canvas right of "Receipt export · components": R1 and R2 at y 358 (x 8520–11440), R3 at y 2204 (x 8520 and 9020), each light and dark. All three keep the same facts: November 2026, the 14 plans with the monthly price of each, GH₵ 1,973 a month, GH₵ 23,676 a year, the coin mark, the printed date. No decimals, 2px outlines, the 4px hard shadow.
+- **R1 Receipt · Till roll** (`i1hbGV` / `iWOQQ`): the current receipt as printer paper. Square cut, a torn zigzag at the top and bottom instead of notches and a scallop, "* * *" rules instead of perforations, every number, label and code in JetBrains Mono; the mono TOTAL/MONTH at 28 is the loud thing. App: replace the notch and scallop rows with a zigzag strip (SVG polygons), set amounts and labels in the mono font, keep the barcode. Smallest change.
+- **R2 Receipt · Sticker card** (`JvJt5` / `WZ1Ir`): a 360-wide sun card with the ink outline and hard shadow, the mark top-left, the month and plan count top-right, "GH₵ 1,973" at display 64 as the one loud thing, the plan list in a cream panel, the subtrack signature and printed date in the foot. Made for sharing as an image. App: a new card view inside the same view-shot wrapper, reusing the receipt rows; no notches, no barcode.
+- **R3 Receipt · Ink poster** (`D9g9d` / `pMRqy`): the widgets' poster language at 360 wide. Ink face with the 2px brown hairline, cream type at 100/70/40%, "THIS MONTH" then the total in sun at display 84, the plan list on faint leaders, mark and printed date in the foot. App: a fixed-colour dark card regardless of theme, the dark mark asset, sun only on the total.
+- Decisions: the receipts keep fixed colours in both modes (they're saved images); only the page behind them themes. The new type is set in Nunito 900 / DM Sans directly, because `$font-display` and `$font-body` in the file still hold the portfolio's Newsreader / Schibsted Grotesk (19e's title resolves to Newsreader 900) from the 1 Nov token mix-up; `paper` and `ink` are the portfolio's greys too. The tokens still need restoring.
+- Pencil: trees inserted through the MCP into a file that isn't the active editor don't lay out or paint until they're copied, so each variant was built, copied into place, and the original deleted.
+
+## Export receipt: R2 sticker chosen (1 Nov 2026)
+- User picked **R2 Sticker card** for the Subscriptions receipt ("make it high quality without a background when it is exported"). It fits Mood A best: the yellow sticker with the ink outline and hard shadow is the brief's own card language; R3 dropped the outline and shadow, R1 leaned on a mono face the system never chose.
+- App: `components/sticker-receipt.tsx` (the sun card, mark, month, total loud at 56, the plans on a cream panel, signature and date), used by 19e's Subscriptions tab in place of the till-roll summary. The hard shadow is drawn as its own ink slab behind the card so every capture includes it. One-for-each tickets and the Spending receipt stay till rolls.
+- Export: `lib/capture.ts`. The captured wrapper is transparent, so the saved PNG has no page behind it and sits on a chat as a sticker. Phone: view-shot PNG at the screen's density. Web: html2canvas-pro called directly with a clear background at 3× (view-shot's web path paints a white page). Checked on web: 1050×1776 PNG, corners alpha 0.
+- Pencil: R1 and R3 frames stay on the canvas as the roads not taken.
+- Spending tab too (user: "the spending tab shows the old one"): one `Sticker` card with two faces in `sticker-receipt.tsx`, `StickerReceipt` (plans) and `SpendSticker` (categories, "spent this month", count of payments). 19e's Spending preview and save use it; the till-roll `SpendReceipt` is no longer shown anywhere.

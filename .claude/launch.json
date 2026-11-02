@@ -4,14 +4,37 @@
     {
       "name": "subtrack-web",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "cd subtrack/app && npx expo start --web --port 8081"],
+      "runtimeArgs": [
+        "-c",
+        "cd subtrack/app && npx expo start --web --port 8081"
+      ],
       "port": 8081
     },
     {
       "name": "subtrack-site",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["subtrack/site/scripts/serve.mjs"],
+      "runtimeArgs": [
+        "subtrack/site/scripts/serve.mjs"
+      ],
       "port": 4173
+    },
+    {
+      "name": "subtrack-web-8082",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd subtrack/app && npx expo start --web --port 8082"
+      ],
+      "port": 8082
+    },
+    {
+      "name": "subtrack-web-8083",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd subtrack/app && npx expo start --web --port 8083"
+      ],
+      "port": 8083
     }
   ]
 }
