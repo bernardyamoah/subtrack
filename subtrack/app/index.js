@@ -1,8 +1,9 @@
 // The app's entry. Background work must be registered before anything else loads, because
 // Android can start the app with no screen just to run it:
 // - "SubtrackPaymentSms": a payment text arrived (modules/sms-inbox PaymentSmsReceiver).
-// - "subtrack-background-check": the scheduled check for new Gmail receipts.
-// Android only: the web preview has neither.
+// - "SubtrackPaymentNotification": a MoMo or bank app posted a payment alert (modules/payment-notifications).
+// - "subtrack-background-check": the scheduled check for new Gmail receipts and queued alerts.
+// Android only: the web preview has none of these.
 if (process.env.EXPO_OS === 'android') {
   const { AppRegistry } = require('react-native');
   const BackgroundTask = require('expo-background-task');
@@ -18,6 +19,7 @@ if (process.env.EXPO_OS === 'android') {
   });
 
   AppRegistry.registerHeadlessTask('SubtrackPaymentSms', () => (data) => require('./src/data/background').paymentTextArrived(data));
+  AppRegistry.registerHeadlessTask('SubtrackPaymentNotification', () => (data) => require('./src/data/background').paymentNotificationArrived(data));
 }
 
 require('expo-router/entry');

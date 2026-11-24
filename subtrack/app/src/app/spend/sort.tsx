@@ -1,31 +1,34 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, FadeOutUp, SlideInRight, useReducedMotion, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, FadeIn, FadeOut, useReducedMotion, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
-import { Confetti } from '@/components/confetti';
 import { CategoryIcon } from '@/components/category-icon';
+import { Confetti } from '@/components/confetti';
+import { Dialog } from '@/components/dialog';
 import { paidFrom } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { InkCard, InkFigure } from '@/components/ink';
 import { Mascot } from '@/components/mascot';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
-import { Dialog } from '@/components/dialog';
 import { showToast } from '@/components/toast';
 import { askAi, noteAsked, useAiSuggest } from '@/data/ai-sort';
 import { updateSettings, useSettings } from '@/data/settings';
 import { inbox } from '@/data/sms-inbox';
+import { categoryOf, fileExpense, fileMany, namePlace, restoreSpending, snapshot, useCategories, useToSort, type Category } from '@/data/spending';
 import { hintFor, noteOf, withNotes } from '@/domain/ai-hint';
-import { categoryOf, fileExpense, fileMany, restoreSpending, snapshot, useCategories, useToSort, type Category } from '@/data/spending';
 import { cedi } from '@/domain/money';
 import { parseSms } from '@/domain/sms-parser';
 import { idFor, isGateway, titleCase, TO_SORT, type Expense } from '@/domain/spending';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { accent, border, elevation, layout, motion, radius, space } from '@/theme/tokens';
+import { accent, fonts, layout, motion, radius, space } from '@/theme/tokens';
 
+const OUT = Easing.bezier(...motion.easing.out);
 // Where unsorted places usually go now that people are filed on their own.
 const LIKELY = ['groceries', 'eating-out', 'transfers', 'bills'];
 // Categories the AI isn't offered (they're filed from the texts themselves).
@@ -35,11 +38,8 @@ const NOT_ASKED = new Set([TO_SORT, 'subscriptions', 'cash', 'fees']);
 const SURE = 0.5;
 const GUESS = 0.25;
 const SHOWN = 3;
-// Places shown on the start step's top card.
+// Categories listed on the end screen's card.
 const PEEK = 3;
-// The deck settles on the start step: the top card lands, then the two behind fan out.
-const CARD_IN = motion.surface + 140;
-const FAN_AT = 180;
 // On the end screen: when the card lands and the confetti goes, counted from the coin appearing.
 const LANDED_AT = 420;
 const pretty = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -71,6 +71,7 @@ function placesOf(waiting: Expense[], split: Set<string>): Place[] {
 export default function ToSort() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const reduce = useReducedMotion();
   const categories = useCategories();
   const waiting = useToSort();
   const [split, setSplit] = useState<Set<string>>(new Set());
@@ -101,7 +102,11 @@ export default function ToSort() {
     haptic.success();
     remember();
     // A place gets a rule (every payment there, now and later); a gateway's payments are filed as they are.
-    if (place.gateway || !place.merchant || place.items.length === 1 && split.has(place.merchant)) fileMany(place.items.map((e) => e.id), category);
+    if (place.gateway || !place.merchant || (place.items.length === 1 && split.has(place.merchant)))
+      fileMany(
+        place.items.map((e) => e.id),
+        category,
+      );
     else fileExpense(place.items[0].id, category, true);
   };
   const undo = () => {
@@ -135,8 +140,6 @@ export default function ToSort() {
   const suggest = { ...saved, ...fresh };
   // Asked once per visit: places it passed on aren't sent again.
   const [aiRan, setAiRan] = useState(false);
-  // The AI goes first: the screen opens on a start step whenever it could help.
-  const [started, setStarted] = useState(false);
   const askable = queue.map((k) => live.get(k)!).filter((p) => !p.gateway && p.merchant && !split.has(p.merchant) && !(p.merchant in suggest));
   const suggested = queue.map((k) => live.get(k)!).filter((p) => p.merchant && !split.has(p.merchant) && suggest[p.merchant]);
   const sortWithAi = async () => {
@@ -149,7 +152,13 @@ export default function ToSort() {
       if (t) notes.set(idFor(t), noteOf(m.body));
     }
     const picks = await askAi(
-      askable.slice(0, 60).map((p) => ({ name: p.merchant!, hint: withNotes(hintFor(p.items), p.items.map((e) => notes.get(e.id))) })),
+      askable.slice(0, 60).map((p) => ({
+        name: p.merchant!,
+        hint: withNotes(
+          hintFor(p.items),
+          p.items.map((e) => notes.get(e.id)),
+        ),
+      })),
       choices,
     );
     setThinking(false);
@@ -168,7 +177,10 @@ export default function ToSort() {
     const guesses = picks.filter((x) => x.category && ids.has(x.category) && x.category !== 'other' && x.confidence >= GUESS && !sure.includes(x));
     const guessed = Object.fromEntries(guesses.map((x) => [x.place, x.category!]));
     setSuggest((m) => ({ ...m, ...guessed }));
-    noteAsked(picks.map((x) => x.place), guessed);
+    noteAsked(
+      picks.map((x) => x.place),
+      guessed,
+    );
     // Places with a suggestion come first, so the next card already has its pick ready.
     const front = new Set(guesses.map((x) => x.place));
     setOrder((o) => [...o.filter((k) => front.has(k)), ...o.filter((k) => !front.has(k))]);
@@ -195,6 +207,8 @@ export default function ToSort() {
 
   // The AI's guess for this place, shown first.
   const hintId = place?.merchant ? suggest[place.merchant] : undefined;
+  // Places with one name for one shop can be named; a gateway's name covers many shops.
+  const canName = !!place && !place.gateway && !!place.merchant;
   const lead = [...(hintId ? [hintId] : []), ...LIKELY];
   const chips = [...lead.map((id) => categoryOf(id, categories)), ...categories.filter((k) => !lead.includes(k.id) && !NOT_ASKED.has(k.id))].filter((k, i, all) => all.findIndex((x) => x.id === k.id) === i);
 
@@ -203,214 +217,158 @@ export default function ToSort() {
   const span = place && place.items.length > 1 ? (month(first!.date) === month(place.items[0].date) ? month(first!.date) : `${month(first!.date)} – ${month(place.items[0].date)}`) : place ? pretty(place.items[0].date) : '';
   const sum = place?.items.reduce((n, e) => n + e.amount, 0) ?? 0;
 
-  if (!started && !aiRan && askable.length > 1)
-    return (
-      <View style={{ flex: 1, backgroundColor: c.paper, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, paddingHorizontal: space.gutter }}>
-        <View style={{ alignItems: 'flex-start' }}>
-          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
-        </View>
-        <View style={{ gap: 6, paddingTop: 12 }}>
-          <Text variant="title" accessibilityRole="header">
-            {`${places.length} places\nto sort.`}
-          </Text>
-          <Text variant="body" soft>
-            {waiting.length} payments · {cedi(waiting.reduce((n, e) => n + e.amount, 0))}
-          </Text>
-        </View>
-        <View style={{ flex: 1, justifyContent: 'center' }}>
-          <DeckPeek places={queue.map((k) => live.get(k)!)} />
-        </View>
-        <View style={{ gap: 14, alignItems: 'center' }}>
-          <View style={{ alignSelf: 'stretch' }}>
-            <Button
-              label="Sort with AI"
-              icon={{ ios: 'sparkles', android: 'auto_awesome' }}
-              onPress={() => {
-                setStarted(true);
-                startAi();
-              }}
-            />
-          </View>
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setStarted(true)}>
-            <Text variant="label" soft style={{ fontSize: 15 }}>
-              Sort them myself
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    );
+  const action = suggested.length
+    ? { label: `Accept all ${suggested.length}`, a11y: `Accept all ${suggested.length} suggestions`, onPress: acceptAll }
+    : !aiRan && askable.length > 1
+      ? { label: thinking ? 'Sorting…' : 'Sort with AI', a11y: 'Sort the rest with AI', onPress: thinking ? undefined : startAi }
+      : null;
+  const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
+  // The next place comes in from scale 0.96 and clear, 200 ms ease-out; reduced motion keeps only the fade.
+  const cardIn = () => {
+    'worklet';
+    const t = { duration: motion.base, easing: OUT };
+    return { initialValues: { opacity: 0, transform: [{ scale: reduce ? 1 : 0.96 }] }, animations: { opacity: withTiming(1, t), transform: [{ scale: withTiming(1, t) }] } };
+  };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.paper }}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 8, paddingBottom: insets.bottom + 20, paddingHorizontal: space.gutter, gap: 16 }}>
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingBottom: place ? 120 : insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
-          {place && (
-            <View style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: c.solid }}>
-              <Text variant="label" color={accent.sun}>
-                {Math.min(done + 1, total)} of {total}
-              </Text>
-            </View>
-          )}
           {history.length ? <IconButton ios="arrow.uturn.backward" android="undo" label="Undo" onPress={undo} /> : <View style={{ width: 48 }} />}
+          <Text variant="heading" accessibilityRole="header">
+            Sort
+          </Text>
+          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
         </View>
 
         {!place ? (
           <AllSorted before={before} places={total} categories={categories} />
         ) : (
           <>
-            <Text variant="heading" accessibilityRole="header" style={{ fontSize: 24, lineHeight: 30 }}>
-              {place.items.length > 1 ? 'Where did these go?' : 'Where did this go?'}
-            </Text>
-            {suggested.length > 0 && (
-              <Pressable
-                onPress={acceptAll}
-                accessibilityRole="button"
-                accessibilityLabel={`Accept all ${suggested.length} suggestions`}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: accent.sun, borderWidth: border.width, borderColor: accent.lineOnAccent, opacity: pressed ? 0.85 : 1 })}>
-                <Icon ios="sparkles" android="auto_awesome" size={18} color={accent.onAccent} />
-                <View style={{ flex: 1, gap: 1 }}>
-                  <Text variant="label" color={accent.onAccent} style={{ fontSize: 14 }}>
-                    {suggested.length} suggestion{suggested.length === 1 ? '' : 's'} ready
-                  </Text>
-                </View>
-                <View style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: accent.onAccent }}>
-                  <Text variant="label" color={accent.sun} style={{ fontSize: 13 }}>
-                    Accept all
-                  </Text>
-                </View>
-              </Pressable>
-            )}
-            {!aiRan && askable.length > 1 && (
-              <Pressable
-                onPress={thinking ? undefined : startAi}
-                accessibilityRole="button"
-                accessibilityLabel="Sort the rest with AI"
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: pressed ? c.paper2 : c.surface, borderWidth: border.soft, borderColor: c.line, opacity: thinking ? 0.6 : 1 })}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: accent.grape, borderWidth: 1, borderColor: accent.lineOnAccent, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon ios="sparkles" android="auto_awesome" size={15} color={accent.onAccent} />
-                </View>
-                <View style={{ flex: 1, gap: 1 }}>
-                  <Text variant="label" style={{ fontSize: 14 }}>
-                    {thinking ? 'Sorting…' : 'Sort the rest with AI'}
-                  </Text>
-                </View>
-                <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
-              </Pressable>
-            )}
+            <InkCard>
+              <InkFigure value={`${waiting.length} payment${waiting.length === 1 ? '' : 's'}`} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <Text variant="caption" color={c.heroSoft} style={{ flexShrink: 1 }}>
+                  {cedi(waiting.reduce((n, e) => n + e.amount, 0))} · {Math.min(done + 1, total)} of {total}
+                </Text>
+                {action && (
+                  <Pressable onPress={action.onPress} disabled={!action.onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={action.a11y} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: accent.sun, opacity: pressed || thinking ? 0.8 : 1 })}>
+                    <Icon ios="sparkles" android="auto_awesome" size={14} color={accent.onSun} />
+                    <Text variant="label" color={accent.onSun}>
+                      {action.label}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            </InkCard>
 
-            <View style={{ flex: 1, minHeight: 280, justifyContent: 'center' }}>
-              {queue.length > 2 && <View style={{ position: 'absolute', left: 8, right: 8, top: '18%', bottom: '14%', borderRadius: radius.lg, backgroundColor: accent.sky, borderWidth: border.width, borderColor: accent.lineOnAccent, transform: [{ rotate: '-4deg' }] }} />}
-              {queue.length > 1 && <View style={{ position: 'absolute', left: 8, right: 8, top: '20%', bottom: '12%', borderRadius: radius.lg, backgroundColor: accent.bubble, borderWidth: border.width, borderColor: accent.lineOnAccent, transform: [{ rotate: '3deg' }] }} />}
-              <Animated.View
-                key={place.key}
-                entering={SlideInRight.duration(motion.move)}
-                // Filed: it lifts away (as if put in a folder) while the next one slides in.
-                exiting={process.env.EXPO_OS === 'web' ? undefined : FadeOutUp.duration(180)}
-                style={{ padding: 18, gap: 12, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: border.width, borderColor: c.line, boxShadow: `0 ${elevation.offset}px 0 ${c.shadow}` }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: c.paper2, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon ios={place.gateway ? 'creditcard' : 'storefront'} android={place.gateway ? 'credit_card' : 'storefront'} size={22} color={c.ink} />
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="heading" numberOfLines={1}>
-                      {name}
-                    </Text>
-                    <Text variant="detail" soft numberOfLines={1}>
-                      {place.items.length > 1 ? `${place.items.length} payments · ${span}` : span} · {paidFrom(place.items[0].source)}
-                    </Text>
-                  </View>
+            <Animated.View
+              key={place.key}
+              entering={cardIn}
+              // Filed: it fades away while the next one comes in.
+              exiting={process.env.EXPO_OS === 'web' ? undefined : FadeOut.duration(motion.fast)}
+              style={[group, { padding: 16, gap: 14 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="body" numberOfLines={1}>
+                    {name}
+                  </Text>
+                  <Text variant="caption" soft numberOfLines={1}>
+                    {place.items.length > 1 ? `${place.items.length} payments · ${span}` : span}
+                    {canName && place.items.length > 1 ? '' : ` · ${paidFrom(place.items[0].source)}`}
+                  </Text>
                 </View>
-                <Text variant="display" selectable>
+                <Text variant="body" selectable>
                   {cedi(sum)}
                 </Text>
-                {place.items.length > 1 ? (
-                  <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.sm, backgroundColor: c.paper2 }}>
-                    {place.items.slice(0, SHOWN).map((e, i) => (
-                      <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderTopColor: c.inkFaint }}>
-                        <Text variant="detail" soft>
-                          {pretty(e.date)}
-                        </Text>
-                        <Text variant="label">{cedi(e.amount)}</Text>
-                      </View>
-                    ))}
-                    {place.items.length > SHOWN && (
-                      <Text variant="detail" soft style={{ paddingVertical: 7, borderTopWidth: 1, borderTopColor: c.inkFaint }}>
-                        +{place.items.length - SHOWN} more
-                      </Text>
-                    )}
-                  </View>
-                ) : (
-                  message && (
-                    <View style={{ padding: 12, gap: 4, borderRadius: radius.sm, backgroundColor: c.paper2 }}>
-                      <Text variant="label" soft style={{ fontSize: 11 }}>
-                        From {message.sender} · {pretty(message.receivedAt.slice(0, 10))}
-                      </Text>
-                      <Text variant="detail" numberOfLines={4}>
-                        {message.body}
-                      </Text>
-                    </View>
-                  )
-                )}
-              </Animated.View>
-            </View>
+              </View>
 
-            <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: 10 }}>
-              <Text variant="label" soft style={{ letterSpacing: 0.6 }}>
-                {place.items.length > 1 ? `FILE ALL ${place.items.length} UNDER` : 'FILE IT UNDER'}
-              </Text>
-              {/* Every category in one row that scrolls sideways: the AI's pick first, then the usual ones, then the rest. */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.gutter }} contentContainerStyle={{ gap: 8, paddingHorizontal: space.gutter }}>
+              {canName && (
+                // 32h: a statement name nobody recognises gets a name of yours, once.
+                <NameField key={place.merchant} merchant={place.merchant!} current={place.items[0].name} />
+              )}
+
+              {place.items.length > 1 ? (
+                <View style={{ paddingHorizontal: 12, paddingVertical: 2, borderRadius: radius.md, backgroundColor: c.fill }}>
+                  {place.items.slice(0, SHOWN).map((e, i) => (
+                    <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
+                      <Text variant="caption" soft>
+                        {pretty(e.date)}
+                      </Text>
+                      <Text variant="label">{cedi(e.amount)}</Text>
+                    </View>
+                  ))}
+                  {place.items.length > SHOWN && (
+                    <Text variant="caption" soft style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.hairline }}>
+                      +{place.items.length - SHOWN} more
+                    </Text>
+                  )}
+                </View>
+              ) : (
+                message && (
+                  <View style={{ padding: 12, gap: 4, borderRadius: radius.md, backgroundColor: c.fill }}>
+                    <Text variant="micro" soft>
+                      {message.sender} · {pretty(message.receivedAt.slice(0, 10))}
+                    </Text>
+                    <Text variant="caption" numberOfLines={4}>
+                      {message.body}
+                    </Text>
+                  </View>
+                )
+              )}
+
+              {/* Every category, the AI's pick first (ink, with a spark), then the usual ones, then the rest. A tap files it. */}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {chips.map((k) => {
                   const ai = k.id === hintId;
                   return (
                     <Pressable
                       key={k.id}
                       onPress={() => file(k.id)}
+                      hitSlop={4}
                       accessibilityRole="button"
-                      accessibilityLabel={`File under ${k.label}`}
-                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingLeft: 8, paddingRight: 14, borderRadius: 999, backgroundColor: ai ? accent.sun : pressed ? c.paper2 : c.surface, borderWidth: ai ? border.width : border.soft, borderColor: ai ? accent.lineOnAccent : c.line, opacity: pressed && ai ? 0.85 : 1 })}>
-                      <CategoryIcon category={k} size={26} />
-                      <Text variant="label" color={ai ? accent.onAccent : undefined} style={{ fontSize: 14 }}>
+                      accessibilityLabel={ai ? `File under ${k.label}, suggested` : `File under ${k.label}`}
+                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: ai ? c.ink : pressed ? c.hairline : c.fill, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+                      {ai && <Icon ios="sparkles" android="auto_awesome" size={14} color={c.canvas} />}
+                      <Text variant="label" color={ai ? c.canvas : c.ink}>
                         {k.label}
                       </Text>
-                      {ai && <Icon ios="sparkles" android="auto_awesome" size={14} color={accent.onAccent} />}
                     </Pressable>
                   );
                 })}
-              </ScrollView>
+              </View>
+
               {place.gateway && place.items.length > 1 && (
-                <Pressable onPress={oneByOne} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: border.soft, borderColor: c.line }}>
-                  <View style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: c.paper2, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon ios="list.bullet" android="list" size={14} color={c.ink} />
-                  </View>
-                  <Text variant="label" style={{ flex: 1, fontSize: 14 }}>
+                <Pressable onPress={oneByOne} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start', paddingVertical: 6 }}>
+                  <Text variant="label" soft>
                     Different shops? Sort these one by one
                   </Text>
                 </Pressable>
               )}
-              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 28 }}>
-                <Pressable onPress={skip} accessibilityRole="button" hitSlop={8} style={{ paddingVertical: 10 }}>
-                  <Text variant="label" soft style={{ fontSize: 15 }}>
-                    Skip for now
-                  </Text>
-                </Pressable>
-                {queue.length > 1 && (
-                  <Pressable onPress={restUnderOther} accessibilityRole="button" hitSlop={8} style={{ paddingVertical: 10 }}>
-                    <Text variant="label" soft style={{ fontSize: 15 }}>
-                      Rest under Other
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
             </Animated.View>
           </>
         )}
       </ScrollView>
+
+      {place && (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, backgroundColor: c.canvas }}>
+          <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flexDirection: 'row', gap: 8 }}>
+            <PressCard onPress={skip} accessibilityLabel="Skip for now" style={{ flex: 1, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
+              <Text variant="body">Skip</Text>
+            </PressCard>
+            {queue.length > 1 && (
+              <PressCard onPress={restUnderOther} accessibilityLabel="Rest under Other" style={{ flex: 1, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
+                <Text variant="body">Rest under Other</Text>
+              </PressCard>
+            )}
+          </View>
+        </View>
+      )}
+
       <Dialog
         open={asking}
         title="Sort with AI?"
-        body="Place names, a rough pattern (like “4 payments, about monthly”) and any note you typed when paying go to TypeSafe to suggest a category. Never your texts, exact amounts, balances or people."
+        body="Place names and your notes go to TypeSafe. Never your texts or balances."
         confirmLabel="Sort them"
         onCancel={() => setAsking(false)}
         onConfirm={() => {
@@ -424,91 +382,50 @@ export default function ToSort() {
 }
 
 /**
- * The deck before you start sorting: the top card lists the first places waiting (busiest
- * first) and the two behind it hint at the rest. The top card drops in and settles, then the
- * back cards fan out from under it; the rows fade in one after another.
+ * 32h Name this place, inline on the card (K56): the name you'll recognise, kept for every
+ * payment there from now on. Saved when you finish typing; the raw name from the texts stays
+ * as the placeholder.
  */
-function DeckPeek({ places }: { places: Place[] }) {
+function NameField({ merchant, current }: { merchant: string; current: string }) {
   const { c } = useTheme();
-  const reduce = useReducedMotion();
-  const shown = places.slice(0, PEEK);
-  const rest = places.length - shown.length;
-  const spanOf = (p: Place) => {
-    const first = p.items[p.items.length - 1];
-    if (p.items.length === 1) return pretty(first.date);
-    const a = month(first.date);
-    const b = month(p.items[0].date);
-    return `${p.items.length} payments · ${a === b ? a : `${a} – ${b}`}`;
+  const [value, setValue] = useState(current === titleCase(merchant) ? '' : current);
+  const [focused, setFocused] = useState(false);
+  const save = () => {
+    setFocused(false);
+    const v = value.trim();
+    if (!v || v === current) return;
+    namePlace(merchant, v);
+    haptic.success();
   };
-  const settle = { duration: CARD_IN, dampingRatio: 0.75 };
-  const topIn = () => {
-    'worklet';
-    return {
-      initialValues: { opacity: 0, transform: [{ translateY: reduce ? 0 : 40 }, { scale: reduce ? 1 : 0.94 }] },
-      animations: {
-        opacity: withTiming(1, { duration: motion.base }),
-        transform: [{ translateY: withSpring(0, settle) }, { scale: withSpring(1, settle) }],
-      },
-    };
-  };
-  const fan = (deg: number, dy: number) => () => {
-    'worklet';
-    return {
-      initialValues: { opacity: 0, transform: [{ translateY: reduce ? dy : 0 }, { rotate: reduce ? `${deg}deg` : '0deg' }] },
-      animations: {
-        opacity: withDelay(FAN_AT, withTiming(1, { duration: motion.fast })),
-        transform: [{ translateY: withDelay(FAN_AT, withSpring(dy, settle)) }, { rotate: withDelay(FAN_AT, withSpring(`${deg}deg`, settle)) }],
-      },
-    };
-  };
-  // The entering animation only plays the way in; where each back card rests is in its style.
-  const back = (deg: number, dy: number) => ({ position: 'absolute' as const, left: 14, right: 14, top: 0, bottom: 0, borderRadius: radius.lg, backgroundColor: c.paper2, borderWidth: border.width, borderColor: c.line, transform: [{ translateY: dy }, { rotate: `${deg}deg` }] });
   return (
-    <View accessibilityLabel={`${shown.map((p) => p.items[0].name).join(', ')}${rest > 0 ? ` and ${rest} more places` : ''}`}>
-      <Animated.View entering={fan(-4, 16)} style={back(-4, 16)} />
-      <Animated.View entering={fan(3, 12)} style={back(3, 12)} />
-      <Animated.View entering={topIn} style={{ paddingHorizontal: 18, paddingVertical: 8, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: border.width, borderColor: c.line, boxShadow: `0 ${elevation.offset}px 0 ${c.shadow}` }}>
-        {shown.map((p, i) => (
-          <Animated.View key={p.key} entering={FadeIn.duration(motion.base).delay(FAN_AT + i * 70)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.inkFaint }}>
-            <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c.paper2, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon ios={p.gateway ? 'creditcard' : 'storefront'} android={p.gateway ? 'credit_card' : 'storefront'} size={20} color={c.ink} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="name" numberOfLines={1} style={{ fontSize: 15 }}>
-                {p.gateway ? `Paid through ${titleCase(p.merchant!)}` : p.items[0].name}
-              </Text>
-              <Text variant="detail" soft numberOfLines={1} style={{ fontSize: 12 }}>
-                {spanOf(p)}
-              </Text>
-            </View>
-            <Text variant="name" style={{ fontSize: 16 }}>
-              {cedi(p.items.reduce((n, e) => n + e.amount, 0))}
-            </Text>
-          </Animated.View>
-        ))}
-        {rest > 0 && (
-          <Animated.View entering={FadeIn.duration(motion.base).delay(FAN_AT + PEEK * 70)} style={{ paddingTop: 12, paddingBottom: 8, borderTopWidth: 1, borderTopColor: c.inkFaint }}>
-            <Text variant="detail" soft>
-              +{rest} more place{rest === 1 ? '' : 's'}
-            </Text>
-          </Animated.View>
-        )}
-      </Animated.View>
-    </View>
+    <TextInput
+      value={value}
+      onChangeText={setValue}
+      onFocus={() => setFocused(true)}
+      onBlur={save}
+      onSubmitEditing={save}
+      placeholder="Name this place"
+      placeholderTextColor={c.inkFaint}
+      maxLength={40}
+      autoCapitalize="words"
+      enterKeyHint="done"
+      accessibilityLabel={`Name this place. In texts: ${merchant}`}
+      style={{ height: 52, paddingHorizontal: 16, borderRadius: radius.md, borderWidth: 1, borderColor: focused ? c.ink : c.hairline, backgroundColor: c.surface, fontFamily: fonts.body, fontSize: 15, color: c.ink }}
+    />
   );
 }
 
-// Still confetti around the coin, for reduced motion: [x, y, w, h, rotate, colour] on a 390-wide canvas.
-const stillConfetti: [number, number, number, number, number, string][] = [
-  [70, 110, 16, 20, 20, accent.sun],
-  [296, 96, 18, 15, -30, accent.tomato],
-  [90, 52, 14, 20, -15, accent.bubble],
-  [320, 140, 18, 14, 25, accent.grape],
-  [44, 180, 17, 11, 10, accent.sky],
+// Still confetti for reduced motion (DESIGN.md › Confetti): [x, y, w, h, rotate, colour] on a 390-wide canvas, about one in three sun.
+const stillConfetti: [number, number, number, number, number, 'sun' | 'ink' | 'faint'][] = [
+  [70, 110, 14, 10, 20, 'sun'],
+  [296, 96, 5, 16, -30, 'ink'],
+  [90, 52, 10, 10, -15, 'faint'],
+  [320, 140, 8, 8, 25, 'sun'],
+  [44, 180, 5, 16, 10, 'faint'],
 ];
 
 /**
- * 32f All sorted: the end of the deck. The coin pops in, then a small card drops in saying
+ * 32f All sorted: the end of the deck. The mascot plays its entrance, then a small card drops in saying
  * where the money went (the three biggest categories, then "and N more") with a confetti
  * burst as it lands. One Done; Undo stays in the corner.
  */
@@ -530,39 +447,48 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
   const shown = groups.slice(0, PEEK);
   const rest = groups.length - shown.length;
   const sum = filed.reduce((n, e) => n + e.amount, 0);
-  const settle = { duration: motion.surface + 140, dampingRatio: 0.75 };
-  const coinIn = () => {
-    'worklet';
-    return {
-      initialValues: { opacity: 0, transform: [{ scale: reduce ? 1 : 0.8 }] },
-      animations: { opacity: withTiming(1, { duration: motion.base }), transform: [{ scale: withSpring(1, { duration: motion.surface + 100, dampingRatio: 0.6 }) }] },
-    };
-  };
+  // The mascot plays its own entrance; the card lands after it, from scale 0.96, 240 ms ease-out.
   const cardIn = () => {
     'worklet';
+    const t = { duration: motion.move, easing: OUT };
     return {
-      initialValues: { opacity: 0, transform: [{ translateY: reduce ? 0 : 40 }, { scale: reduce ? 1 : 0.94 }] },
+      initialValues: { opacity: 0, transform: [{ translateY: reduce ? 0 : 12 }, { scale: reduce ? 1 : 0.96 }] },
       animations: {
-        opacity: withDelay(LANDED_AT, withTiming(1, { duration: motion.base })),
-        transform: [{ translateY: withDelay(LANDED_AT, withSpring(0, settle)) }, { scale: withDelay(LANDED_AT, withSpring(1, settle)) }],
+        opacity: withDelay(LANDED_AT, withTiming(1, t)),
+        transform: [{ translateY: withDelay(LANDED_AT, withTiming(0, t)) }, { scale: withDelay(LANDED_AT, withTiming(1, t)) }],
       },
     };
   };
+  // Nothing was filed this time (opened with nothing waiting): not a celebration, just the fact.
+  if (!filed.length)
+    return (
+      <View style={{ flex: 1 }}>
+        <Animated.View entering={FadeIn.duration(motion.base)} style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 }}>
+          <Mascot state="sleepy" size="xl" />
+          <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
+            Nothing to sort
+          </Text>
+        </Animated.View>
+        <Button label="Done" onPress={() => goBack()} />
+      </View>
+    );
   return (
     <View style={{ flex: 1 }}>
       {reduce ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 240, alignSelf: 'center', width: 390 }} pointerEvents="none">
           {stillConfetti.map(([x, y, w, h, r, fill], i) => (
-            <Animated.View key={i} entering={FadeIn.duration(motion.base)} style={{ position: 'absolute', left: x, top: y, width: w, height: h, borderRadius: 3, backgroundColor: fill, borderWidth: 2, borderColor: c.line, transform: [{ rotate: `${r}deg` }] }} />
+            <Animated.View
+              key={i}
+              entering={FadeIn.duration(motion.base)}
+              style={{ position: 'absolute', left: x, top: y, width: w, height: h, borderRadius: 3, backgroundColor: fill === 'ink' ? c.ink : fill === 'faint' ? c.inkFaint : accent.sun, transform: [{ rotate: `${r}deg` }] }}
+            />
           ))}
         </View>
       ) : (
         <Confetti origin={{ x: width / 2, y: insets.top + 260 }} delay={LANDED_AT} />
       )}
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 }}>
-        <Animated.View entering={coinIn}>
-          <Mascot state="celebrate" size="lg" />
-        </Animated.View>
+        <Mascot state="celebrate" size="lg" />
         <Animated.View entering={FadeIn.duration(motion.base).delay(160)} style={{ alignItems: 'center', gap: 4 }}>
           <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
             All sorted
@@ -572,29 +498,28 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
           </Text>
         </Animated.View>
         {shown.length > 0 && (
-          <Animated.View entering={cardIn} style={{ alignSelf: 'stretch', marginTop: 8, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: border.soft, borderColor: c.line }}>
+          <Animated.View entering={cardIn} style={{ alignSelf: 'stretch', marginTop: 8, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface }}>
             {shown.map(([id, g], i) => {
               const k = categoryOf(id, categories);
               return (
-                <Animated.View key={id} entering={FadeIn.duration(motion.base).delay(LANDED_AT + 120 + i * 70)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.inkFaint }}>
+                <Animated.View
+                  key={id}
+                  entering={FadeIn.duration(motion.base).delay(LANDED_AT + 120 + i * 70)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
                   <CategoryIcon category={k} size={36} />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="name" style={{ fontSize: 15 }}>
-                      {k.label}
-                    </Text>
-                    <Text variant="detail" soft style={{ fontSize: 12 }}>
+                    <Text variant="body">{k.label}</Text>
+                    <Text variant="caption" soft>
                       {g.count} payment{g.count === 1 ? '' : 's'}
                     </Text>
                   </View>
-                  <Text variant="name" style={{ fontSize: 15 }}>
-                    {cedi(g.sum)}
-                  </Text>
+                  <Text variant="body">{cedi(g.sum)}</Text>
                 </Animated.View>
               );
             })}
             {rest > 0 && (
-              <Animated.View entering={FadeIn.duration(motion.base).delay(LANDED_AT + 120 + PEEK * 70)} style={{ paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: c.inkFaint }}>
-                <Text variant="detail" soft>
+              <Animated.View entering={FadeIn.duration(motion.base).delay(LANDED_AT + 120 + PEEK * 70)} style={{ paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: c.hairline }}>
+                <Text variant="caption" soft>
                   and {rest} more
                 </Text>
               </Animated.View>
@@ -611,3 +536,4 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
     </View>
   );
 }
+

@@ -4,12 +4,12 @@ import { Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
-import { CategoryIcon } from '@/components/category-icon';
 import { CategoryPicker } from '@/components/category-picker';
 import { DateDrawer } from '@/components/date-drawer';
 import { paidFrom } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { InkCard } from '@/components/ink';
 import { SourcePicker } from '@/components/source-picker';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -19,7 +19,7 @@ import { cediRaw } from '@/domain/money';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { border, elevation, fonts, layout, radius, space } from '@/theme/tokens';
+import { accent, fonts, layout, radius, space } from '@/theme/tokens';
 
 const DAY = 86_400_000;
 const shift = (iso: string, days: number) => new Date(Date.parse(iso) + days * DAY).toISOString().slice(0, 10);
@@ -35,7 +35,7 @@ function press(value: string, k: string) {
 }
 
 /**
- * 31 Log a payment: cash and one-offs the SMS can't see. Amount first on a number pad (no
+ * 31 Log a payment (K54): cash and one-offs the SMS can't see. Amount first on a number pad (no
  * keyboard to summon), then where it goes and what paid for it. Two taps and the amount for
  * the usual case.
  */
@@ -64,51 +64,57 @@ export default function LogPayment() {
     showToast(`${cediRaw(amount)} logged under ${cat.label}`, { undo: () => restoreSpending(before) });
   };
 
-  const field = (label: string, value: string, lead: React.ReactNode, onPress: () => void) => (
+  // A chip under the card: category, account, note. 40 high with a 48 hit area.
+  const chip = (label: string, a11y: string, glyph: { ios: string; android: string }, onPress: () => void) => (
     <Pressable
       onPress={() => {
         haptic.select();
         onPress();
       }}
+      hitSlop={4}
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: border.width, borderColor: c.line, boxShadow: pressed ? 'none' : `0 2px 0 ${c.shadow}`, transform: [{ translateY: pressed ? 2 : 0 }] })}>
-      {lead}
-      <View style={{ flex: 1, gap: 1 }}>
-        <Text variant="label" soft style={{ fontSize: 11, letterSpacing: 0.6 }}>
-          {label.toUpperCase()}
-        </Text>
-        <Text variant="name" style={{ fontSize: 15 }} numberOfLines={1}>
-          {value}
-        </Text>
-      </View>
+      accessibilityLabel={a11y}
+      style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.fill : c.surface, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+      <Icon ios={glyph.ios as never} android={glyph.android as never} size={16} color={c.ink} />
+      <Text variant="label" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {label}
+      </Text>
     </Pressable>
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.paper }}>
-      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.gutter }}>
-          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
-          <Text variant="name" accessibilityRole="header">
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingBottom: insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ width: 48 }} />
+          <Text variant="heading" accessibilityRole="header">
             Log a payment
           </Text>
-          <Pressable
-            onPress={() => setPicking('date')}
-            accessibilityRole="button"
-            accessibilityLabel={`Date: ${dateLabel}`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: c.surface, borderWidth: border.soft, borderColor: c.line }}>
-            <Text variant="label" style={{ fontSize: 13 }}>
-              {dateLabel}
-            </Text>
-            <Icon ios="chevron.down" android="expand_more" size={14} color={c.ink} />
-          </Pressable>
+          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
         </View>
 
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: space.gutter }}>
-          <Text variant="display" accessibilityLiveRegion="polite" style={{ fontSize: 60, lineHeight: 66, color: value ? c.ink : c.inkSoft }} numberOfLines={1} adjustsFontSizeToFit>
-            {`GH₵ ${value || '0'}`}
-          </Text>
+        <InkCard style={{ alignItems: 'center', paddingVertical: 24 }}>
+          {/* The date sits on the card and opens the date drawer. */}
+          <Pressable onPress={() => setPicking('date')} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Date: ${dateLabel}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <Text variant="caption" color={c.heroSoft}>
+              {dateLabel}
+            </Text>
+            <Icon ios="chevron.down" android="expand_more" size={14} color={c.heroSoft} />
+          </Pressable>
+          <View accessibilityLiveRegion="polite" accessibilityLabel={`${cediRaw(amount)}`} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+            <Text variant="heading" color={c.heroSoft}>
+              GH₵
+            </Text>
+            <Text variant="display" color={value ? c.heroInk : c.heroSoft} style={{ fontSize: 56, lineHeight: 62, letterSpacing: -1.6 }} numberOfLines={1} adjustsFontSizeToFit>
+              {value || '0'}
+            </Text>
+            <View style={{ width: 2, height: 44, borderRadius: 1, backgroundColor: accent.sun, alignSelf: 'center' }} />
+          </View>
+        </InkCard>
+
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {chip(cat.label, `Category: ${cat.label}`, { ios: cat.ios, android: cat.android }, () => setPicking('category'))}
+          {chip(paidFrom(source), `Paid from: ${paidFrom(source)}`, source === 'cash' ? { ios: 'banknote', android: 'payments' } : { ios: 'creditcard', android: 'credit_card' }, () => setPicking('source'))}
           {noting ? (
             <TextInput
               autoFocus
@@ -116,37 +122,20 @@ export default function LogPayment() {
               onChangeText={setNote}
               onBlur={() => setNoting(false)}
               placeholder="Lunch with Ama"
-              placeholderTextColor={c.inkSoft}
+              placeholderTextColor={c.inkFaint}
               maxLength={60}
               enterKeyHint="done"
               accessibilityLabel="Note"
-              style={{ minWidth: 200, textAlign: 'center', fontFamily: fonts.bodySemi, fontSize: 16, color: c.ink, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: c.surface, borderWidth: border.soft, borderColor: c.line }}
+              style={{ flexGrow: 1, minWidth: 140, height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.ink, fontFamily: fonts.bodySemi, fontSize: 13, color: c.ink }}
             />
           ) : (
-            <Pressable onPress={() => setNoting(true)} accessibilityRole="button" accessibilityLabel={note.trim() ? `Note: ${note.trim()}` : 'Add a note'} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: c.paper2 }}>
-              <Icon ios="pencil" android="edit" size={14} color={c.inkSoft} />
-              <Text variant="label" soft style={{ fontSize: 13 }} numberOfLines={1}>
-                {note.trim() ? `“${note.trim()}”` : 'Add a note'}
-              </Text>
-            </Pressable>
+            chip(note.trim() ? `“${note.trim()}”` : 'Add a note', note.trim() ? `Note: ${note.trim()}` : 'Add a note', { ios: 'pencil', android: 'edit' }, () => setNoting(true))
           )}
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: space.gutter }}>
-          {field('Category', cat.label, <CategoryIcon category={cat} size={32} />, () => setPicking('category'))}
-          {field(
-            'Paid from',
-            paidFrom(source),
-            <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: '#9EE6C1', borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon ios={source === 'cash' ? 'banknote' : 'creditcard'} android={source === 'cash' ? 'payments' : 'credit_card'} size={16} color="#1E1712" />
-            </View>,
-            () => setPicking('source'),
-          )}
-        </View>
-
-        <View style={{ paddingHorizontal: space.gutter, paddingTop: 20, gap: 10 }}>
+        <View style={{ flex: 1, justifyContent: 'center', gap: 4 }}>
           {[0, 1, 2, 3].map((r) => (
-            <View key={r} style={{ flexDirection: 'row', gap: 10 }}>
+            <View key={r} style={{ flexDirection: 'row', gap: 4 }}>
               {keys.slice(r * 3, r * 3 + 3).map((k) => (
                 <Pressable
                   key={k}
@@ -157,11 +146,11 @@ export default function LogPayment() {
                   onLongPress={k === 'del' ? () => setValue('') : undefined}
                   accessibilityRole="button"
                   accessibilityLabel={k === 'del' ? 'Delete' : k === '.' ? 'Decimal point' : k}
-                  style={({ pressed }) => ({ flex: 1, height: 60, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.paper2 : c.surface, borderWidth: border.soft, borderColor: c.line, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+                  style={({ pressed }) => ({ flex: 1, height: 58, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.fill : 'transparent' })}>
                   {k === 'del' ? (
-                    <Icon ios="delete.left" android="backspace" size={24} color={c.ink} />
+                    <Icon ios="delete.left" android="backspace" size={22} color={c.ink} />
                   ) : (
-                    <Text variant="display" style={{ fontSize: 26, lineHeight: 30 }}>
+                    <Text variant="title" style={{ fontSize: 24 }}>
                       {k}
                     </Text>
                   )}
@@ -171,15 +160,12 @@ export default function LogPayment() {
           ))}
         </View>
 
-        <View style={{ paddingHorizontal: space.gutter, paddingTop: 16 }}>
-          <Button label={amount > 0 ? `Save ${cediRaw(amount)}` : 'Save'} onPress={save} disabled={!(amount > 0)} />
-        </View>
+        <Button label={amount > 0 ? `Save ${cediRaw(amount)}` : 'Save'} onPress={save} disabled={!(amount > 0)} />
       </View>
 
       <CategoryPicker open={picking === 'category'} value={category} onPick={setCategory} onClose={() => setPicking(null)} />
       <SourcePicker open={picking === 'source'} value={source} onPick={setSource} onClose={() => setPicking(null)} />
       <DateDrawer open={picking === 'date'} title="When" value={date} min={shift(today, -365)} max={today} onPick={setDate} onClose={() => setPicking(null)} />
-      <View style={{ height: elevation.offset }} />
     </View>
   );
 }

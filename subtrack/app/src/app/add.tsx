@@ -1,18 +1,17 @@
 import { router, type Href } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { PressCard } from '@/components/press-card';
 import { Sheet, useSheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { useTheme } from '@/theme/theme';
-import { accent, border } from '@/theme/tokens';
+import { radius } from '@/theme/tokens';
 
-const options: { label: string; ios: string; android: 'edit' | 'document_scanner' | 'refresh' | 'payments'; bg: string; href: Href }[] = [
-  { label: 'Log a payment', ios: 'banknote', android: 'payments', bg: accent.grape, href: '/spend/log' },
-  { label: 'Add a subscription', ios: 'pencil.line', android: 'edit', bg: accent.sun, href: '/new/brand' },
-  { label: 'From a receipt', ios: 'doc.text.viewfinder', android: 'document_scanner', bg: accent.sky, href: '/new/scan' },
-  { label: 'Rescan my texts', ios: 'arrow.clockwise', android: 'refresh', bg: accent.mint, href: '/new/rescan' },
+const options: { label: string; ios: string; android: 'add' | 'receipt_long' | 'account_balance_wallet' | 'sync'; href: Href }[] = [
+  { label: 'Add a subscription', ios: 'plus', android: 'add', href: '/new/brand' },
+  { label: 'Scan a receipt', ios: 'doc.text.viewfinder', android: 'receipt_long', href: '/new/scan' },
+  { label: 'Log a payment', ios: 'wallet.pass', android: 'account_balance_wallet', href: '/spend/log' },
+  { label: 'Rescan my texts', ios: 'arrow.triangle.2.circlepath', android: 'sync', href: '/new/rescan' },
 ];
 
 function Options() {
@@ -21,26 +20,30 @@ function Options() {
   // The sheet slides away first, then the chosen flow takes its place.
   const go = (href: Href) => close(() => router.replace(href));
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: 4, marginHorizontal: -8 }}>
       {options.map((o) => (
-        <PressCard key={o.label} onPress={() => go(o.href)} accessibilityLabel={o.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 }}>
-          <View style={{ width: 50, height: 50, borderRadius: 15, backgroundColor: o.bg, borderWidth: border.width, borderColor: accent.lineOnAccent, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon ios={o.ios as never} android={o.android} color={accent.onAccent} />
+        <Pressable
+          key={o.label}
+          onPress={() => go(o.href)}
+          accessibilityRole="button"
+          accessibilityLabel={o.label}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingHorizontal: 8, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : 'transparent' })}>
+          <View style={{ width: 40, height: 40, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon ios={o.ios as never} android={o.android} size={20} color={c.ink} />
           </View>
-          <Text variant="name" style={{ flex: 1 }}>
+          <Text variant="body" style={{ flex: 1 }}>
             {o.label}
           </Text>
-          <Icon ios="chevron.right" android="chevron_right" size={20} color={c.ink} />
-        </PressCard>
+        </Pressable>
       ))}
     </View>
   );
 }
 
-/** 15 Add sheet: a payment by hand, or a subscription three ways. Nothing else. */
+/** K20 Add sheet: a subscription two ways, a payment by hand, or a rescan. No title: the rows say it. */
 export default function AddSheet() {
   return (
-    <Sheet title="Add">
+    <Sheet>
       <Options />
     </Sheet>
   );

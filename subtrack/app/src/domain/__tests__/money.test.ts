@@ -27,3 +27,11 @@ test('hidden amounts keep the currency but hide the figure', () => {
   setShowDollars(null);
   setMasked(false);
 });
+
+test('small amounts keep their pesewas; whole and large amounts stay whole', () => {
+  setShowDollars(null);
+  assert.equal(cedi(0.5), 'GH₵ 0.50');
+  assert.equal(cedi(12.5), 'GH₵ 12.50');
+  assert.equal(cedi(45), 'GH₵ 45');
+  assert.equal(cedi(1863.4), 'GH₵ 1,863');
+});

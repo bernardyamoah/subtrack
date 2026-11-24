@@ -6,9 +6,11 @@ import { brandForMerchant } from '@/data/brands';
 import { identify } from '@/data/review-items';
 import type { Sms } from '@/data/sample-sms';
 import { useData } from '@/data/store';
-import { applyRule, categorise, dedupe, dropUnread, expensesFrom, idFor, isOwnService, ownTransfers, mergeExpenses, nameFromReceipts, settleCash, SUBSCRIPTIONS, TO_SORT, type Expense } from '@/domain/spending';
-import { parseCashOut, parseCredit, parseSms, shopReceipt } from '@/domain/sms-parser';
+import { applyRule, categorise, titleCase, dedupe, dropUnread, expensesFrom, idFor, isOwnService, notAlreadyLogged, ownTransfers, mergeExpenses, nameFromReceipts, settleCash, SUBSCRIPTIONS, TO_SORT, type Expense } from '@/domain/spending';
+import { parseEmail, type Email } from '@/domain/email-parser';
+import { latestBalances, parseBalance, parseCashOut, parseCredit, parseSms, shopReceipt, type Balance } from '@/domain/sms-parser';
 import { refreshRate } from '@/data/fx';
+import { getSettings } from '@/data/settings';
 import type { PaymentSource, Subscription, Transaction } from '@/domain/types';
 
 // The spending log, saved on the device in its own store (so a year of payments isn't
@@ -68,9 +70,13 @@ type Spending = {
   removed: string[];
   /** When the inbox was last read into the log (null: never, so the next sync backfills). */
   capturedAt: string | null;
+  /** The newest balance each account's texts reported (safe to spend starts from these). */
+  balances: Balance[];
+  /** Names you gave places ("HUBTEL POS 3341" → "Mama Esi's chop bar"): merchant → name. */
+  names: Record<string, string>;
 };
 
-const empty = (): Spending => ({ expenses: [], categories: defaultCategories, rules: {}, removed: [], capturedAt: null });
+const empty = (): Spending => ({ expenses: [], categories: defaultCategories, rules: {}, removed: [], capturedAt: null, balances: [], names: {} });
 
 export const useSpending = create<Spending>()(
   persist(empty, {
@@ -140,7 +146,10 @@ function planFor(t: Transaction, subs: Subscription[]) {
 /** A charge from a service we know (Netflix, Boomplay…) is a subscription even when you don't track it. */
 function known(e: Expense): Expense {
   const b = e.merchant && !e.subId && !(e.merchant in get().rules) ? brandForMerchant(e.merchant) : undefined;
-  return b ? { ...e, category: SUBSCRIPTIONS, name: b.name, brand: b.slug } : e;
+  if (b) return { ...e, category: SUBSCRIPTIONS, name: b.name, brand: b.slug };
+  // A place you named shows under that name (fee entries keep theirs).
+  const named = e.merchant && !e.subId && !e.brand ? get().names[e.merchant] : undefined;
+  return named ? { ...e, name: named } : e;
 }
 
 /**
@@ -170,12 +179,39 @@ export async function captureFromInbox(messages: Sms[]) {
   // Cash taken out counts under Cash (and comes off as you log what you spent it on).
   const cash = messages.map((m) => parseCashOut(m.sender, m.body, m.receivedAt)).filter((t): t is Transaction => t !== null);
   const plans = new Map(txs.map((t) => [idFor(t), planFor(t, subs)]));
-  const incoming = expensesFrom([...txs, ...cash], get().rules, rate).filter((e) => !own.has(e.id)).map((e) => {
+  const incoming = expensesFrom([...txs, ...cash], get().rules, rate, getSettings().home).filter((e) => !own.has(e.id)).map((e) => {
     const plan = plans.get(e.id); // fee entries have their own id, so they stay under Fees
     return plan ? { ...e, category: SUBSCRIPTIONS, subId: plan.id, name: plan.name } : known(e);
   });
   const from = messages.reduce((min, m) => (m.receivedAt < min ? m.receivedAt : min), '9999').slice(0, 10);
+  const seen = messages.map((m) => parseBalance(m.sender, m.body, m.receivedAt)).filter((b) => b !== null);
+  // Entries logged before payments kept their time, or before the E-levy was kept apart, get them
+  // now from the same text (nothing else about the entry changes).
+  const fresh = new Map(incoming.filter((e) => e.at || e.levy).map((e) => [e.id, e]));
+  const fill = (e: Expense) => {
+    const f = fresh.get(e.id);
+    if (!f || ((e.at || !f.at) && (e.levy !== undefined || !f.levy))) return e;
+    return { ...e, ...(!e.at && f.at ? { at: f.at } : {}), ...(e.levy === undefined && f.levy ? { levy: f.levy } : {}) };
+  };
+  set((s) => ({ balances: latestBalances([...s.balances, ...seen]), expenses: fresh.size ? s.expenses.map(fill) : s.expenses }));
   set((s) => ({ expenses: mergeExpenses(messages.length ? dropUnread(s.expenses, incoming, from) : s.expenses, incoming, s.removed).map((e) => (e.category === TO_SORT && !e.edited ? known(e.merchant ? { ...e, category: categorise(e.merchant, get().rules) } : e) : e)), capturedAt: new Date().toISOString() }));
+}
+
+/**
+ * Reads Gmail receipts into the log too: a receipt is a payment whether or not it repeats. A
+ * charge the texts already logged (same amount, within a day) isn't logged again; a plan you
+ * track files under Subscriptions, a known shop under its brand, the rest waits in To sort.
+ */
+export async function captureFromMail(emails: Email[]) {
+  const rate = await refreshRate();
+  const subs = useData.getState().subscriptions;
+  const txs = notAlreadyLogged(emails.map(parseEmail).filter((t): t is Transaction => t !== null), get().expenses);
+  const plans = new Map(txs.map((t) => [idFor(t), planFor(t, subs)]));
+  const incoming = expensesFrom(txs, get().rules, rate, getSettings().home).map((e) => {
+    const plan = plans.get(e.id);
+    return plan ? { ...e, category: SUBSCRIPTIONS, subId: plan.id, name: plan.name } : known(e);
+  });
+  if (incoming.length) set((s) => ({ expenses: mergeExpenses(s.expenses, incoming, s.removed) }));
 }
 
 /**
@@ -224,7 +260,9 @@ useData.subscribe((d, prev) => {
 /** 31 Log a payment: cash and one-offs typed in by hand. */
 export function addExpense(e: Omit<Expense, 'id' | 'origin'>) {
   const id = `manual-${Date.now().toString(36)}`;
-  set((s) => ({ expenses: mergeExpenses(s.expenses, [{ ...e, id, origin: 'manual', edited: true }], []) }));
+  // Logged today: it happened about now. An earlier day has no time.
+  const at = e.date === new Date().toISOString().slice(0, 10) ? new Date().toISOString() : undefined;
+  set((s) => ({ expenses: mergeExpenses(s.expenses, [{ ...e, ...(at ? { at } : {}), id, origin: 'manual', edited: true }], []) }));
   return id;
 }
 
@@ -248,6 +286,21 @@ export function fileMany(ids: string[], category: string) {
   const pick = new Set(ids);
   set((s) => ({ expenses: s.expenses.map((x) => (pick.has(x.id) ? { ...x, category, edited: true } : x)) }));
 }
+
+/**
+ * Name a place once: every payment there shows the name, now and from later texts. An empty
+ * name goes back to the one in the texts.
+ */
+export function namePlace(merchant: string, name: string) {
+  const n = name.trim();
+  set((s) => {
+    const names = { ...s.names };
+    if (n) names[merchant] = n;
+    else delete names[merchant];
+    return { names, expenses: s.expenses.map((e) => (e.merchant === merchant && !e.subId && !e.brand && !e.id.endsWith('-fee') ? { ...e, name: n || titleCase(merchant) } : e)) };
+  });
+}
+export const useBalances = () => useSpending((s) => s.balances);
 
 /** Turn an "always file here" off (the entries already filed stay where they are). */
 export function forgetRule(merchant: string) {
@@ -299,7 +352,7 @@ export function moveCategory(from: number, to: number) {
 
 /** Settings → Wipe data: the log, your rules and what you removed; categories stay. */
 export function wipeExpenses() {
-  set({ expenses: [], rules: {}, removed: [], capturedAt: null });
+  set({ expenses: [], rules: {}, removed: [], capturedAt: null, balances: [], names: {} });
 }
 
 /** Settings → Wipe data: categories you made; payments filed under them go to Other. */

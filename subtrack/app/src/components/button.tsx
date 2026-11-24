@@ -1,23 +1,59 @@
+import type { StyleProp, ViewStyle } from 'react-native';
+
 import { Icon } from '@/components/icon';
 import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
-import { accent, radius } from '@/theme/tokens';
+import { useTheme } from '@/theme/theme';
+import { accent, fonts, radius } from '@/theme/tokens';
 
 type IconName = Parameters<typeof Icon>[0];
+export type ButtonIcon = Pick<IconName, 'ios' | 'android'>;
 
-export function Button({ label, onPress, tone = 'primary', disabled, icon }: { label: string; onPress?: () => void; tone?: 'primary' | 'dark'; disabled?: boolean; icon?: Pick<IconName, 'ios' | 'android'> }) {
-  const fill = tone === 'primary' ? accent.sun : '#1E1712';
-  const color = tone === 'primary' ? accent.onAccent : accent.sun;
+/**
+ * `dark` is the Mood A name for the ink button and now means `primary`.
+ * - primary: ink fill, canvas text. One per view, on the canvas.
+ * - accent: sun fill. Only inside an ink card or a sheet, or onboarding's one main action.
+ * - secondary: surface fill with a hairline.
+ * - ghost: no fill.
+ * - danger: surface fill, danger text (a destructive confirm that is not a hold).
+ */
+export type ButtonTone = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'dark';
+
+export function Button({
+  label,
+  onPress,
+  tone = 'primary',
+  disabled,
+  icon,
+  style,
+}: {
+  label: string;
+  onPress?: () => void;
+  tone?: ButtonTone;
+  disabled?: boolean;
+  icon?: ButtonIcon;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { c } = useTheme();
+  const map: Record<ButtonTone, { fill: string; text: string; edge?: string }> = {
+    primary: { fill: c.ink, text: c.canvas },
+    dark: { fill: c.ink, text: c.canvas },
+    accent: { fill: accent.sun, text: accent.onSun },
+    secondary: { fill: c.surface, text: c.ink, edge: c.hairline },
+    ghost: { fill: 'transparent', text: c.ink },
+    danger: { fill: c.surface, text: c.danger, edge: c.hairline },
+  };
+  const t = map[tone];
   return (
     <PressCard
-      onPress={disabled ? undefined : onPress}
-      fill={fill}
-      outline={accent.lineOnAccent}
-      shadow={accent.lineOnAccent}
+      onPress={onPress}
+      disabled={disabled}
+      fill={t.fill}
+      outline={t.edge}
       accessibilityLabel={label}
-      style={{ height: 58, borderRadius: radius.pill, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.45 : 1 }}>
-      {icon && <Icon ios={icon.ios} android={icon.android} size={20} color={color} />}
-      <Text variant="name" color={color} style={{ fontSize: 18 }}>
+      style={[{ height: 52, borderRadius: radius.md, paddingHorizontal: 20, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }, style]}>
+      {icon && <Icon ios={icon.ios} android={icon.android} size={20} color={t.text} />}
+      <Text variant="body" color={t.text} style={{ fontFamily: fonts.bodySemi }} numberOfLines={1}>
         {label}
       </Text>
     </PressCard>

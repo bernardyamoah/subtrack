@@ -1,32 +1,35 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeIn, LinearTransition, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, withTiming } from 'react-native-reanimated';
 
 import { BrandIcon } from '@/components/brand-icon';
 import { EmptyState } from '@/components/empty-state';
 import { ExpenseRow } from '@/components/expense-row';
-import { useCategories, useExpenses, type Expense } from '@/data/spending';
-import { SUBSCRIPTIONS } from '@/domain/spending';
 import { Icon } from '@/components/icon';
-import { Mascot } from '@/components/mascot';
+import { InkCard, ProgressBar, Section } from '@/components/ink';
 import { Menu } from '@/components/menu';
 import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { SubRow } from '@/components/sub-row';
 import { Text } from '@/components/text';
-import { useToday } from '@/data/today';
+import { useAmountsHidden } from '@/data/privacy';
+import { useCategories, useExpenses, type Expense } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
-import { cedi, cediShort } from '@/domain/money';
+import { useToday } from '@/data/today';
+import { cedi, cediShort, daysUntil, dueLabel } from '@/domain/money';
+import { SUBSCRIPTIONS } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
+import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, border, elevation, motion, radius } from '@/theme/tokens';
-import { useAmountsHidden } from '@/data/privacy';
-import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
+import { accent, motion, radius } from '@/theme/tokens';
 
 const out = Easing.bezier(...motion.easing.out);
+/** Brand logos on the ink card get a light outer ring so dark logos hold (DESIGN.md › logoLine). */
+const LOGO_RING = '#F5F5F247';
+
 /** Charges that land on each day of a month. Monthly plans repeat; yearly ones only in their month. */
 function chargesFor(subscriptions: Subscription[], year: number, month: number) {
   const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -40,9 +43,6 @@ function chargesFor(subscriptions: Subscription[], year: number, month: number) 
   return { days, byDay };
 }
 
-// Tint deepens with the day's total: under ₵100 · ₵100–300 · over ₵300.
-const tintFor = (total: number, c: ReturnType<typeof useTheme>['c']) => (total > 300 ? c.tint3 : total >= 100 ? c.tint2 : c.tint1);
-
 /** Direction-aware month change: next slides in from the right, previous from the left. */
 const monthEntering = (dir: number) => () => {
   'worklet';
@@ -55,59 +55,54 @@ const monthEntering = (dir: number) => () => {
   };
 };
 
-function DayCell({ day, subs, spent, selected, isToday, past, onPress }: { day: number; subs: Subscription[]; spent: number; selected: boolean; isToday: boolean; past: boolean; onPress: () => void }) {
+/** A day on the ink card: the number, then up to two 16 px logos (+N), or a short amount on payment-only days. */
+function DayCell({ day, subs, spent, selected, isToday, onPress }: { day: number; subs: Subscription[]; spent: number; selected: boolean; isToday: boolean; onPress: () => void }) {
   const { c } = useTheme();
   useAmountsHidden(); // re-render when amounts are hidden or shown
-  // Shaded by everything that went out that day (charges and payments), so big days stand out.
-  const total = subs.reduce((n, s) => n + s.amount, 0) + spent;
-  const tint = total > 0 ? tintFor(total, c) : 'transparent';
   const shown = subs.slice(0, 2);
   const extra = subs.length - shown.length;
+  const busy = subs.length > 0 || spent > 0;
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${day}${subs.length ? `, ${subs.length} charge${subs.length > 1 ? 's' : ''}` : ''}${spent ? `, ${cedi(spent)} spent` : ''}`}
-      style={{
-        flex: 1,
-        height: 52,
-        alignItems: 'center',
-        paddingTop: 5,
-        gap: 3,
-        borderRadius: 12,
-        borderCurve: 'continuous',
-        backgroundColor: tint,
-        borderWidth: selected || isToday ? border.width : 0,
-        borderColor: selected ? c.line : c.ink,
-        boxShadow: selected ? `0 ${elevation.offset}px 0 ${c.shadow}` : undefined,
-      }}>
-      <Text variant={selected || isToday ? 'name' : 'detail'} color={tint === c.tint3 ? accent.onAccent : past ? c.inkSoft : c.ink} style={{ fontSize: 13, lineHeight: 16 }}>
-        {day}
-      </Text>
-      {/* A day with payments but no charges shows what went out; charge days keep their logos. */}
-      {!shown.length && spent > 0 && (
-        <Text variant="label" color={tint === c.tint3 ? accent.onAccent : c.inkSoft} style={{ fontSize: 9, lineHeight: 11 }} numberOfLines={1}>
-          {cediShort(spent)}
+      accessibilityLabel={`${day}${isToday ? ', today' : ''}${subs.length ? `, ${subs.length} charge${subs.length > 1 ? 's' : ''}` : ''}${spent ? `, ${cedi(spent)} spent` : ''}`}
+      style={{ flex: 1, height: 56, alignItems: 'center', paddingTop: 2, gap: 4 }}>
+      <View
+        style={{
+          width: 30,
+          height: 30,
+          borderRadius: 15,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: isToday ? accent.sun : selected ? c.heroFill : 'transparent',
+        }}>
+        <Text variant={busy || isToday || selected ? 'body' : 'bodyRegular'} color={isToday ? accent.onSun : busy || selected ? c.heroInk : c.heroSoft} style={{ fontSize: 14, lineHeight: 18 }}>
+          {day}
         </Text>
-      )}
-      {shown.length > 0 && (
-        <View style={{ flexDirection: 'row' }}>
+      </View>
+      {shown.length > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {shown.map((s, i) => (
-            <View key={s.id} style={{ marginLeft: i ? -9 : 0 }}>
-              <BrandIcon slug={s.brand} size={20} />
+            <View key={s.id} style={{ marginLeft: i ? -6 : 0, width: 16, height: 16, borderRadius: 6, borderWidth: 1.5, borderColor: LOGO_RING, overflow: 'hidden', backgroundColor: c.hero }}>
+              <BrandIcon slug={s.brand} label={s.name} size={13} outline="transparent" />
             </View>
           ))}
           {extra > 0 && (
-            <View style={{ marginLeft: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}>
-              <Text variant="label" color={c.paper} style={{ fontSize: 9 }}>
+            <View style={{ marginLeft: -4, minWidth: 18, height: 16, paddingHorizontal: 3, borderRadius: 8, backgroundColor: c.heroFill, alignItems: 'center', justifyContent: 'center' }}>
+              <Text variant="micro" color={c.heroInk} style={{ fontSize: 9, lineHeight: 11 }}>
                 +{extra}
               </Text>
             </View>
           )}
         </View>
-      )}
+      ) : spent > 0 ? (
+        <Text variant="micro" color={c.heroSoft} style={{ fontSize: 10, lineHeight: 13 }} numberOfLines={1}>
+          {cediShort(spent)}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -126,10 +121,35 @@ const SHOWS = ['All', 'Subscriptions', 'Spending'] as const;
 type Show = (typeof SHOWS)[number];
 const isoOf = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 
+/** A white grouped list; rows inside it bring their own hairlines or get one from Divided. */
+function Group({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
+  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>{children}</View>;
+}
+function Hairline() {
+  const { c } = useTheme();
+  return <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />;
+}
+
+/** A pill-shaped toolbar control: 36 visual, 48 touch. */
+function PillButton({ label, onPress, children, on }: { label: string; onPress: () => void; children: ReactNode; on?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => ({ height: 32, minWidth: 32, paddingHorizontal: 8, borderRadius: 16, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: on || pressed ? c.surface : 'transparent' })}>
+      {children}
+    </Pressable>
+  );
+}
+
 /**
- * 14 Calendar: a month of charges as a heat-tinted grid (or a week-by-week list), filtered by
- * category. Opens on today; swipe or use the arrows for other months; tap a day for its charges,
- * or add one on that day.
+ * K02 Calendar: the month on the ink card, charge days marked with their logos, payment days
+ * with a short amount. A list view groups the month by week. Opens on today; swipe or use the
+ * arrows for other months; tap a day for its charges, or add one on that day.
  */
 export default function Calendar() {
   const todayIso = useToday();
@@ -160,15 +180,8 @@ export default function Calendar() {
   const monthTotal = [...byDay.values()].flat().reduce((n, s) => n + s.amount, 0);
   const count = [...byDay.values()].flat().length;
   const payments = [...spentByDay.values()].flat();
-  const spentTotal = payments.reduce((n, e) => n + e.amount, 0);
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const summary =
-    show === 'Spending'
-      ? `${plural(payments.length, 'payment')} · ${cedi(spentTotal)}`
-      : show === 'Subscriptions'
-        ? `${plural(count, 'charge')} · ${cedi(monthTotal)}`
-        : [cedi(monthTotal + spentTotal), count ? plural(count, 'charge') : null, payments.length ? plural(payments.length, 'payment') : null].filter(Boolean).join(' · ');
   const label = new Date(Date.UTC(cursor.y, cursor.m, 1)).toLocaleDateString('en-GB', { month: 'long', year: cursor.y === today.getUTCFullYear() ? undefined : 'numeric', timeZone: 'UTC' });
+  const monthShort = new Date(Date.UTC(cursor.y, cursor.m, 1)).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
   const lead = (new Date(Date.UTC(cursor.y, cursor.m, 1)).getUTCDay() + 6) % 7; // Monday-first
   const cells = [...Array(lead).fill(0), ...Array.from({ length: days }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(0);
@@ -185,6 +198,23 @@ export default function Calendar() {
   const dayTotal = daySubs.reduce((n, s) => n + s.amount, 0) + daySpent.reduce((n, e) => n + e.amount, 0);
   const selDate = new Date(Date.UTC(cursor.y, cursor.m, day));
   const onToday = isThisMonth && day === today.getUTCDate();
+  const freeDay = !daySubs.length && !daySpent.length;
+  // A free day points at the next charge instead of sitting empty: the nearest one later this
+  // month, else the earliest next charge after this day. Tapping it selects that day.
+  const nextUp = useMemo(() => {
+    if (!freeDay || show === 'Spending') return null;
+    const later = [...byDay.entries()].filter(([d]) => d > day).sort((a, b) => a[0] - b[0])[0];
+    if (later) return { sub: later[1][0], iso: isoOf(cursor.y, cursor.m, later[0]) };
+    const selIso = isoOf(cursor.y, cursor.m, day);
+    const s = [...subscriptions].filter((x) => x.nextCharge > selIso).sort((a, b) => a.nextCharge.localeCompare(b.nextCharge))[0];
+    return s ? { sub: s, iso: s.nextCharge } : null;
+  }, [freeDay, show, byDay, day, cursor.y, cursor.m, subscriptions]);
+  const jumpTo = (iso: string) => {
+    haptic.select();
+    const d = new Date(iso + 'T00:00:00Z');
+    if (d.getUTCFullYear() !== cursor.y || d.getUTCMonth() !== cursor.m) setCursor({ y: d.getUTCFullYear(), m: d.getUTCMonth(), dir: 1 });
+    setSelected(d.getUTCDate());
+  };
 
   const go = (dir: number) => {
     haptic.select();
@@ -210,30 +240,14 @@ export default function Calendar() {
       else if (e.translationX > 60 || e.velocityX > 500) toJS(go, -1);
     });
 
-  const chip = (on: boolean, text: string, onPress: () => void, ios?: string, android?: string) => (
-    <Pressable
-      key={text}
-      onPress={() => {
-        haptic.select();
-        onPress();
-      }}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: on ? c.solid : c.surface, borderWidth: on ? border.width : border.soft, borderColor: c.line }}>
-      {ios && <Icon ios={ios as never} android={android as never} size={14} color={on ? accent.sun : c.ink} />}
-      <Text variant="label" color={on ? accent.sun : c.ink} style={{ fontSize: 13 }}>
-        {text}
-      </Text>
-    </Pressable>
-  );
-
   const filterLabel = filters.find((f) => f.id === filter)!.label;
+  const dateLabel = (d: Date, long = false) => d.toLocaleDateString('en-GB', { weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : 'short', timeZone: 'UTC' });
 
   // Nothing tracked at all: an empty month grid says nothing, so say it plainly instead.
   if (!all.length && !expenses.length)
     return (
-      <Screen gap={14}>
-        <Text variant="title" style={{ fontSize: 28, lineHeight: 32 }} accessibilityRole="header">
+      <Screen gap={16}>
+        <Text variant="title" accessibilityRole="header">
           {label}
         </Text>
         <EmptyState
@@ -246,17 +260,17 @@ export default function Calendar() {
     );
 
   return (
-    <Screen gap={14}>
-      {/* Header: month on the left, arrows together on the right; a thin paid / to-come line under the total. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="title" style={{ fontSize: 28, lineHeight: 32 }} accessibilityRole="header">
-            {label}
+    <Screen gap={16}>
+      <View style={{ gap: 2 }}>
+        <Text variant="title" accessibilityRole="header">
+          {label}
+        </Text>
+        {/* Spending mode has no paid line, so the month's total spent sits quietly under the title. */}
+        {show === 'Spending' && (
+          <Text variant="caption" soft>
+            {cedi(payments.reduce((n, e) => n + e.amount, 0))} spent · {payments.length} payment{payments.length === 1 ? '' : 's'}
           </Text>
-          <Text variant="label" soft numberOfLines={1}>
-            {summary}
-          </Text>
-        </View>
+        )}
       </View>
       <Segmented
         options={SHOWS}
@@ -269,14 +283,20 @@ export default function Calendar() {
         }}
       />
       {show === 'Subscriptions' && count > 0 && (
-        <View style={{ height: 4, borderRadius: 2, backgroundColor: c.paper2, overflow: 'hidden', marginTop: -6 }} accessible accessibilityLabel={`Paid ${cedi(paid)}, still to come ${cedi(monthTotal - paid)}`}>
-          <Animated.View layout={LinearTransition.duration(motion.move)} style={{ width: `${monthTotal ? (paid / monthTotal) * 100 : 0}%`, height: '100%', backgroundColor: accent.mint }} />
+        <View style={{ gap: 6 }} accessible accessibilityLabel={`${cedi(paid)} paid, ${cedi(monthTotal - paid)} to come`}>
+          <ProgressBar value={monthTotal ? paid / monthTotal : 0} onInk={false} color={c.ink} height={4} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text variant="caption">{cedi(paid)} paid</Text>
+            <Text variant="caption" soft>
+              {cedi(monthTotal - paid)} to come
+            </Text>
+          </View>
         </View>
       )}
 
       {/* One quiet row of controls. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', alignItems: 'center', height: 36, padding: 2, gap: 2, borderRadius: 18, backgroundColor: c.paper2 }}>
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', alignItems: 'center', height: 36, padding: 2, gap: 2, borderRadius: 18, backgroundColor: c.fill }}>
           {(['month', 'list'] as const).map((v) => {
             const on = v === view;
             return (
@@ -286,30 +306,45 @@ export default function Calendar() {
                   haptic.select();
                   setView(v);
                 }}
+                hitSlop={6}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={v === 'month' ? 'Month view' : 'List view'}
-                style={{ width: 40, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? border.soft : 0, borderColor: c.line }}>
-                <Icon ios={v === 'month' ? 'calendar' : 'list.bullet'} android={v === 'month' ? 'calendar_month' : 'view_list'} size={16} color={c.ink} />
+                style={{ width: 36, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.surface : 'transparent' }}>
+                <Icon ios={v === 'month' ? 'calendar' : 'list.bullet'} android={v === 'month' ? 'calendar_month' : 'view_list'} size={16} color={on ? c.ink : c.inkSoft} />
               </Pressable>
             );
           })}
         </View>
-        {show === 'Subscriptions' && chip(filter !== 'all', filterLabel, () => setPicking(true), 'line.3.horizontal.decrease', 'filter_list')}
+        {show === 'Subscriptions' && (
+          <Pressable
+            onPress={() => {
+              haptic.select();
+              setPicking(true);
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Show: ${filterLabel}`}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 36, paddingLeft: 14, paddingRight: 10, borderRadius: 18, backgroundColor: filter !== 'all' ? c.ink : pressed ? c.hairline : c.fill })}>
+            <Text variant="body" color={filter !== 'all' ? c.canvas : c.ink} style={{ fontSize: 14 }}>
+              {filterLabel}
+            </Text>
+            <Icon ios="chevron.down" android="expand_more" size={14} color={filter !== 'all' ? c.canvas : c.ink} />
+          </Pressable>
+        )}
         <View style={{ flex: 1 }} />
-        {/* Month arrows live in the toolbar with everything else, not beside the title; Today sits between them when you've moved away. */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', height: 36, padding: 2, gap: 2, borderRadius: 18, backgroundColor: c.paper2 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={6} onPress={() => go(-1)} style={({ pressed }) => ({ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.surface : 'transparent' })}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', height: 36, padding: 2, gap: 2, borderRadius: 18, backgroundColor: c.fill }}>
+          <PillButton label="Previous month" onPress={() => go(-1)}>
             <Icon ios="chevron.left" android="chevron_left" size={16} color={c.ink} />
-          </Pressable>
-          {!onToday && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to today" onPress={toToday} style={{ height: 32, paddingHorizontal: 10, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, borderWidth: border.soft, borderColor: c.line }}>
-              <Text variant="label">Today</Text>
-            </Pressable>
-          )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Next month" hitSlop={6} onPress={() => go(1)} style={({ pressed }) => ({ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.surface : 'transparent' })}>
+          </PillButton>
+          <PillButton label="Back to today" onPress={toToday} on={onToday}>
+            <Text variant="body" style={{ fontSize: 14, paddingHorizontal: 2 }}>
+              Today
+            </Text>
+          </PillButton>
+          <PillButton label="Next month" onPress={() => go(1)}>
             <Icon ios="chevron.right" android="chevron_right" size={16} color={c.ink} />
-          </Pressable>
+          </PillButton>
         </View>
       </View>
       <Menu
@@ -321,45 +356,43 @@ export default function Calendar() {
 
       {view === 'month' ? (
         <GestureDetector gesture={swipe}>
-          <Animated.View
-            key={`${cursor.y}-${cursor.m}-${filter}-${show}`}
-            entering={cursor.dir ? monthEntering(cursor.dir) : undefined}
-            style={{ backgroundColor: c.surface, borderWidth: border.width, borderColor: c.line, borderRadius: radius.lg, padding: 10, gap: 4, boxShadow: `0 ${elevation.offset}px 0 ${c.shadow}` }}>
-            <View style={{ flexDirection: 'row', gap: 4 }}>
-              {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-                <Text key={i} variant="label" soft style={{ flex: 1, textAlign: 'center' }}>
-                  {d}
-                </Text>
-              ))}
-            </View>
-            {weeks.map((w, i) => (
-              <View key={i} style={{ flexDirection: 'row', gap: 4 }}>
-                {w.map((d, j) =>
-                  d ? (
-                    <DayCell
-                      key={j}
-                      day={d}
-                      subs={byDay.get(d) ?? []}
-                      spent={(spentByDay.get(d) ?? []).reduce((n, e) => n + e.amount, 0)}
-                      selected={d === day}
-                      isToday={isThisMonth && d === today.getUTCDate()}
-                      past={dayIsPast(d)}
-                      onPress={() => {
-                        haptic.select();
-                        setSelected(d);
-                      }}
-                    />
-                  ) : (
-                    <View key={j} style={{ flex: 1 }} />
-                  ),
-                )}
+          <Animated.View key={`${cursor.y}-${cursor.m}-${filter}-${show}`} entering={cursor.dir ? monthEntering(cursor.dir) : undefined}>
+            <InkCard style={{ paddingHorizontal: 10, paddingVertical: 16, gap: 6 }}>
+              <View style={{ flexDirection: 'row' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+                  <Text key={i} variant="micro" color={c.heroSoft} style={{ flex: 1, textAlign: 'center' }}>
+                    {d}
+                  </Text>
+                ))}
               </View>
-            ))}
+              {weeks.map((w, i) => (
+                <View key={i} style={{ flexDirection: 'row' }}>
+                  {w.map((d, j) =>
+                    d ? (
+                      <DayCell
+                        key={j}
+                        day={d}
+                        subs={byDay.get(d) ?? []}
+                        spent={(spentByDay.get(d) ?? []).reduce((n, e) => n + e.amount, 0)}
+                        selected={d === day}
+                        isToday={isThisMonth && d === today.getUTCDate()}
+                        onPress={() => {
+                          haptic.select();
+                          setSelected(d);
+                        }}
+                      />
+                    ) : (
+                      <View key={j} style={{ flex: 1 }} />
+                    ),
+                  )}
+                </View>
+              ))}
+            </InkCard>
           </Animated.View>
         </GestureDetector>
       ) : (
         // List: the month week by week, with each week's total.
-        <Animated.View key={`list-${cursor.y}-${cursor.m}-${filter}-${show}`} entering={cursor.dir ? monthEntering(cursor.dir) : FadeIn.duration(motion.fast)} style={{ gap: 16 }}>
+        <Animated.View key={`list-${cursor.y}-${cursor.m}-${filter}-${show}`} entering={cursor.dir ? monthEntering(cursor.dir) : undefined} style={{ gap: 20 }}>
           {weeks.map((w, i) => {
             const items = w.filter(Boolean).flatMap((d) => (byDay.get(d) ?? []).map((s) => ({ d, s })));
             const paidOut = w.filter(Boolean).flatMap((d) => spentByDay.get(d) ?? []);
@@ -367,69 +400,55 @@ export default function Calendar() {
             const first = w.find(Boolean)!;
             const last = [...w].reverse().find(Boolean)!;
             return (
-              <View key={i} style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text variant="label" soft style={{ letterSpacing: 0.6 }}>
-                    {first === last ? first : `${first}–${last}`} {new Date(Date.UTC(cursor.y, cursor.m, 1)).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }).toUpperCase()}
-                  </Text>
-                  <Text variant="label">{cedi(items.reduce((n, x) => n + x.s.amount, 0) + paidOut.reduce((n, e) => n + e.amount, 0))}</Text>
-                </View>
-                {items.map(({ d, s }) => (
-                  <View key={`${d}-${s.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ width: 36, alignItems: 'center' }}>
-                      <Text variant="name" color={dayIsPast(d) ? c.inkSoft : c.ink} style={{ fontSize: 16 }}>
-                        {d}
-                      </Text>
-                      <Text variant="label" soft style={{ fontSize: 10 }}>
-                        {dayIsPast(d) ? 'Paid' : new Date(Date.UTC(cursor.y, cursor.m, d)).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}
-                      </Text>
-                    </View>
-                    {/* Compact row: the date column already says when, so no due label here. */}
-                    <Pressable
-                      onPress={() => router.push(`/sub/${s.id}`)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${s.name}, ${cedi(s.amount)}, ${dayIsPast(d) ? 'paid' : 'due'}`}
-                      style={({ pressed }) => ({
-                        flex: 1,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 10,
-                        paddingVertical: 10,
-                        paddingHorizontal: 12,
-                        borderRadius: radius.md,
-                        backgroundColor: pressed ? c.paper2 : c.surface,
-                        borderWidth: border.soft,
-                        borderColor: c.line,
-                        opacity: dayIsPast(d) ? 0.6 : 1,
-                      })}>
-                      <BrandIcon slug={s.brand} label={s.name} size={36} />
-                      <View style={{ flex: 1, gap: 1 }}>
-                        <Text variant="name" style={{ fontSize: 15 }} numberOfLines={1}>
-                          {s.name}
-                        </Text>
-                        <Text variant="detail" soft style={{ fontSize: 12 }} numberOfLines={1}>
-                          {s.sourceLabel}
-                        </Text>
-                      </View>
-                      <Text variant="name" style={{ fontSize: 15, fontVariant: ['tabular-nums'] }}>
-                        {cedi(s.amount)}
-                      </Text>
-                    </Pressable>
-                  </View>
-                ))}
+              <Section key={i} title={`${first === last ? first : `${first}–${last}`} ${monthShort}`} right={cedi(items.reduce((n, x) => n + x.s.amount, 0) + paidOut.reduce((n, e) => n + e.amount, 0))}>
+                {items.length > 0 && (
+                  <Group>
+                    {items.map(({ d, s }, k) => (
+                      <Fragment key={`${d}-${s.id}`}>
+                        {k > 0 && <Hairline />}
+                        <Pressable
+                          onPress={() => router.push(`/sub/${s.id}`)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${s.name}, ${cedi(s.amount)}, ${dayIsPast(d) ? 'paid' : 'due'} ${dateLabel(new Date(Date.UTC(cursor.y, cursor.m, d)), true)}`}
+                          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+                          <View style={{ width: 32, alignItems: 'center' }}>
+                            <Text variant="body" color={dayIsPast(d) ? c.inkSoft : c.ink}>
+                              {d}
+                            </Text>
+                            <Text variant="micro" soft>
+                              {dayIsPast(d) ? 'Paid' : new Date(Date.UTC(cursor.y, cursor.m, d)).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}
+                            </Text>
+                          </View>
+                          <BrandIcon slug={s.brand} label={s.name} size={36} />
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text variant="body" color={dayIsPast(d) ? c.inkSoft : c.ink} numberOfLines={1}>
+                              {s.name}
+                            </Text>
+                            <Text variant="caption" soft numberOfLines={1}>
+                              {s.sourceLabel}
+                            </Text>
+                          </View>
+                          <Text variant="body" color={dayIsPast(d) ? c.inkSoft : c.ink}>
+                            {cedi(s.amount)}
+                          </Text>
+                        </Pressable>
+                      </Fragment>
+                    ))}
+                  </Group>
+                )}
                 {paidOut.length > 0 && (
-                  <View style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: border.soft, borderColor: c.line, overflow: 'hidden' }}>
+                  <Group>
                     {paidOut.map((e, k) => (
                       <ExpenseRow key={e.id} e={e} categories={categories} first={k === 0} />
                     ))}
-                  </View>
+                  </Group>
                 )}
-              </View>
+              </Section>
             );
           })}
           {!count && !payments.length && (
             <Text variant="body" soft style={{ textAlign: 'center', paddingVertical: 24 }}>
-              Nothing {filter === 'all' ? '' : 'in this category '}this month.
+              Nothing {filter === 'all' ? '' : 'in this category '}this month
             </Text>
           )}
         </Animated.View>
@@ -437,15 +456,12 @@ export default function Calendar() {
 
       {view === 'month' && (
         // Day list crossfades when the selection changes (150ms)
-        <Animated.View key={`${cursor.m}-${day}-${filter}-${show}`} entering={FadeIn.duration(motion.fast)} style={{ gap: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-            <View>
-              <Text variant="heading">{selDate.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
-              <Text variant="label" soft>
-                {[daySubs.length ? `${daySubs.length} charge${daySubs.length > 1 ? 's' : ''}` : null, daySpent.length ? `${daySpent.length} payment${daySpent.length > 1 ? 's' : ''}` : null, daySubs.length && dayIsPast(day) ? 'paid' : null].filter(Boolean).join(' · ') || (show === 'Spending' ? 'No payments' : 'No charges')}
-              </Text>
-            </View>
-            {daySubs.length + daySpent.length > 0 ? (
+        <Animated.View key={`${cursor.m}-${day}-${filter}-${show}`} entering={FadeIn.duration(motion.fast)} style={{ gap: 8, paddingTop: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 40, paddingHorizontal: 4 }}>
+            <Text variant="heading" accessibilityRole="header">
+              {dateLabel(selDate)}
+            </Text>
+            {!freeDay ? (
               <Text variant="heading">{cedi(dayTotal)}</Text>
             ) : (
               !dayIsPast(day) && (
@@ -455,52 +471,67 @@ export default function Calendar() {
                     router.push({ pathname: '/new/brand', params: { next: isoOf(cursor.y, cursor.m, day) } });
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Add a charge on ${selDate.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}`}
-                  hitSlop={8}
-                  style={({ pressed }) => ({
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 4,
-                    paddingVertical: 6,
-                    paddingHorizontal: 12,
-                    borderRadius: 999,
-                    borderWidth: border.soft,
-                    borderColor: c.line,
-                    backgroundColor: pressed ? c.paper2 : 'transparent',
-                  })}>
-                  <Icon ios="plus" android="add" size={14} color={c.ink} />
-                  <Text variant="label" style={{ fontSize: 13 }}>
+                  accessibilityLabel={`Add a charge on ${dateLabel(selDate, true)}`}
+                  hitSlop={6}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: pressed ? c.hairline : c.fill })}>
+                  <Icon ios="plus" android="add" size={16} color={c.ink} />
+                  <Text variant="body" style={{ fontSize: 14 }}>
                     Add
                   </Text>
                 </Pressable>
               )
             )}
           </View>
-          {daySubs.map((s) => (
-            <SubRow key={s.id} sub={s} onPress={() => router.push(`/sub/${s.id}`)} />
-          ))}
+          {daySubs.length > 0 && (
+            <Group>
+              {daySubs.map((s, i) => (
+                <Fragment key={s.id}>
+                  {i > 0 && <Hairline />}
+                  <SubRow sub={s} onPress={() => router.push(`/sub/${s.id}`)} />
+                </Fragment>
+              ))}
+            </Group>
+          )}
           {daySpent.length > 0 && (
-            <>
-              {daySubs.length > 0 && (
-                <Text variant="label" soft style={{ letterSpacing: 0.6, paddingTop: 6 }}>
-                  SPENT
-                </Text>
-              )}
-              <View style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: border.soft, borderColor: c.line, overflow: 'hidden' }}>
+            <Section title={daySubs.length > 0 ? 'Spent' : undefined}>
+              <Group>
                 {daySpent.map((e, i) => (
                   <ExpenseRow key={e.id} e={e} categories={categories} first={i === 0} />
                 ))}
-              </View>
-            </>
+              </Group>
+            </Section>
           )}
-          {!daySubs.length && !daySpent.length && (
-            // A quiet day: the coin dozes, centred, with one line under it.
-            <View style={{ alignItems: 'center', gap: 8, paddingTop: 12 }}>
-              <Mascot state="sleepy" size="md" />
-              <Text variant="detail" soft style={{ textAlign: 'center' }}>
-                A free day.
-              </Text>
-            </View>
+          {freeDay && show === 'Spending' && (
+            <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
+              No payments
+            </Text>
+          )}
+          {nextUp && (
+            <Section title="Next up">
+              <Group>
+                <Pressable
+                  onPress={() => jumpTo(nextUp.iso)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Next up: ${nextUp.sub.name}, ${cedi(nextUp.sub.amount)}, ${dueLabel(nextUp.iso, todayIso)}`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+                  <BrandIcon slug={nextUp.sub.brand} label={nextUp.sub.name} size={36} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="body" numberOfLines={1}>
+                      {nextUp.sub.name}
+                    </Text>
+                    <Text variant="caption" soft numberOfLines={1}>
+                      {nextUp.sub.sourceLabel}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Text variant="body">{cedi(nextUp.sub.amount)}</Text>
+                    <Text variant="caption" color={daysUntil(nextUp.iso, todayIso) <= 2 ? c.danger : c.inkSoft}>
+                      {dueLabel(nextUp.iso, todayIso)}
+                    </Text>
+                  </View>
+                </Pressable>
+              </Group>
+            </Section>
           )}
         </Animated.View>
       )}

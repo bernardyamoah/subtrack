@@ -1,110 +1,98 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
-import { Group, Row, RowIcon } from '@/components/settings-list';
+import { Chip, InkCard, Section } from '@/components/ink';
+import { Row } from '@/components/settings-list';
 import { SettingsScreen } from '@/components/settings-screen';
-import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
-import { Toggle } from '@/components/toggle';
-import { setManualRate, useFx } from '@/data/fx';
-import { updateSettings, useSettings } from '@/data/settings';
+import { homePer, setManualRate, useFx } from '@/data/fx';
+import { useSettings } from '@/data/settings';
+import { country, CURRENCIES, currency } from '@/domain/currency';
+import { original } from '@/domain/money';
 import { useTheme } from '@/theme/theme';
-import { accent, border, fonts } from '@/theme/tokens';
+import { fonts, motion, radius } from '@/theme/tokens';
 
-// subtrack is cedi and dollar only. Amounts are kept in cedis and can be shown in dollars.
-const currencies = [
-  { id: 'GHS', sym: 'GH₵', name: 'Ghana cedi' },
-  { id: 'USD', sym: 'US$', name: 'US dollar' },
-] as const;
-
-/** 19d Currency. Changes apply straight away (no save step), so no confirmation. */
+/**
+ * 19d Currency (K45). The rate people check most on the ink card, then where you are and what
+ * amounts show in, then what the other currencies are worth. Changes apply straight away (no save
+ * step), so no confirmation.
+ */
 export default function Currency() {
   const { c } = useTheme();
-  const { usdInCedis, showIn } = useSettings();
-  const choose = (id: 'GHS' | 'USD') => {
-    if (id === showIn) return;
-    if (id === 'USD' && !fx.usd) return showToast('No dollar rate yet');
-    updateSettings({ showIn: id });
-    showToast(id === 'USD' ? 'Showing amounts in dollars' : 'Showing amounts in cedis');
-    // Every screen redraws with the new currency; you land back on Settings.
-    setTimeout(() => router.navigate('/(tabs)/settings'), 0);
-  };
+  const s = useSettings();
   const fx = useFx();
-  const [rate, setRate] = useState(fx.manual && fx.usd ? String(fx.usd) : '');
+  const place = country(s.country);
+  const shown = currency(s.showIn);
+  // The rate people check most: the dollar, or the euro when the dollar is home.
+  const other = s.home === 'USD' ? 'EUR' : 'USD';
+  const mark = currency(other).short.trim();
+  const per = homePer(other);
+  const mine = fx.manual[other];
+  const [rate, setRate] = useState(mine ? String(mine) : '');
+  const [editing, setEditing] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
+  const others = CURRENCIES.filter((x) => x.code !== s.home && x.code !== other);
+
+  const commit = () => {
+    const n = Number(rate.replace(',', '.'));
+    setManualRate(n > 0 ? n : null, other);
+    showToast(n > 0 ? `Using ${original(n, s.home)} per ${mark}1` : "Back to today's rate");
+  };
+
   return (
     <SettingsScreen title="Currency" sheet>
-      <Group title="SHOW AMOUNTS IN">
-        {currencies.map((x, i) => (
-          <Row
-            key={x.sym}
-            first={!i}
-            lead={
-              <View style={{ width: 40, height: 28, borderRadius: 8, backgroundColor: c.paper2, alignItems: 'center', justifyContent: 'center' }}>
-                <Text variant="label">{x.sym}</Text>
-              </View>
-            }
-            label={x.name}
-            onPress={() => choose(x.id)}
-            right={
-              x.id === showIn ? (
-                <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: c.solid, borderWidth: border.width, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Selected">
-                  <Icon ios="checkmark" android="check" size={14} color={accent.sun} />
-                </View>
-              ) : (
-                <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: border.width, borderColor: c.line }} />
-              )
-            }
-          />
-        ))}
-      </Group>
-      <Group
-        title="DOLLAR RATE"
-        >
-        <Row
-          first
-          lead={<RowIcon ios="dollarsign.circle" android="currency_exchange" />}
-          label={fx.usd ? `₵${fx.usd} per $1` : 'No rate yet'}
-          value={fx.manual ? 'Yours' : fx.fetchedAt ? 'Today' : undefined}
-        />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: c.inkFaint }}>
-          <Text variant="body" style={{ flex: 1, fontFamily: 'DMSans_600SemiBold' }}>
-            Use my own rate
+      <InkCard>
+        <View style={{ gap: 4 }}>
+          <Text variant="caption" color={c.heroSoft}>
+            {mine ? `${mark}1 · your rate` : `${mark}1 today`}
+          </Text>
+          <Text variant="display" color={per ? c.heroInk : c.heroSoft}>
+            {per ? original(per, s.home) : 'No rate yet'}
+          </Text>
+        </View>
+        <Pressable onPress={() => setEditing((e) => !e)} accessibilityRole="button" accessibilityState={{ expanded: editing }} accessibilityLabel="Use my own rate" hitSlop={10} style={{ alignSelf: 'flex-start' }}>
+          <Chip label={mine ? 'Change my rate' : 'Use my own rate'} tone="hero" />
+        </Pressable>
+      </InkCard>
+
+      {(editing || !!mine) && (
+        <Animated.View entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} style={[group, { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16 }]}>
+          <Text variant="body" style={{ flex: 1 }}>
+            My rate
           </Text>
           <TextInput
             value={rate}
             onChangeText={setRate}
-            onEndEditing={() => {
-              const n = Number(rate.replace(',', '.'));
-              setManualRate(n > 0 ? n : null);
-              showToast(n > 0 ? `Using ₵${n} per $1` : "Back to today's rate");
-            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onEndEditing={commit}
+            autoFocus={editing && !mine}
             inputMode="decimal"
-            placeholder="₵ per $1"
-            placeholderTextColor={c.inkSoft}
-            accessibilityLabel="Your own dollar rate, cedis per dollar"
-            style={{ width: 110, textAlign: 'right', paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: c.paper2, fontFamily: fonts.bodyStrong, fontSize: 16, color: c.ink }}
+            placeholder={`${currency(s.home).short.trim()} per ${mark}1`}
+            placeholderTextColor={c.inkFaint}
+            accessibilityLabel={`Your own rate, ${currency(s.home).name} per ${currency(other).name}`}
+            style={{ width: 132, height: 40, textAlign: 'right', paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: focused ? c.ink : c.hairline, fontFamily: fonts.bodySemi, fontSize: 15, color: c.ink, fontVariant: ['tabular-nums'] }}
           />
+        </Animated.View>
+      )}
+
+      <View style={group}>
+        <Row first lead={null} label="Country" value={place.name} onPress={() => router.push({ pathname: '/settings/country', params: { from: 'settings' } })} />
+        <Row lead={null} label="Show in" value={`${shown.short.trim()}  ${shown.name}`} onPress={() => router.push({ pathname: '/settings/country', params: { pick: 'currency' } })} />
+      </View>
+
+      <Section title="Other currencies">
+        <View style={group}>
+          {others.map((x, i) => {
+            const r = homePer(x.code);
+            return <Row key={x.code} first={!i} lead={null} label={x.name} value={r ? original(r, s.home) : 'No rate yet'} />;
+          })}
         </View>
-      </Group>
-      <Group title="DOLLAR CHARGES">
-        <Row
-          first
-          lead={<RowIcon ios="arrow.left.arrow.right" android="currency_exchange" />}
-          label="Show dollar charges in cedis"
-          right={
-            <Toggle
-              value={usdInCedis}
-              onChange={(v) => {
-                updateSettings({ usdInCedis: v });
-                showToast(v ? 'Dollar charges shown in cedis' : 'Dollar charges shown in dollars');
-              }}
-              label="Show dollar charges in cedis"
-            />
-          }
-        />
-      </Group>
+      </Section>
     </SettingsScreen>
   );
 }

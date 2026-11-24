@@ -1,7 +1,7 @@
 import { brandColors, brandForMerchant, sourceLabels } from '@/data/brands';
 import type { Sms } from '@/data/sample-sms';
 import type { Pending } from '@/data/store';
-import { usdRate } from '@/data/fx';
+import { homePer } from '@/data/fx';
 import { parseSms } from '@/domain/sms-parser';
 import type { Detection } from '@/domain/types';
 
@@ -27,8 +27,8 @@ export function pendingFor(d: Detection, messages: Sms[]): Pending {
     const tx = parseSms(m.sender, m.body, m.receivedAt);
     return tx?.merchant === d.merchant && tx.source === d.source;
   });
-  // A dollar plan is offered in cedis at today's rate (approximate), its charges too.
-  const rate = d.currency === 'USD' ? (usdRate() ?? 0) : 1;
+  // A plan in another currency is offered in the home one at today's rate (approximate), its charges too.
+  const rate = d.currency ? (homePer(d.currency) ?? 0) : 1;
   const cedis = (n: number) => (rate ? Math.round(n * rate * 100) / 100 : n);
   return {
     id: `r-${d.merchant.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.source}`,

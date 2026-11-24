@@ -5,7 +5,7 @@ import { setPrefs, usePrefs } from '@/data/prefs';
 import { useData, usePending, usePriceChanges, useSubscriptions } from '@/data/store';
 import { cedi, daysUntil } from '@/domain/money';
 
-export type Note = { id: string; when: 'today' | 'earlier'; time: string; title: string; detail: string; href: Href; brand?: string; badge?: { ios: string; android: string; tone: 'sun' | 'tomato' | 'mint' } };
+export type Note = { id: string; when: 'today' | 'earlier'; time: string; title: string; detail: string; href: Href; brand?: string; brandName?: string; badge?: { ios: string; android: string; tone: 'sun' | 'tomato' | 'mint' } };
 
 // What has been read, saved by the prefs store.
 export const markRead = (ids: string[]) => setPrefs({ readNotes: [...new Set([...usePrefs.getState().readNotes, ...ids])] });
@@ -34,6 +34,7 @@ export function useNotifications() {
       detail: `${cedi(s.amount)} from ${s.sourceLabel}`,
       href: `/sub/${s.id}`,
       brand: s.brand,
+      brandName: s.name,
     });
   }
   if (pending.length)

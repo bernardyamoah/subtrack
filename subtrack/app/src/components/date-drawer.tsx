@@ -8,7 +8,7 @@ import { Sheet, useSheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, border, motion } from '@/theme/tokens';
+import { accent, fonts, motion } from '@/theme/tokens';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 
 const out = Easing.bezier(...motion.easing.out);
@@ -16,7 +16,7 @@ const out = Easing.bezier(...motion.easing.out);
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 
-/** Month grid: Monday-first, today ringed, the chosen day in sun, earlier days off. Swipe or use the arrows to change month; picking closes the drawer. */
+/** Month grid: Monday-first, today ringed in a hairline of `inkSoft`, the chosen day in sun, earlier days off. Swipe or use the arrows to change month; picking closes the drawer. */
 function Month({ value, min, max, onPick }: { value: string; min: string; max?: string; onPick: (iso: string) => void }) {
   const { c } = useTheme();
   const { close } = useSheet();
@@ -44,7 +44,7 @@ function Month({ value, min, max, onPick }: { value: string; min: string; max?: 
     haptic.select();
     const swap = () => setCursor(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }));
     if (reduce) {
-      fade.set(withTiming(0, { duration: 90 }, () => {}));
+      fade.set(withTiming(0, { duration: 90 }));
       setTimeout(() => {
         swap();
         fade.set(withTiming(1, { duration: motion.fast }));
@@ -84,7 +84,7 @@ function Month({ value, min, max, onPick }: { value: string; min: string; max?: 
     .onEnd((e) => {
       'worklet';
       const n = e.translationX < -w / 3 || e.velocityX < -500 ? 1 : e.translationX > w / 3 || e.velocityX > 500 ? -1 : 0;
-      if (n === 0 || (n < 0 && !canBack) || (n > 0 && !canForward)) x.set(withSpring(0, { duration: 300, dampingRatio: 0.85, velocity: e.velocityX }));
+      if (n === 0 || (n < 0 && !canBack) || (n > 0 && !canForward)) x.set(withSpring(0, { duration: 300, dampingRatio: 1, velocity: e.velocityX }));
       else toJS(step, n);
     });
   const grid = useAnimatedStyle(() => ({ opacity: fade.get() * (1 - Math.min(0.5, Math.abs(x.get()) / (w * 2))), transform: [{ translateX: x.get() }] }));
@@ -95,7 +95,7 @@ function Month({ value, min, max, onPick }: { value: string; min: string; max?: 
         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" disabled={!canBack} hitSlop={8} onPress={() => step(-1)} style={{ padding: 8, opacity: canBack ? 1 : 0.3 }}>
           <Icon ios="chevron.left" android="chevron_left" size={20} color={c.ink} />
         </Pressable>
-        <Text variant="name" accessibilityRole="header" accessibilityLiveRegion="polite">
+        <Text variant="heading" accessibilityRole="header" accessibilityLiveRegion="polite">
           {title}
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Next month" disabled={!canForward} hitSlop={8} onPress={() => step(1)} style={{ padding: 8, opacity: canForward ? 1 : 0.3 }}>
@@ -106,7 +106,7 @@ function Month({ value, min, max, onPick }: { value: string; min: string; max?: 
         <Animated.View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[{ gap: 12 }, grid]}>
           <View style={{ flexDirection: 'row' }}>
             {WEEK.map((d, i) => (
-              <Text key={i} variant="label" soft style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>
+              <Text key={i} variant="micro" soft style={{ flex: 1, textAlign: 'center' }}>
                 {d}
               </Text>
             ))}
@@ -137,12 +137,12 @@ function Month({ value, min, max, onPick }: { value: string; min: string; max?: 
                       borderRadius: 20,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      backgroundColor: on ? accent.sun : pressed ? c.paper2 : 'transparent',
-                      borderWidth: on || today ? border.width : 0,
-                      borderColor: on ? accent.lineOnAccent : c.line,
+                      backgroundColor: on ? accent.sun : pressed ? c.fill : 'transparent',
+                      borderWidth: today && !on ? 1 : 0,
+                      borderColor: c.inkSoft,
                       opacity: off ? 0.3 : 1,
                     })}>
-                    <Text variant="label" color={on ? accent.onAccent : c.ink} style={{ fontSize: 15, fontVariant: ['tabular-nums'] }}>
+                    <Text variant="body" color={on ? accent.onSun : c.ink} style={on ? { fontFamily: fonts.bodySemi } : undefined}>
                       {d}
                     </Text>
                   </Pressable>

@@ -1,20 +1,23 @@
 import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedProps, useDerivedValue, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedProps, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { cediShort } from '@/domain/money';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { border, motion } from '@/theme/tokens';
+import { accent, fonts, motion } from '@/theme/tokens';
 
+/** `color` is kept for Mood A call sites; Ink draws every slice in one hue (DESIGN.md › Charts). */
 export type Slice = { key: string; label: string; value: number; color: string };
 
 const APath = Animated.createAnimatedComponent(Path);
 const out = Easing.bezier(...motion.easing.out);
-const GAP = 0.025; // radians between segments
-const LIFT = 7; // how far a selected segment moves out
+const GAP = 0.03; // radians between segments
+const LIFT = 6; // how far a selected segment moves out
+/** Opacity of the base hue by rank, after the one `sun` slice: 100 / 70 / 45 / 28 / 16 %. */
+const STEPS = [1, 0.7, 0.45, 0.28, 0.16];
 
 /** A ring segment from angle a0 to a1 (radians, 0 = 12 o'clock), pushed out along its middle by `o`. */
 function arc(cx: number, cy: number, r0: number, r1: number, a0: number, a1: number, o: number) {
@@ -28,43 +31,70 @@ function arc(cx: number, cy: number, r0: number, r1: number, a0: number, a1: num
   return `M ${p(r1, a0)} A ${r1} ${r1} 0 ${large} 1 ${p(r1, a1)} L ${p(r0, a1)} A ${r0} ${r0} 0 ${large} 0 ${p(r0, a0)} Z`;
 }
 
-/** One segment: sweeps in with the ring, eases outward when selected, dims when another is. */
-function Segment({ c0, c1, color, line, size, on, dim, sweep }: { c0: number; c1: number; color: string; line: string; size: number; on: boolean; dim: boolean; sweep: SharedValue<number> }) {
+/** One segment: draws in with the ring, eases outward when selected. */
+function Segment({ c0, c1, color, opacity, size, on, sweep }: { c0: number; c1: number; color: string; opacity: number; size: number; on: boolean; sweep: SharedValue<number> }) {
   const reduce = useReducedMotion();
-  const lift = useDerivedValue(() => (reduce ? (on ? LIFT : 0) : withSpring(on ? LIFT : 0, { duration: 320, dampingRatio: 0.8 })), [on, reduce]);
-  const fade = useDerivedValue(() => withTiming(dim ? 0.35 : 1, { duration: motion.fast, easing: out }), [dim]);
+  const lift = useDerivedValue(() => (reduce ? (on ? LIFT : 0) : withTiming(on ? LIFT : 0, { duration: motion.base, easing: out })), [on, reduce]);
   const r1 = size / 2 - LIFT - 2;
-  const r0 = r1 * 0.58;
+  const r0 = r1 * 0.62;
   const props = useAnimatedProps(() => {
     // The whole ring draws clockwise from the top; each segment only shows the part the sweep has reached.
     const end = Math.PI * 2 * sweep.get();
     const a0 = Math.min(c0, end);
     const a1 = Math.min(c1, end);
-    return { d: arc(size / 2, size / 2, r0, r1, a0 + GAP / 2, Math.max(a0 + GAP / 2, a1 - GAP / 2), lift.get()), opacity: fade.get() };
+    return { d: arc(size / 2, size / 2, r0, r1, a0 + GAP / 2, Math.max(a0 + GAP / 2, a1 - GAP / 2), lift.get()) };
   });
-  return <APath animatedProps={props} fill={color} stroke={line} strokeWidth={2} strokeLinejoin="round" />;
+  return <APath animatedProps={props} fill={color} fillOpacity={opacity} />;
 }
 
 /**
- * Donut by category with its legend. Tapping a segment or a legend row selects it: the
- * segment eases out, the others dim, and the centre crossfades to its share. Tap again
- * for the total. The ring sweeps in once when it first appears.
+ * Donut by category with its legend, single hue (DESIGN.md › Charts): slices are `ink` at stepped opacity by
+ * size (`heroInk` with `onInk`), and the selected slice, or the largest when none is, is `sun`. The legend
+ * is a list ordered largest first with the amount, no colour key beyond a small swatch in the same step.
+ * Tapping a segment or a legend row selects it: the segment eases out and the centre shows its share. Tap
+ * again for the total. The ring draws in once (300 ms) when it first appears.
  */
-export function CategoryDonut({ slices, selected, onSelect, size = 156, centre }: { slices: Slice[]; selected: number | null; onSelect: (i: number | null) => void; size?: number; centre: { value: string; label: string } }) {
+export function CategoryDonut({
+  slices,
+  selected,
+  onSelect,
+  size = 156,
+  centre,
+  onInk,
+}: {
+  slices: Slice[];
+  selected: number | null;
+  onSelect: (i: number | null) => void;
+  size?: number;
+  centre: { value: string; label: string };
+  onInk?: boolean;
+}) {
   const { c } = useTheme();
   const reduce = useReducedMotion();
+  const base = onInk ? c.heroInk : c.ink;
+  const soft = onInk ? c.heroSoft : c.inkSoft;
   const total = slices.reduce((n, s) => n + s.value, 0) || 1;
   const sweep = useSharedValue(reduce ? 1 : 0);
   useEffect(() => {
-    if (!reduce) sweep.set(withDelay(120, withTiming(1, { duration: 700, easing: out })));
+    if (!reduce) sweep.set(withTiming(1, { duration: motion.surface, easing: out }));
   }, [reduce, sweep]);
+
+  // Largest first; the sun slice is the selected one, else the largest. The rest step down in opacity.
+  const order = slices.map((_, i) => i).sort((a, b) => slices[b].value - slices[a].value);
+  const sunIndex = selected ?? order[0];
+  const paint: { color: string; opacity: number }[] = [];
+  let step = 0;
+  for (const i of order) {
+    if (i === sunIndex) paint[i] = { color: accent.sun, opacity: 1 };
+    else paint[i] = { color: base, opacity: STEPS[Math.min(step++, STEPS.length - 1)] };
+  }
 
   const sel = selected === null ? null : slices[selected];
   const toggle = (i: number) => {
     haptic.select();
     onSelect(selected === i ? null : i);
   };
-  // Start and end angle of each segment, clockwise from 12 o'clock.
+  // Start and end angle of each segment, clockwise from 12 o'clock, in the order given.
   const ends = slices.map((_, i) => (slices.slice(0, i + 1).reduce((n, s) => n + s.value, 0) / total) * Math.PI * 2);
   const angles = ends.map((e, i) => [i ? ends[i - 1] : 0, e] as const);
 
@@ -74,7 +104,7 @@ export function CategoryDonut({ slices, selected, onSelect, size = 156, centre }
     const dy = y - size / 2;
     const r = Math.hypot(dx, dy);
     const r1 = size / 2 - LIFT - 2;
-    if (r < r1 * 0.58 - 4 || r > r1 + LIFT + 4) return;
+    if (r < r1 * 0.62 - 4 || r > r1 + LIFT + 4) return;
     const a = (Math.atan2(dx, -dy) + Math.PI * 2) % (Math.PI * 2);
     const i = angles.findIndex(([a0, a1]) => a >= a0 && a < a1);
     if (i >= 0) toggle(i);
@@ -84,26 +114,27 @@ export function CategoryDonut({ slices, selected, onSelect, size = 156, centre }
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
       <Pressable
         onPress={(e) => hit(e.nativeEvent.locationX, e.nativeEvent.locationY)}
-        accessibilityLabel={`Spending by category. ${slices.map((s) => `${s.label} ${Math.round((s.value / total) * 100)} percent`).join(', ')}`}
+        accessibilityLabel={`Spending by category. ${order.map((i) => `${slices[i].label} ${Math.round((slices[i].value / total) * 100)} percent`).join(', ')}`}
         style={{ width: size, height: size }}>
         <Svg width={size} height={size}>
           {slices.map((s, i) => (
-            <Segment key={s.key} c0={angles[i][0]} c1={angles[i][1]} color={s.color} line={c.line} size={size} on={i === selected} dim={selected !== null && i !== selected} sweep={sweep} />
+            <Segment key={s.key} c0={angles[i][0]} c1={angles[i][1]} color={paint[i].color} opacity={paint[i].opacity} size={size} on={i === selected} sweep={sweep} />
           ))}
         </Svg>
         <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <Animated.View key={sel?.key ?? 'total'} entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(100)} style={{ alignItems: 'center' }}>
-            <Text variant="name" style={{ fontSize: 17, fontVariant: ['tabular-nums'] }}>
+          <Animated.View key={sel?.key ?? 'total'} entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(100)} style={{ alignItems: 'center', paddingHorizontal: 8 }}>
+            <Text variant="heading" color={base}>
               {sel ? `${Math.round((sel.value / total) * 100)}%` : centre.value}
             </Text>
-            <Text variant="label" soft style={{ fontSize: 11 }} numberOfLines={1}>
+            <Text variant="micro" color={soft} numberOfLines={1}>
               {sel ? sel.label : centre.label}
             </Text>
           </Animated.View>
         </View>
       </Pressable>
-      <View style={{ flex: 1, gap: 4 }}>
-        {slices.map((s, i) => {
+      <View style={{ flex: 1, gap: 2 }}>
+        {order.map((i) => {
+          const s = slices[i];
           const on = i === selected;
           return (
             <Pressable
@@ -111,13 +142,13 @@ export function CategoryDonut({ slices, selected, onSelect, size = 156, centre }
               onPress={() => toggle(i)}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`${s.label}, ₵${s.value} a month`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 8, backgroundColor: on ? c.paper2 : 'transparent', opacity: selected === null || on ? 1 : 0.5 }}>
-              <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: s.color, borderWidth: border.soft, borderColor: c.line }} />
-              <Text variant="detail" style={{ flex: 1 }} numberOfLines={1}>
+              accessibilityLabel={`${s.label}, ${cediShort(s.value)}`}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 8, backgroundColor: pressed || on ? (onInk ? c.heroFill : c.fill) : 'transparent' })}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: paint[i].color, opacity: paint[i].opacity }} />
+              <Text variant="caption" color={base} style={{ flex: 1 }} numberOfLines={1}>
                 {s.label}
               </Text>
-              <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+              <Text variant="caption" color={base} style={{ fontFamily: fonts.bodySemi }}>
                 {cediShort(s.value)}
               </Text>
             </Pressable>

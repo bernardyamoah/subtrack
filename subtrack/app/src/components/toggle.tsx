@@ -1,39 +1,51 @@
 import { Pressable } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolateColor, useAnimatedStyle, useDerivedValue, useReducedMotion, withTiming } from 'react-native-reanimated';
 
 import { useTheme } from '@/theme/theme';
-import { accent, border, motion } from '@/theme/tokens';
+import { accent, motion } from '@/theme/tokens';
 import { haptic } from '@/lib/haptics';
 
 const out = Easing.bezier(...motion.easing.out);
+const W = 46;
+const H = 28;
+const PAD = 2;
+const KNOB = H - PAD * 2;
 
-/** Knob slides 200ms ease-out, no bounce: toggles are used too often to bounce. */
-export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
-  const { c } = useTheme();
+/**
+ * Off: a `fill` track. On: `ink` in light; `sun` with an `onSun` thumb in dark. The knob slides and the
+ * track recolours in 200 ms ease-out, no bounce (toggles are used too often to bounce). Reduced motion:
+ * the colour still fades, the knob jumps.
+ */
+export function Toggle({ value, onChange, label, disabled }: { value: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  const { c, mode } = useTheme();
+  const reduce = useReducedMotion();
+  const dark = mode === 'dark';
+  const offTrack = c.fill;
+  const onTrack = dark ? accent.sun : c.ink;
+  const offKnob = '#FFFFFF';
+  const onKnob = dark ? accent.onSun : '#FFFFFF';
   const t = useDerivedValue(() => withTiming(value ? 1 : 0, { duration: motion.base, easing: out }), [value]);
-  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: t.value * 22 }] }));
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(t.get(), [0, 1], [offTrack, onTrack]) }));
+  const knob = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(t.get(), [0, 1], [offKnob, onKnob]),
+    transform: [{ translateX: (reduce ? (value ? 1 : 0) : t.get()) * (W - KNOB - PAD * 2) }],
+  }));
 
   return (
     <Pressable
       accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
+      accessibilityState={{ checked: value, disabled }}
       accessibilityLabel={label}
-      hitSlop={8}
+      disabled={disabled}
+      hitSlop={10}
       onPress={() => {
         haptic.select();
         onChange(!value);
       }}
-      style={{
-        width: 52,
-        height: 30,
-        borderRadius: 15,
-        padding: 2,
-        borderWidth: border.width,
-        borderColor: c.line,
-        backgroundColor: value ? accent.mint : c.paper2,
-        justifyContent: 'center',
-      }}>
-      <Animated.View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF', borderWidth: border.width, borderColor: accent.lineOnAccent }, knob]} />
+      style={{ opacity: disabled ? 0.4 : 1 }}>
+      <Animated.View style={[{ width: W, height: H, borderRadius: H / 2, padding: PAD, justifyContent: 'center' }, track]}>
+        <Animated.View style={[{ width: KNOB, height: KNOB, borderRadius: KNOB / 2, boxShadow: '0 1px 2px rgba(17,17,19,0.18)' }, knob]} />
+      </Animated.View>
     </Pressable>
   );
 }

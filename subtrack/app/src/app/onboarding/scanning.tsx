@@ -1,389 +1,285 @@
-import { ReadingScreen } from '@/components/reading-screen';
 import { autoSortWithAi, notesFrom } from '@/data/ai-sort';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BrandIcon } from '@/components/brand-icon';
-import { Icon } from '@/components/icon';
-import { Mascot } from '@/components/mascot';
-import { Text } from '@/components/text';
-import { brandBySlug } from '@/data/brands';
-import { isConnected, runScan, type StreamRow } from '@/data/onboarding';
+import { ScanView, useThrottled, type ScanBar, type ScanFind, type ScanNear } from '@/components/reading-screen';
+import { FOREGROUND_PAGES, loadMail, peekOf, syncGmail, useGmailStore, type MailPeek } from '@/data/gmail';
+import { isConnected, isOnboarded, markConnected, runScan, type Findings, type StreamRow } from '@/data/onboarding';
+import { usePrefs } from '@/data/prefs';
 import { loadInbox } from '@/data/sms-inbox';
-import { loadMail } from '@/data/gmail';
-import { captureFromInbox } from '@/data/spending';
-import { cedi, monthlyEquivalent } from '@/domain/money';
-import { accent, border, motion } from '@/theme/tokens';
+import { captureFromInbox, captureFromMail } from '@/data/spending';
+import { cedi } from '@/domain/money';
+import { useTheme } from '@/theme/theme';
 
-const INK = '#1E1712';
-const CREAM = '#FFF4E0';
-// The rhythm follows the message: noise flicks past, a kept payment holds long enough for its stamp to land and be read.
+// The rhythm follows the message: noise flicks past, a kept payment holds long enough for its row to land.
 const HOLD = { skipped: 90, passed: 140, picked: 440 } as const;
 const FIRST_MS = 320; // a beat before the first message, so the screen settles
 const DONE_MS = 900; // the finished state stays up long enough to register
-const VISIBLE = 6; // rows kept in the stream; older ones scroll off the top
-const out = Easing.bezier(...motion.easing.out);
-const pop = Easing.bezier(...motion.easing.pop);
-// Older rows fade as they climb, so the eye stays on the newest one.
-const fade = (fromBottom: number) => {
-  'worklet';
-  return Math.max(0.2, 1 - fromBottom * 0.15);
+const NEAR_MS = 600; // the email on the card behind changes at most this often, so it can be read
+const ios = process.env.EXPO_OS === 'ios';
+
+type Phase = 'texts' | 'replay' | 'gmail' | 'done';
+type Mail = { read: number; total: number; found: number };
+
+const haptic = (kind: 'find' | 'done') => {
+  if (process.env.EXPO_OS === 'web') return;
+  if (kind === 'done') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  else Haptics.selectionAsync();
 };
 
-const ROW_GAP = 10;
+/** An amount as the receipt gave it: in the home currency through cedi() (so Hide amounts holds), else its own code. */
+const money = (amount: number, currency: string) =>
+  currency === 'GHS' ? cedi(amount) : new Intl.NumberFormat('en-GH', { style: 'currency', currency }).format(amount);
 
-/** A payment we kept: the message as it arrived, with a stamp saying what it became. */
-function Picked({ row, reduce }: { row: StreamRow; reduce: boolean }) {
-  const sub = row.sub!;
-  const short = (brandBySlug(sub.brand)?.name ?? sub.name).replace(/ (Premium|Plus)$/, '');
-  // The stamp lands just after the message: scale from 0.6 with the pop curve, 240ms.
-  const stampIn = () => {
-    'worklet';
-    return {
-      initialValues: {
-        opacity: 0,
-        transform: [{ rotate: '-4deg' }, { scale: reduce ? 1 : 0.6 }],
-      },
-      animations: {
-        opacity: withDelay(120, withTiming(1, { duration: 80 })),
-        transform: [
-          { rotate: '-4deg' },
-          {
-            scale: withDelay(120, withTiming(1, { duration: motion.move, easing: pop })),
-          },
-        ],
-      },
-    };
-  };
-  return (
-    <View>
-      <View
-        style={{
-          width: '92%',
-          paddingHorizontal: 12,
-          paddingVertical: 10,
-          gap: 4,
-          borderRadius: 16,
-          borderBottomLeftRadius: 4,
-          backgroundColor: CREAM,
-          borderWidth: border.width,
-          borderColor: INK,
-        }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          {row.via === 'gmail' ? <Icon ios="envelope" android="mail" size={13} color="#1E1712B3" /> : <Icon ios="message" android="sms" size={13} color="#1E1712B3" />}
-          <Text variant="label" color="#1E1712B3" style={{ fontSize: 12, flex: 1 }} numberOfLines={1}>
-            {row.from}
-          </Text>
-        </View>
-        <Text variant="detail" color={INK} style={{ fontSize: 13 }} numberOfLines={2}>
-          {row.text}
-        </Text>
-      </View>
-      <Animated.View
-        entering={stampIn}
-        style={{
-          alignSelf: 'flex-end',
-          marginTop: -10,
-          marginRight: 14,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          paddingVertical: 4,
-          paddingLeft: 4,
-          paddingRight: 10,
-          borderRadius: 999,
-          backgroundColor: row.again ? CREAM : accent.mint,
-          borderWidth: border.width,
-          borderColor: INK,
-          transform: [{ rotate: '-4deg' }],
-        }}>
-        <BrandIcon slug={sub.brand} size={22} />
-        <Text variant="name" color={INK} style={{ fontSize: 13 }}>
-          {row.again ? `${short} · seen again` : `${short} · ${cedi(sub.amount)}`}
-        </Text>
-        <Icon ios="checkmark" android="check" size={14} color={INK} />
-      </Animated.View>
-    </View>
-  );
+/** "Spotify <no-reply@spotify.com>" → "Spotify". */
+const senderName = (from: string) => from.replace(/<[^>]*>/, '').replace(/"/g, '').trim() || from;
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/** The sender's logo for a text on the grey card: the wallet or bank it came from, or the plan's own for a receipt. */
+function senderBrand(row: StreamRow, sender: string) {
+  if (row.via === 'gmail') return row.sub?.brand;
+  const s = sender.toLowerCase();
+  const known: [RegExp, string][] = [
+    [/momo|mobile ?money|mtn/, 'mtnmomo'],
+    [/telecel|vodafone|t-?cash/, 'telecelcash'],
+    [/at ?money|airteltigo/, 'atmoney'],
+    [/ecobank/, 'ecobank'],
+    [/gcb/, 'gcb'],
+    [/stanbic/, 'stanbic'],
+    [/absa/, 'absa'],
+    [/fidelity/, 'fidelity'],
+    [/cal ?bank/, 'calbank'],
+  ];
+  return known.find(([re]) => re.test(s))?.[1];
 }
 
-/** Rows dim as they climb. The opacity eases to its new step instead of snapping each time a message lands. */
-function Dim({ depth, children }: { depth: number; children: React.ReactNode }) {
-  const o = useDerivedValue(() => withTiming(fade(depth), { duration: motion.base, easing: out }), [depth]);
-  const style = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.View style={style}>{children}</Animated.View>;
+/** About how long the rest takes, from the rate so far; nothing until there's enough to go on. */
+function timeLeft(mail: Mail, startedAt: number | null) {
+  if (!startedAt || mail.read < 50 || !mail.total) return undefined;
+  const perMs = mail.read / Math.max(1, Date.now() - startedAt);
+  const s = Math.ceil((mail.total - mail.read) / perMs / 1000);
+  return s > 90 ? `About ${Math.ceil(s / 60)} min` : `About ${Math.max(1, s)} s`;
 }
 
-/** The big count: each new number rises 14px into place (180ms ease-out), like a ticker. */
-const tick = () => {
-  'worklet';
-  return {
-    initialValues: { opacity: 0, transform: [{ translateY: 14 }] },
-    animations: {
-      opacity: withTiming(1, { duration: 180, easing: out }),
-      transform: [{ translateY: withTiming(0, { duration: 180, easing: out }) }],
-    },
-  };
-};
-
-/** A message we skipped unread (codes, chats) or read and passed over (money in, one-offs). */
-function Other({ row }: { row: StreamRow }) {
-  const skipped = row.kind === 'skipped';
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <View
-        style={{
-          width: skipped ? '66%' : '74%',
-          paddingHorizontal: 12,
-          paddingVertical: 10,
-          gap: 6,
-          borderRadius: 16,
-          borderBottomLeftRadius: 4,
-          borderWidth: 1.5,
-          borderColor: '#FFF4E059',
-        }}>
-        <Text variant="label" color="#FFF4E099" style={{ fontSize: 12 }} numberOfLines={1}>
-          {row.from}
-        </Text>
-        {skipped ? (
-          // Redacted on purpose: these were never read, so there's nothing to show.
-          <View style={{ gap: 6 }} accessibilityLabel="Not read">
-            <View
-              style={{
-                width: '90%',
-                height: 8,
-                borderRadius: 4,
-                backgroundColor: '#FFF4E026',
-              }}
-            />
-            <View
-              style={{
-                width: '60%',
-                height: 8,
-                borderRadius: 4,
-                backgroundColor: '#FFF4E026',
-              }}
-            />
-          </View>
-        ) : (
-          <Text variant="detail" color="#FFF4E0B3" style={{ fontSize: 12 }} numberOfLines={1}>
-            {row.text}
-          </Text>
-        )}
-      </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 4,
-          flexShrink: 1,
-        }}>
-        <Icon ios={skipped ? 'eye.slash' : 'arrow.turn.down.right'} android={skipped ? 'visibility_off' : 'subdirectory_arrow_right'} size={13} color="#FFF4E099" />
-        <Text variant="label" color="#FFF4E099" style={{ fontSize: 12 }}>
-          {row.why}
-        </Text>
-      </View>
-    </View>
-  );
+// Gmail keeps reading after "Finish in the background". Once it's done and onboarding is saved (so the plans the
+// texts found are tracked and nothing lands twice), what it found goes to Review through the usual sync.
+let left = false;
+function finishLater() {
+  const go = () => syncGmail(true, undefined, 0).catch(() => null);
+  if (isOnboarded()) return void go();
+  const stop = usePrefs.subscribe((p) => {
+    if (!p.onboarded) return;
+    stop();
+    go();
+  });
 }
 
 /**
- * 08 Scanning, the message sorter: the inbox replays one message at a time. Payments that
- * are subscriptions get stamped and counted; codes and chats stay redacted (we never read
- * them); money in and one-offs are passed over. Then Results.
+ * S · Scan (BRIEF.md › S): one screen from the first text to Results. The texts are read (S1), then replayed one
+ * message at a time (S2) while Gmail is read alongside; then Gmail shows live (S3 asking, S4 reading), each plan it
+ * names landing on the list; then Done (S5) and Results. Gmail failing part way stops on S7. iOS starts at Gmail.
  */
 export default function Scanning() {
-  // Read the inbox first (the phone's payment alerts; a moment even for a busy year), then sort it.
-  const [phase, setPhase] = useState<'texts' | 'gmail' | 'ready'>('texts');
-  const [mail, setMail] = useState({ read: 0, total: 0 });
+  const { mode } = useTheme();
+  // ?preview=texts|gmail|both opens the scan straight from the URL in development (gmail alone is the iOS flow).
+  const { preview } = useLocalSearchParams<{ preview?: string }>();
+  if (__DEV__ && preview) {
+    if (preview !== 'gmail') markConnected('sms');
+    if (preview !== 'texts') markConnected('gmail');
+  }
+  const [phase, setPhase] = useState<Phase>(ios ? 'gmail' : 'texts');
+  const [scan, setScan] = useState<Findings | null>(null);
+  const [shown, setShown] = useState(0);
+  const [gmail, setGmail] = useState<'off' | 'running' | 'done' | 'failed'>('off');
+  const [mail, setMail] = useState<Mail>({ read: 0, total: 0, found: 0 });
+  const [peek, setPeek] = useState<MailPeek | null>(null);
+  const [mailFinds, setMailFinds] = useState<ScanFind[]>([]);
+  const [final, setFinal] = useState<ScanFind[] | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const account = useGmailStore((s) => s.accounts.find((a) => !a.signedOut)?.email ?? '');
+
+  const readGmail = () => {
+    setGmail('running');
+    setMail({ read: 0, total: 0, found: 0 });
+    setStartedAt(null);
+    loadMail((read, total, found, p) => {
+      if (total) setStartedAt((t) => t ?? Date.now());
+      setMail({ read, total, found });
+      if (!p) return;
+      setPeek(p);
+      const f = p.find;
+      if (f) setMailFinds((xs) => (xs.some((x) => x.brand === f.brand) ? xs : [{ id: `gmail-${f.brand}`, brand: f.brand, name: f.name, amount: money(f.amount, f.currency) }, ...xs]));
+    }, FOREGROUND_PAGES).then(async (emails) => {
+      if (!emails) return void setGmail('failed');
+      await captureFromMail(emails).catch(() => null);
+      // The full scan, texts and mail: Done lists what Results will show, Gmail's finds on top.
+      const all = runScan();
+      // Gmail's plans keep the amount as the receipt gave it, as they showed while landing.
+      const asLanded = new Map<string, string>();
+      emails.forEach((e) => {
+        const f = peekOf(e).find;
+        if (f) asLanded.set(f.brand, money(f.amount, f.currency));
+      });
+      setFinal(
+        [...all.found]
+          .sort((a, b) => Number(b.via.includes('gmail') && !a.via.includes('gmail')) - Number(a.via.includes('gmail') && !b.via.includes('gmail')))
+          .map((f) => ({ id: f.sub.id, brand: f.sub.brand, name: f.sub.name, amount: (!f.via.includes('sms') && asLanded.get(f.sub.brand)) || cedi(f.sub.amount) })),
+      );
+      setGmail('done');
+      if (left) finishLater();
+    });
+  };
+
   useEffect(() => {
+    left = false;
     (async () => {
-      // Every debit also goes into the spending log (subscriptions are only the repeats).
+      // Every debit also goes into the spending log (subscriptions are only the repeats). With "Use AI" on, what
+      // lands in To sort gets sorted straight after. On iOS the inbox is what the Shortcut has handed over so far;
+      // it isn't scanned for plans (runScan skips texts there), so the screen starts on Gmail.
       const messages = await loadInbox();
-      // With "Use AI" on, what lands in To sort gets sorted straight after.
       captureFromInbox(messages).then(() => autoSortWithAi(notesFrom(messages)).catch(() => 0));
-      // Gmail (when connected) is read next; its receipts only add subscriptions. It can take a while.
-      if (isConnected('gmail')) {
-        setPhase('gmail');
-        await loadMail((read, total) => setMail({ read, total }));
-      }
-      setPhase('ready');
+      // Gmail is read alongside the texts' replay; its finds show once the replay is through.
+      if (isConnected('gmail')) readGmail();
+      const texts = runScan({ withMail: false });
+      setScan(texts);
+      setPhase(texts.stream.length ? 'replay' : isConnected('gmail') ? 'gmail' : 'done');
     })();
   }, []);
-  return phase === 'ready' ? <Sorter /> : <ReadingScreen title={phase === 'gmail' ? 'Reading your Gmail' : 'Reading your texts'} read={mail.read} total={mail.total} unit={phase === 'gmail' ? 'emails' : ''} />;
-}
 
-function Sorter() {
-  const insets = useSafeAreaInsets();
-  const reduce = useReducedMotion();
-  const scan = useMemo(() => runScan(), []);
-  const { stream } = scan;
-  const [shown, setShown] = useState(0);
-  const done = shown >= stream.length;
-
+  // S2: the texts replay one message at a time.
+  const stream = useMemo(() => scan?.stream ?? [], [scan]);
   const latest = stream[shown - 1];
   useEffect(() => {
-    if (done) {
-      const t = setTimeout(() => router.replace('/onboarding/results'), DONE_MS);
-      return () => clearTimeout(t);
-    }
-    const t = setTimeout(() => setShown((n) => n + 1), latest ? HOLD[latest.kind] : FIRST_MS);
+    if (phase !== 'replay') return;
+    const end = shown >= stream.length;
+    const t = setTimeout(() => (end ? setPhase(gmail === 'off' ? 'done' : 'gmail') : setShown((n) => n + 1)), latest ? HOLD[latest.kind] : FIRST_MS);
     return () => clearTimeout(t);
-  }, [shown, done, latest]);
-
-  // A light tap for each new find, in the same frame the row lands; a success when it's all done. Phone only.
+  }, [phase, shown, stream.length, latest, gmail]);
   useEffect(() => {
-    if (process.env.EXPO_OS === 'web') return;
-    if (done) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    else if (latest?.kind === 'picked' && !latest.again) Haptics.selectionAsync();
-  }, [latest, done]);
+    if (phase === 'replay' && latest?.kind === 'picked' && !latest.again) haptic('find');
+  }, [phase, latest]);
 
-  const sofar = stream.slice(0, shown);
-  const picked = sofar.filter((r) => r.kind === 'picked' && !r.again);
-  const total = picked.reduce((n, r) => n + monthlyEquivalent(r.sub!), 0);
+  // Once on Gmail, what it says decides the screen: still reading, done (S5), or stopped (S7).
+  const view = phase === 'gmail' ? (gmail === 'done' ? 'done' : gmail === 'failed' ? 'stopped' : 'gmail') : phase;
+
+  const textFinds: ScanFind[] = useMemo(
+    () =>
+      stream
+        .slice(0, shown)
+        .filter((r) => r.kind === 'picked' && !r.again && r.sub)
+        .map((r) => ({ id: r.id, brand: r.sub!.brand, name: r.sub!.name, amount: cedi(r.sub!.amount) }))
+        .reverse(),
+    [stream, shown],
+  );
+  // A plan in both counts once, from the texts.
+  const liveMail = mailFinds.filter((m) => !textFinds.some((t) => t.brand === m.brand));
+  const showMail = view === 'gmail' || view === 'stopped' || view === 'done';
+  const finds = view === 'done' && final ? final : (showMail ? [...liveMail, ...textFinds] : textFinds);
+  const mailCount = showMail ? liveMail.length : 0;
+  useEffect(() => {
+    if (view === 'gmail' && mailCount) haptic('find');
+  }, [view, mailCount]);
+
+  useEffect(() => {
+    if (view !== 'done') return;
+    haptic('done');
+    const t = setTimeout(() => router.replace('/onboarding/results'), DONE_MS);
+    return () => clearTimeout(t);
+  }, [view]);
+
+  // What the grey card shows. Texts: the one being read (skipped ones were never read, so it keeps the last one
+  // that was). Gmail: the email just looked at, at most one change every 600 ms.
+  const shownPeek = useThrottled(peek, NEAR_MS);
+  const reading = stream.slice(0, Math.max(shown, 1)).filter((r) => r.text).at(-1) ?? stream.find((r) => r.text);
+  let near: ScanNear = { kind: 'senders' };
+  if (view === 'replay' && reading) {
+    const [sender, when = ''] = reading.from.split(' · ');
+    near = { kind: 'message', key: reading.id, brand: senderBrand(reading, sender), from: sender, when, text: reading.text ?? '' };
+  } else if (view !== 'texts' && gmail !== 'off') {
+    near = shownPeek
+      ? {
+          kind: 'message',
+          key: `${shownPeek.receivedAt}${shownPeek.subject}`,
+          brand: shownPeek.find?.brand,
+          from: senderName(shownPeek.from),
+          when: day(shownPeek.receivedAt),
+          subject: shownPeek.subject,
+          text: shownPeek.find ? `${shownPeek.find.name}, ${money(shownPeek.find.amount, shownPeek.find.currency)}` : '',
+        }
+      : { kind: 'account', email: account };
+  }
+
+  const texts = scan?.checked.sms ?? 0;
   const progress = stream.length ? shown / stream.length : 1;
-  // The fill is full width and slides in from the left, so its rounded end stays round (scaleX would squash it).
-  const [trackW, setTrackW] = useState(0);
-  const fillX = useSharedValue(0);
-  useEffect(() => {
-    fillX.set(
-      withTiming(-(1 - progress) * trackW, {
-        duration: reduce ? 0 : motion.move,
-        easing: out,
-      }),
-    );
-  }, [progress, trackW, reduce, fillX]);
-  const bar = useAnimatedStyle(() => ({
-    transform: [{ translateX: fillX.get() }],
-  }));
+  const n = (x: number) => x.toLocaleString('en-GH');
+  const onMail = view === 'gmail' || view === 'stopped' || (view === 'done' && gmail !== 'off');
+  const replayLeft = Math.max(1, Math.ceil(stream.slice(shown).reduce((ms, r) => ms + HOLD[r.kind], 0) / 1000));
 
-  const read = (n: number, what: string) => `${Math.round(n * progress)} ${what}`;
-  const stats = [scan.checked.sms && read(scan.checked.sms, 'texts'), scan.checked.gmail && read(scan.checked.gmail, 'emails'), read(scan.payments, 'payments')].filter(Boolean).join(' · ');
+  let bar: ScanBar = { waiting: true };
+  let count = 'MoMo and bank texts';
+  let right: string | undefined;
+  if (view === 'replay') {
+    bar = { share: progress };
+    count = `${n(Math.round(texts * progress))} of ${n(texts)} texts`;
+    right = `About ${replayLeft} s`;
+  } else if (view === 'gmail') {
+    bar = mail.total ? { share: mail.read / mail.total } : { waiting: true };
+    count = mail.total ? `${n(mail.read)} of ${n(mail.total)} emails` : 'Asking Gmail for receipts';
+    right = timeLeft(mail, startedAt);
+  } else if (view === 'stopped') {
+    bar = { stopped: mail.total ? mail.read / mail.total : 0 };
+    count = `${n(mail.read)} of ${n(mail.total)} emails`;
+  } else if (view === 'done') {
+    bar = { share: 1 };
+    count = onMail ? `${n(mail.total)} of ${n(mail.total)} emails` : `${n(texts)} of ${n(texts)} texts`;
+    right = 'Done';
+  }
 
-  const visible = sofar.slice(-VISIBLE);
-  // The whole stream moves as one: when a message lands, the column starts one row lower and eases up
-  // into place (220ms ease-out). One transform on one view, instead of a layout animation per row,
-  // so rows never overlap mid-move and nothing re-lays-out while it runs. Reduced motion: no slide.
-  const lift = useSharedValue(0);
-  const slideIn = (h: number) => {
-    if (reduce) return;
-    lift.set(h + ROW_GAP);
-    lift.set(withTiming(0, { duration: 220, easing: out }));
+  const toResults = () => {
+    // Gmail already through (it finished during the replay): Results gets its finds too.
+    if (gmail === 'done') runScan();
+    else left = true;
+    router.replace('/onboarding/results');
   };
-  const column = useAnimatedStyle(() => ({ transform: [{ translateY: lift.get() }] }));
+  const foot =
+    view === 'stopped'
+      ? {
+          label: 'Carry on without the rest',
+          onPress: () => {
+            runScan();
+            router.replace('/onboarding/results');
+          },
+        }
+      : view === 'replay' || view === 'gmail'
+        ? { label: 'Finish in the background', onPress: toResults }
+        : undefined;
 
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: INK,
-        paddingTop: insets.top + 16,
-        paddingBottom: insets.bottom + 24,
-      }}>
-      <StatusBar style="light" />
-      <View style={{ paddingHorizontal: 20, gap: 6 }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}>
-          <Text variant="detail" color="#FFF4E0B3">
-            {done ? `Done. ${picked.length} found.` : scan.checked.gmail ? 'Reading your texts and Gmail…' : 'Reading your texts…'}
-          </Text>
-          {/* Searching while it reads, celebrating when it's done. The swap crossfades. In the flow, so it never sits on the tile below. */}
-          <Animated.View key={done ? 'done' : 'reading'} entering={FadeIn.duration(motion.base)}>
-            <Mascot state={done ? 'celebrate' : 'searching'} size="sm" />
-          </Animated.View>
-        </View>
-        <View
-          style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-          }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${picked.length} found so far, ${cedi(total)} a month`}>
-            <View style={{ height: 74, overflow: 'hidden' }}>
-              <Animated.View key={picked.length} entering={reduce ? FadeIn.duration(motion.fast) : tick}>
-                <Text
-                  variant="display"
-                  color={accent.sun}
-                  style={{
-                    fontSize: 72,
-                    lineHeight: 74,
-                    fontVariant: ['tabular-nums'],
-                  }}>
-                  {picked.length}
-                </Text>
-              </Animated.View>
-            </View>
-            <Text variant="name" color={CREAM} style={{ paddingBottom: 10 }}>
-              {'found\nso far'}
-            </Text>
-          </View>
-          <View
-            style={{
-              alignItems: 'flex-end',
-              paddingVertical: 8,
-              paddingHorizontal: 12,
-              marginBottom: 8,
-              borderRadius: 16,
-              backgroundColor: '#FFF4E01A',
-              borderWidth: 1.5,
-              borderColor: '#FFF4E040',
-            }}>
-            <Text variant="name" color={accent.sun} style={{ fontSize: 18, fontVariant: ['tabular-nums'] }}>
-              {cedi(total)}
-            </Text>
-            <Text variant="label" color="#FFF4E099" style={{ fontSize: 11 }}>
-              a month so far
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={{ flex: 1, minHeight: 0, justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 12, overflow: 'hidden' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Animated.View style={[{ gap: ROW_GAP }, column]}>
-          {visible.map((row, i) => {
-            const newest = i === visible.length - 1;
-            return (
-              <Animated.View key={row.id} entering={FadeIn.duration(motion.base)} onLayout={newest ? (e) => slideIn(e.nativeEvent.layout.height) : undefined}>
-                <Dim depth={visible.length - 1 - i}>{row.kind === 'picked' ? <Picked row={row} reduce={reduce} /> : <Other row={row} />}</Dim>
-              </Animated.View>
-            );
-          })}
-        </Animated.View>
-      </View>
-
-      <View style={{ paddingHorizontal: 20, paddingTop: 14, gap: 10 }}>
-        <View
-          style={{
-            height: 14,
-            borderRadius: 7,
-            padding: 2,
-            borderWidth: border.width,
-            borderColor: CREAM,
-            backgroundColor: '#FFF4E01F',
-          }}>
-          <View onLayout={(e) => setTrackW(e.nativeEvent.layout.width)} style={{ flex: 1, borderRadius: 5, overflow: 'hidden' }}>
-            <Animated.View style={[{ flex: 1, borderRadius: 5, backgroundColor: accent.sun }, bar]} />
-          </View>
-        </View>
-        <Text variant="label" color="#FFF4E099" style={{ fontSize: 12 }}>
-          {stats}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Icon ios="lock" android="lock" size={14} color="#FFF4E099" />
-          <Text variant="label" color="#FFF4E099" style={{ fontSize: 12 }}>
-            Chats and codes are skipped unread
-          </Text>
-        </View>
-      </View>
-    </View>
+    <>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <ScanView
+        caption={view === 'stopped' ? 'Gmail stopped answering' : onMail ? 'Reading your Gmail' : 'Reading your texts'}
+        found={finds.length}
+        bar={bar}
+        count={count}
+        right={right}
+        near={near}
+        finds={finds}
+        foot={foot}
+        action={
+          view === 'stopped'
+            ? {
+                label: 'Try again',
+                onPress: () => {
+                  setPhase('gmail');
+                  readGmail();
+                },
+              }
+            : undefined
+        }
+      />
+    </>
   );
 }

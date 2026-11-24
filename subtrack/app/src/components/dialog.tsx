@@ -1,12 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Modal, View } from 'react-native';
 
-import { PressCard } from '@/components/press-card';
+import { Button } from '@/components/button';
 import { Sheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, border, radius } from '@/theme/tokens';
+import { radius } from '@/theme/tokens';
 
 export type Change = { label: string; from?: string; to: string };
 
@@ -54,50 +54,39 @@ export function Dialog({
           footer={
             <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
               <View style={{ flex: 1 }}>
-                <PressCard onPress={() => leave(onCancel)} accessibilityLabel="Cancel" style={{ height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', boxShadow: 'none', borderWidth: border.soft }}>
-                  <Text variant="name">{destructive ? 'Keep' : 'Not yet'}</Text>
-                </PressCard>
+                <Button tone="secondary" label={destructive ? 'Keep' : 'Not yet'} onPress={() => leave(onCancel)} />
               </View>
               <View style={{ flex: 1 }}>
-                <PressCard
-                  onPress={() => leave(onConfirm)}
-                  fill={destructive ? accent.tomato : accent.sun}
-                  outline={accent.lineOnAccent}
-                  shadow={accent.lineOnAccent}
-                  accessibilityLabel={confirmLabel}
-                  style={{ height: 54, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text variant="name" color={destructive ? '#FFFFFF' : accent.onAccent}>
-                    {confirmLabel}
-                  </Text>
-                </PressCard>
+                {/* Inside a sheet the main action is sun; a destructive one is the danger button. */}
+                <Button tone={destructive ? 'danger' : 'accent'} label={confirmLabel} onPress={() => leave(onConfirm)} />
               </View>
             </View>
           }>
           {body && (
-            <Text variant="body" soft style={{ textAlign: 'center' }}>
+            <Text variant="bodyRegular" soft style={{ textAlign: 'center' }}>
               {body}
             </Text>
           )}
           {children}
           {changes && changes.length > 0 && (
-            <View style={{ borderRadius: radius.sm, backgroundColor: c.surface, borderWidth: border.soft, borderColor: c.line, overflow: 'hidden' }}>
+            <View style={{ borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: c.fill, overflow: 'hidden' }}>
               {changes.map((ch, i) => (
-                <View key={ch.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.inkFaint }}>
-                  <Text variant="label" soft style={{ width: 82 }}>
+                <View key={ch.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
+                  <Text variant="caption" soft style={{ width: 82 }}>
                     {ch.label}
                   </Text>
                   <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                     {ch.from !== undefined && (
                       <>
-                        <Text variant="detail" soft style={{ textDecorationLine: 'line-through' }}>
+                        <Text variant="caption" soft style={{ textDecorationLine: 'line-through' }}>
                           {ch.from}
                         </Text>
-                        <Text variant="detail" soft>
+                        <Text variant="caption" soft>
                           →
                         </Text>
                       </>
                     )}
-                    <Text variant="name" style={{ fontSize: 14 }}>
+                    <Text variant="body">
                       {ch.to}
                     </Text>
                   </View>

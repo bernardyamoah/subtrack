@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import { create } from 'zustand';
-import Animated, { Easing, FadeOut, SlideInDown, SlideOutDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
+import { useFloat } from '@/components/ink';
 import { Text } from '@/components/text';
-import { accent, border, motion, radius } from '@/theme/tokens';
+import { useTheme } from '@/theme/theme';
+import { accent, fonts, layout, motion, radius } from '@/theme/tokens';
 import { haptic } from '@/lib/haptics';
 
 type Toast = { id: number; message: string; tone: 'done' | 'deleted'; undo?: () => void };
@@ -26,11 +28,17 @@ export function showToast(message: string, opts: { tone?: Toast['tone']; undo?: 
 const SHOW_MS = 4000;
 const drawer = Easing.bezier(...motion.easing.drawer);
 
-/** Mounted once at the root so a toast outlives the screen that raised it. Enters and leaves by the bottom edge. */
+/**
+ * Mounted once at the root so a toast outlives the screen that raised it. Ink: a `hero` pill with `heroInk`
+ * text; done is a `sun` check, deleted a `heroFill` bin. Float shadow in light, `heroLine` edge in dark.
+ * Enters and leaves by the bottom edge on the drawer curve (leaving faster); reduced motion fades.
+ */
 export function Toaster() {
   const t = useToast((s) => s.current);
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
+  const { c } = useTheme();
+  const float = useFloat(c.heroLine);
 
   useEffect(() => {
     if (!t) return;
@@ -39,31 +47,34 @@ export function Toaster() {
   }, [t]);
 
   if (!t) return null;
+  const deleted = t.tone === 'deleted';
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 96 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 96, alignItems: 'center' }}>
       <Animated.View
         key={t.id}
-        entering={reduce ? undefined : SlideInDown.duration(motion.surface).easing(drawer)}
+        entering={reduce ? FadeIn.duration(motion.fast) : SlideInDown.duration(motion.surface).easing(drawer)}
         exiting={reduce ? FadeOut.duration(motion.fast) : SlideOutDown.duration(motion.base).easing(drawer)}
         accessibilityLiveRegion="polite"
         accessibilityRole="alert"
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingVertical: 12,
-          paddingLeft: 14,
-          paddingRight: 8,
-          borderRadius: radius.md,
-          backgroundColor: '#1E1712',
-          borderWidth: border.width,
-          borderColor: '#1E1712',
-          boxShadow: '0 4px 0 #00000040',
-        }}>
-        <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: t.tone === 'deleted' ? accent.tomato : accent.mint }}>
-          <Icon ios={t.tone === 'deleted' ? 'trash' : 'checkmark'} android={t.tone === 'deleted' ? 'delete' : 'check'} size={15} color={accent.onAccent} />
+        style={[
+          {
+            maxWidth: layout.maxWidth - 8,
+            minHeight: 52,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            paddingVertical: 8,
+            paddingLeft: 10,
+            paddingRight: t.undo ? 8 : 18,
+            borderRadius: radius.pill,
+            backgroundColor: c.hero,
+          },
+          float,
+        ]}>
+        <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: deleted ? c.heroFill : accent.sun }}>
+          <Icon ios={deleted ? 'trash' : 'checkmark'} android={deleted ? 'delete' : 'check'} size={15} color={deleted ? c.heroInk : accent.onSun} />
         </View>
-        <Text variant="name" color="#FFF4E0" style={{ flex: 1, fontSize: 15 }} numberOfLines={2}>
+        <Text variant="body" color={c.heroInk} style={{ flexShrink: 1 }} numberOfLines={2}>
           {t.message}
         </Text>
         {t.undo && (
@@ -74,8 +85,8 @@ export function Toaster() {
               t.undo?.();
               set(null);
             }}
-            style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: accent.sun }}>
-            <Text variant="name" color={accent.onAccent} style={{ fontSize: 14 }}>
+            style={({ pressed }) => ({ height: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.heroFill, opacity: pressed ? 0.7 : 1 })}>
+            <Text variant="body" color={c.heroInk} style={{ fontFamily: fonts.bodySemi }}>
               Undo
             </Text>
           </Pressable>

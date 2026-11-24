@@ -1,42 +1,21 @@
-import * as Notifications from 'expo-notifications';
-
 import { aiAfterScan } from '@/data/ai-sort';
-import { syncGmail } from '@/data/gmail';
+import { BACKGROUND_PAGES, syncGmail } from '@/data/gmail';
+import { addAlerts, drainAlerts } from '@/data/notification-feed';
 import { isOnboarded } from '@/data/onboarding';
+import { notifyNewPayments, notifyReview } from '@/data/payment-alerts';
 import { sortScan } from '@/data/live-sync';
 import type { Sms } from '@/data/sample-sms';
 import { loadInbox } from '@/data/sms-inbox';
-import { captureFromInbox, categoryOf, useSpending } from '@/data/spending';
+import { captureFromInbox, useSpending } from '@/data/spending';
 import { addPending, markSynced, mergeCharges, useData } from '@/data/store';
 import { isKnownService } from '@/data/brands';
 import { getToday } from '@/data/today';
-import { cedi } from '@/domain/money';
 import { scanInbox } from '@/domain/scan';
-import { parseSms } from '@/domain/sms-parser';
-import { idFor, titleCase, TO_SORT } from '@/domain/spending';
+import { fromAlert, type Alert } from '@/domain/notifications';
 
 // Work that runs with the app closed: a payment text arriving (Android wakes the app for it,
 // see modules/sms-inbox PaymentSmsReceiver), and the scheduled Gmail check. No screen: it files
 // what came in the same way opening the app would, then says so in a notification.
-
-const CHANNEL = 'payments';
-let channelReady = false;
-
-async function notify(title: string, body: string, url: string) {
-  if ((await Notifications.getPermissionsAsync()).status !== 'granted') return;
-  if (!channelReady) {
-    // eslint-disable-next-line import/namespace -- Android-only export; ESLint resolves the web build
-    await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'New payments', description: 'A payment text or receipt just came in', importance: Notifications.AndroidImportance.DEFAULT });
-    channelReady = true;
-  }
-  await Notifications.scheduleNotificationAsync({ content: { title, body, data: { url } }, trigger: { channelId: CHANNEL } as never });
-}
-
-/** New Review cards since `before`, said once ("2 new to review"). */
-async function notifyReview(before: number) {
-  const added = useData.getState().pending.length - before;
-  if (added > 0) await notify(added === 1 ? '1 new to review' : `${added} new to review`, useData.getState().pending.slice(-added).map((p) => p.name).join(', '), '/review');
-}
 
 /** "SubtrackPaymentSms": a payment text just arrived (sender, body, receivedAtMs from the native receiver). */
 export async function paymentTextArrived({ sender, body, receivedAtMs }: { sender: string; body: string; receivedAtMs: number }) {
@@ -44,8 +23,25 @@ export async function paymentTextArrived({ sender, body, receivedAtMs }: { sende
   const text: Sms = { sender, body, receivedAt: new Date(receivedAtMs).toISOString() };
   // The inbox may not have stored this text yet when Android hands it over: add it if missing.
   const inbox = await loadInbox();
-  const messages = inbox.some((m) => m.body === body && m.sender === sender) ? inbox : [...inbox, text];
+  await paymentArrived(text, inbox.some((m) => m.body === body && m.sender === sender) ? inbox : [...inbox, text]);
+}
+
+/** "SubtrackPaymentNotification": a MoMo or bank app just posted a payment alert (from the native listener). */
+export async function paymentNotificationArrived(alert: Alert) {
+  if (!isOnboarded()) return;
+  const text = fromAlert(alert);
+  if (!text) return;
+  const inbox = await loadInbox();
+  // The same payment usually also comes as a text: an alert that twins one isn't kept.
+  const [kept] = addAlerts([text], inbox);
+  if (!kept) return;
+  await paymentArrived(kept, [...inbox, kept]);
+}
+
+/** One new payment message (text or alert) with the inbox it belongs to: file it, then say so. */
+async function paymentArrived(text: Sms, messages: Sms[]) {
   const before = useData.getState().pending.length;
+  const had = new Set(useSpending.getState().expenses.map((e) => e.id));
   await captureFromInbox(messages);
   const { merges, cards } = sortScan(scanInbox(messages, { known: isKnownService, today: getToday() }).detections, messages, useData.getState().subscriptions);
   merges.forEach((m) => mergeCharges(m.id, m.charges));
@@ -54,19 +50,20 @@ export async function paymentTextArrived({ sender, body, receivedAtMs }: { sende
   await aiAfterScan(messages);
 
   // Say what came in: where the money went and where it was filed.
-  const tx = parseSms(sender, body, text.receivedAt);
-  if (tx) {
-    const entry = useSpending.getState().expenses.find((e) => e.id === idFor(tx));
-    const where = !entry || entry.category === TO_SORT ? 'To sort' : entry.subId ? 'Subscriptions' : categoryOf(entry.category).label;
-    await notify(`${cedi(entry?.amount ?? tx.amount)} to ${entry?.name ?? titleCase(tx.merchant)}`, where, entry ? `/spend/${entry.id}` : '/spend');
-  }
+  await notifyNewPayments(had, Date.parse(text.receivedAt) - 60_000);
   await notifyReview(before);
 }
 
-/** The scheduled background check: new Gmail receipts (texts are handled as they arrive). */
+/**
+ * The scheduled background check (every ~30 minutes): a few more pages of the first pass through
+ * the mailbox while that's still going, then new Gmail receipts. Texts are handled as they arrive.
+ */
 export async function backgroundCheck() {
   if (!isOnboarded()) return;
   const before = useData.getState().pending.length;
-  await syncGmail(true).catch(() => null);
+  // Alerts the listener queued while the app was closed come in first.
+  const queued = await drainAlerts(await loadInbox());
+  for (const a of queued) await paymentArrived(a, await loadInbox()).catch(() => null);
+  await syncGmail(true, undefined, BACKGROUND_PAGES).catch(() => null);
   await notifyReview(before);
 }

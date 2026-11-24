@@ -9,7 +9,7 @@ import { useCategories } from '@/data/spending';
 import { SUBSCRIPTIONS } from '@/domain/spending';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, border, radius } from '@/theme/tokens';
+import { radius } from '@/theme/tokens';
 
 function Grid({ value, onPick, onClose }: { value: string; onPick: (id: string) => void; onClose: () => void }) {
   const { c } = useTheme();
@@ -21,13 +21,13 @@ function Grid({ value, onPick, onClose }: { value: string; onPick: (id: string) 
   });
   // Subscriptions fill themselves from your plans, so they aren't picked by hand.
   const cats = useCategories().filter((k) => k.id !== SUBSCRIPTIONS);
-  const tiles = [...cats.map((k) => ({ ...k, isNew: false })), { id: 'new', label: 'New category', color: c.paper2, ios: 'plus', android: 'add', isNew: true }];
+  const tiles = [...cats.map((k) => ({ ...k, isNew: false })), { id: 'new', label: 'New category', color: c.fill, ios: 'plus', android: 'add', isNew: true }];
   const rows = Array.from({ length: Math.ceil(tiles.length / 3) }, (_, r) => tiles.slice(r * 3, r * 3 + 3));
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: -6 }}>
         <Pressable accessibilityRole="button" hitSlop={10} onPress={() => close(() => router.push('/spend/categories'))}>
-          <Text variant="label" style={{ fontSize: 14, textDecorationLine: 'underline' }}>
+          <Text variant="body" soft>
             Edit categories
           </Text>
         </Pressable>
@@ -54,18 +54,19 @@ function Grid({ value, onPick, onClose }: { value: string; onPick: (id: string) 
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderRadius: radius.md,
-                  backgroundColor: on ? c.solid : pressed ? c.paper2 : k.isNew ? 'transparent' : c.surface,
-                  borderWidth: on ? border.width : border.soft,
-                  borderColor: c.line,
+                  borderCurve: 'continuous',
+                  backgroundColor: on ? c.ink : pressed ? c.fill : 'transparent',
+                  borderWidth: on ? 0 : 1,
+                  borderColor: c.hairline,
                 })}>
                 {k.isNew ? (
-                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.paper2, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 32, height: 32, borderRadius: radius.sm, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
                     <Icon ios="plus" android="add" size={18} color={c.ink} />
                   </View>
                 ) : (
-                  <CategoryIcon category={k} size={34} />
+                  <CategoryIcon category={k} onInk={on} />
                 )}
-                <Text variant="label" color={on ? accent.sun : c.ink} numberOfLines={1} style={{ paddingHorizontal: 4 }}>
+                <Text variant="caption" color={on ? c.canvas : c.ink} numberOfLines={1} style={{ paddingHorizontal: 4 }}>
                   {k.label}
                 </Text>
               </Pressable>

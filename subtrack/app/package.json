@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
-    "@expo-google-fonts/dm-sans": "^0.4.2",
-    "@expo-google-fonts/nunito": "^0.4.2",
+    "@expo-google-fonts/geist": "^0.4.2",
+    "@expo-google-fonts/geist-mono": "^0.4.3",
     "@expo/ui": "~58.0.26",
     "@react-native-google-signin/google-signin": "^17.0.0",
     "expo": "~58.0.22",
@@ -30,6 +30,7 @@
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.7",
     "expo-task-manager": "~58.0.13",
+    "expo-updates": "~58.0.20",
     "expo-web-browser": "~58.0.7",
     "expo-widgets": "~58.0.26",
     "html2canvas-pro": "^2.5.0",

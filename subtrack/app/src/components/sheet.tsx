@@ -4,10 +4,11 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFloat } from '@/components/ink';
 import { Text } from '@/components/text';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { border, layout, motion, radius, space } from '@/theme/tokens';
+import { layout, motion, radius, space } from '@/theme/tokens';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 
 const drawer = Easing.bezier(...motion.easing.drawer);
@@ -22,8 +23,10 @@ export const useSheet = () => use(SheetContext);
 /**
  * Bottom sheet route body. Used with `presentation: 'transparentModal'` so the page
  * underneath stays visible on every platform (native form sheets don't exist on web).
- * Enters from the bottom on the drawer curve (360ms) over a fading scrim; drag the top
- * down to dismiss (rubber-bands upward, flick or 120px commits); tap the scrim to close.
+ * Ink: `surface`, top corners radius 20, a 36 x 4 `fill` grab handle; the float shadow in light, a hairline
+ * edge in dark. Enters from the bottom on the drawer curve (300ms) over a fading scrim and leaves faster
+ * (240ms); drag the top down to dismiss (rubber-bands upward, flick or 120px commits); tap the scrim to
+ * close. Reduced motion: it fades. No title when the rows say what the sheet is for.
  * `tall` fixes the height for long forms; otherwise it fits its content.
  */
 export function Sheet({
@@ -43,6 +46,7 @@ export function Sheet({
   onDismiss?: () => void;
 }) {
   const { c } = useTheme();
+  const float = useFloat();
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
   const reduce = useReducedMotion();
@@ -81,7 +85,7 @@ export function Sheet({
     .onEnd((e) => {
       'worklet';
       if (e.translationY > DISMISS || e.velocityY > FLICK) toJS(dismiss);
-      else y.set(withSpring(0, { duration: 300, dampingRatio: 0.8, velocity: e.velocityY }));
+      else y.set(withSpring(0, { duration: 300, dampingRatio: 1, velocity: e.velocityY }));
     });
 
   const panel = useAnimatedStyle(() => ({ opacity: reduce ? fade.get() : 1, transform: [{ translateY: y.get() }] }));
@@ -90,7 +94,7 @@ export function Sheet({
   return (
     <SheetContext value={{ close }}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Animated.View style={[{ position: 'absolute', inset: 0, backgroundColor: '#1E171299' }, back]}>
+        <Animated.View style={[{ position: 'absolute', inset: 0, backgroundColor: 'rgba(17,17,19,0.4)' }, back]}>
           <Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={() => close()} />
         </Animated.View>
         <Animated.View
@@ -103,27 +107,27 @@ export function Sheet({
               alignSelf: 'center',
               maxHeight: '94%',
               height: tall ? '88%' : undefined,
-              backgroundColor: c.paper,
-              borderTopLeftRadius: radius.lg + 4,
-              borderTopRightRadius: radius.lg + 4,
-              borderWidth: border.width,
-              borderBottomWidth: 0,
-              borderColor: c.line,
+              backgroundColor: c.surface,
+              borderTopLeftRadius: radius.lg,
+              borderTopRightRadius: radius.lg,
+              borderCurve: 'continuous',
               paddingBottom: insets.bottom + 16,
             },
+            float,
+            { borderBottomWidth: 0 },
             panel,
           ]}>
           <GestureDetector gesture={drag}>
-            <View style={{ paddingTop: 10, paddingBottom: title ? 6 : 10, alignItems: 'center', gap: 10 }}>
-              <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: c.inkFaint }} />
+            <View style={{ paddingTop: 8, paddingBottom: title ? 4 : 8, alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: c.fill }} />
               {title && (
-                <Text variant="name" accessibilityRole="header" style={{ fontSize: 18 }}>
+                <Text variant="heading" accessibilityRole="header">
                   {title}
                 </Text>
               )}
             </View>
           </GestureDetector>
-          <ScrollView style={{ flexGrow: tall ? 1 : 0 }} contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: 8, paddingBottom: 12, gap: 18 }} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ flexGrow: tall ? 1 : 0 }} contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: 8, paddingBottom: 12, gap: 16 }} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
           {footer && <View style={{ paddingHorizontal: space.gutter, paddingTop: 8, gap: 12, alignItems: 'center' }}>{footer}</View>}

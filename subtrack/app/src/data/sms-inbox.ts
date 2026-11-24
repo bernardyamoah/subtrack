@@ -1,6 +1,9 @@
+import PaymentTexts from '@/modules/payment-texts';
 import SmsInbox from '@/modules/sms-inbox';
 
+import { alertMessages } from '@/data/notification-feed';
 import { sampleInbox, type Sms } from '@/data/sample-sms';
+import { mergeAlerts } from '@/domain/notifications';
 import { senderPatterns } from '@/domain/sms-parser';
 
 // The messages a scan reads. On Android: the phone's real inbox, payment senders only (the
@@ -10,24 +13,48 @@ import { senderPatterns } from '@/domain/sms-parser';
 const YEAR_MS = 366 * 86_400_000;
 const LIMIT = 5000;
 const android = process.env.EXPO_OS === 'android';
+const ios = process.env.EXPO_OS === 'ios';
+
+/**
+ * iOS: the texts the "Add payment text" Shortcut has handed over (BRIEF.md › I), last 12 months, oldest first.
+ * The Shortcut sends every text containing GHS, so only payment senders are kept, as on Android.
+ */
+function shortcutTexts(since: number): Sms[] {
+  if (!PaymentTexts) return [];
+  const senders = senderPatterns.map((p) => new RegExp(p, 'i'));
+  try {
+    return PaymentTexts.readAll()
+      .filter((t) => t.receivedAtMs >= since && senders.some((re) => re.test(t.sender.trim())))
+      .map((t) => ({ sender: t.sender.trim(), body: t.body, receivedAt: new Date(t.receivedAtMs).toISOString() }));
+  } catch {
+    return [];
+  }
+}
 
 let cache: Sms[] | null = null;
 
-/** Reads the last 12 months of payment alerts, oldest first. Empty if SMS access isn't granted. */
+/**
+ * Reads the last 12 months of payment alerts, oldest first: texts (empty if SMS access isn't
+ * granted) and the app notifications kept on the phone, each payment once.
+ */
 export async function loadInbox(): Promise<Sms[]> {
+  if (ios) return (cache = shortcutTexts(Date.now() - YEAR_MS));
   if (!android) return (cache = sampleInbox());
-  if (!SmsInbox) return (cache = []);
-  try {
-    const rows = await SmsInbox.readInbox(senderPatterns, Date.now() - YEAR_MS, LIMIT);
-    cache = rows.map((r) => ({ sender: r.sender, body: r.body, receivedAt: new Date(r.receivedAtMs).toISOString() })).reverse();
-  } catch {
-    cache = [];
+  let texts: Sms[] = [];
+  if (SmsInbox) {
+    try {
+      const rows = await SmsInbox.readInbox(senderPatterns, Date.now() - YEAR_MS, LIMIT);
+      texts = rows.map((r) => ({ sender: r.sender, body: r.body, receivedAt: new Date(r.receivedAtMs).toISOString() })).reverse();
+    } catch {
+      texts = [];
+    }
   }
-  return cache;
+  return (cache = mergeAlerts(texts, alertMessages()));
 }
 
 /** Whether any payment alert arrived since `ms` (a one-row native query, cheap enough for every app open). */
 export async function newSince(ms: number): Promise<boolean> {
+  if (ios) return shortcutTexts(ms).length > 0;
   if (!android || !SmsInbox) return false;
   try {
     return (await SmsInbox.readInbox(senderPatterns, ms, 1)).length > 0;
@@ -36,6 +63,21 @@ export async function newSince(ms: number): Promise<boolean> {
   }
 }
 
+/**
+ * iOS: whether the Shortcut is delivering at all, from every text it handed over, payment or not (a test text
+ * from yourself counts). Null on other platforms or before the first text.
+ */
+export function shortcutLast(): { sender: string; body: string; at: number; count: number } | null {
+  if (!ios || !PaymentTexts) return null;
+  try {
+    const all = PaymentTexts.readAll();
+    const last = all[all.length - 1];
+    return last ? { sender: last.sender, body: last.body, at: last.receivedAtMs, count: all.length } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The last inbox read (empty until `loadInbox` has run). */
-export const inbox = (): Sms[] => cache ?? (android ? [] : sampleInbox());
+export const inbox = (): Sms[] => cache ?? (android || ios ? [] : sampleInbox());
 export const inboxLoaded = () => cache !== null;

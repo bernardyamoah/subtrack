@@ -2,6 +2,7 @@ import 'expo-sqlite/localStorage/install';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import type { Payday } from '@/domain/safe';
 import type { PaymentSource } from '@/domain/types';
 
 // Preferences from the Settings tab, saved on the device.
@@ -12,8 +13,14 @@ export type Settings = {
   trials: boolean;
   /** "Use AI": you said yes to the AI sorting payments and checking scans (asked once, on first use). */
   aiSortOk: boolean;
-  /** What amounts show in: cedis (stored) or dollars (converted at today's or your own rate). */
-  showIn: 'GHS' | 'USD';
+  /** Where you are (ISO country): which payment texts and app alerts the app reads for you. */
+  country: string;
+  /** Your home currency: every amount is stored in it. Set at onboarding from the country. */
+  home: string;
+  /** What amounts show in: the home currency, or another one converted at today's (or your own) rate. */
+  showIn: string;
+  /** When money comes in (safe to spend counts the days to it). Unset until you pick it. */
+  payday?: Payday;
 };
 
 const useSettingsStore = create<Settings>()(
@@ -25,6 +32,8 @@ const useSettingsStore = create<Settings>()(
       usdInCedis: true,
       trials: true,
       aiSortOk: false,
+      country: 'GH',
+      home: 'GHS',
       showIn: 'GHS',
     }),
     { name: 'subtrack.settings', storage: createJSONStorage(() => globalThis.localStorage) },

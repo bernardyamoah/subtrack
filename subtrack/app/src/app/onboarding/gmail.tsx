@@ -1,20 +1,23 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
 
-import { BrandIcon } from '@/components/brand-icon';
-import { ReadBox } from '@/components/read-box';
-import { SetupScreen } from '@/components/setup-screen';
-import { StepBadge } from '@/components/step-badge';
-import { Text } from '@/components/text';
+import { CardStack, KeepCard, LogoStrip, Message, OnboardingStep, QuietLink, useStackColors } from '@/components/onboarding';
 import { connectGmail } from '@/data/gmail';
 import { markConnected, nextAfter, stepLabel } from '@/data/onboarding';
-import { accent } from '@/theme/tokens';
+import { format } from '@/domain/currency';
 
-const services = ['netflix', 'spotify', 'youtube', 'googleone', 'chatgpt', 'notion', 'duolingo', 'canva', 'dstv'];
+// The sample texts are in cedis whatever the home currency: they are Ghanaian texts.
+const ghs = (n: number) => format(n, 'GHS');
 
-/** 07g Gmail explainer. Connected → next source or the scan; cancelled → stays; failed → 07h. */
+/** Receipts we read: real logos of the services that email them. */
+const senders = ['netflix', 'spotify', 'youtube', 'googleone', 'chatgpt', 'notion', 'duolingo', 'canva', 'dstv'];
+
+/**
+ * K14 Gmail (O05). The receipt on the grey card behind, all we keep on the ink card, a strip of the receipts we
+ * read. Connected: next source or the scan; cancelled: stays; failed: gmail-failed.
+ */
 export default function Gmail() {
+  const colors = useStackColors();
   const [busy, setBusy] = useState(false);
   const connect = async () => {
     if (busy) return;
@@ -28,27 +31,28 @@ export default function Gmail() {
   };
 
   return (
-    <SetupScreen
+    <OnboardingStep
       step={stepLabel('gmail')}
-      hero={<StepBadge ios="envelope.badge" android="mark_email_read" fill={accent.sun} />}
-      title={'Here’s what we\nread in Gmail.'}
+      title="Here’s what we read in Gmail."
       action={busy ? 'Connecting…' : 'Continue with Google'}
       onAction={connect}
       disabled={busy}
-      secondary={
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push(nextAfter('gmail'))}>
-          <Text variant="label" style={{ fontSize: 15 }}>
-            Skip Gmail
-          </Text>
-        </Pressable>
+      secondary={<QuietLink label="Not now" onPress={() => router.push(nextAfter('gmail'))} />}
+      hero={
+        <CardStack
+          back={[
+            { tone: 'far', inset: 50, radius: 18 },
+            {
+              tone: 'near',
+              inset: 20,
+              radius: 22,
+              content: <Message brand="netflix" from="Netflix" when="2 Nov" subject="Your receipt" fg={colors.near.fg} text="Standard plan. GH₵ 140.00 paid with Visa ending 4471." />,
+            },
+          ]}
+          front={<KeepCard figure={ghs(140)} chips={['Netflix', '2 Nov']} a11y={`All we keep: the amount, ${ghs(140)}, the service, Netflix, and the date, 2 November`} />}
+        />
       }>
-      <ReadBox read items={['Receipts from shops and apps', 'Renewal and billing emails', 'Just the amount, shop and date']}>
-        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', paddingTop: 2 }}>
-          {services.map((s) => (
-            <BrandIcon key={s} slug={s} size={28} />
-          ))}
-        </View>
-      </ReadBox>
-    </SetupScreen>
+      <LogoStrip label="Receipts we read" slugs={senders} />
+    </OnboardingStep>
   );
 }

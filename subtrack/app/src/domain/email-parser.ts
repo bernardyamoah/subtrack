@@ -1,3 +1,5 @@
+import { codeFor, MARK_SOURCE, readNumber } from './currency.ts';
+import { looksLikeBankAlert, parseBankAlert } from './bank-alert.ts';
 import type { Transaction } from './types';
 
 /** One email as the reader hands it over: who sent it, the subject, its text, and when it arrived. */
@@ -57,13 +59,17 @@ const GOOGLE_PRODUCTS: [RegExp, string][] = [
 ];
 
 /** A paid receipt or renewal: the words a charge email uses. */
-const PAID = /(receipt|invoice|payment|paid|charged|renew(ed|al)|subscription|your order|billing|membership)/i;
+// French alongside English: reçu, facture, paiement, payé, renouvelé, abonnement, commande.
+const PAID = /(receipt|invoice|payment|paid|charged|renew(ed|al)|subscription|your order|billing|membership|re[çc]u|facture|paiement|pay[ée]|renouvel|abonnement|votre commande)/i;
 /** Not a charge: refunds, failures, reminders before a charge, trials and offers. */
-const NOT_A_CHARGE = /(refund|fail|declin|unsuccessful|problem with|update your payment|expir|will renew|upcoming|reminder|trial (ends|is ending)|offer|% off|save \d|deal)/i;
+const NOT_A_CHARGE = /(refund|fail|declin|unsuccessful|problem with|update your payment|expir|will renew|upcoming|reminder|trial (ends|is ending)|offer|% off|save \d|deal|rembours|[ée]chec|refus|rappel|essai gratuit|offre)/i;
 
 const YEARLY = /\b(12 months|annual(ly)?|yearly|per year|1 year|\/ ?y(ea)?r)\b/i;
 
-const AMOUNT = /(GHS|GH₵|GH¢|GHC|₵|USD|US\$|\$)\s?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\d)|(?<![\d,.])(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s?(GHS|USD)\b/gi;
+// A money figure next to its currency, either way round ("GH₵ 25.00", "$7.99", "£4.99", "12,99 €", "1,250.00 GHS"),
+// in either number style ("1,234.56" or "1.234,56").
+const NUM = '\\d{1,3}(?:[,.\\u00a0\\u202f]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?';
+const AMOUNT = new RegExp(`(${MARK_SOURCE})\\s?(${NUM})(?!\\d)|(?<![\\d,.])(${NUM})\\s?(${MARK_SOURCE})(?![A-Za-z])`, 'gi');
 
 const domainOf = (from: string) => (from.match(/@([\w.-]+)/)?.[1] ?? '').toLowerCase();
 /** "Netflix <info@account.netflix.com>" → "NETFLIX". */
@@ -87,8 +93,9 @@ function amountIn(text: string) {
   const lines = text.split(/\r?\n/).map((l) => l.trim());
   const pick = (l: string) => {
     for (const m of l.matchAll(AMOUNT)) {
-      const value = Number((m[2] ?? m[3]).replace(/,/g, ''));
-      if (value > 0) return { value, currency: /usd|\$/i.test(m[1] ?? m[4]) ? ('USD' as const) : ('GHS' as const) };
+      const value = readNumber(m[2] ?? m[3]);
+      const currency = codeFor(m[1] ?? m[4]);
+      if (value > 0 && currency) return { value, currency };
     }
     return undefined;
   };
@@ -107,8 +114,13 @@ function amountIn(text: string) {
  * Reads one email into a charge, or null when it isn't one. Known senders are named by their
  * statement name; other receipts keep the sender's name, so repeats still group and go to Review.
  */
+/** From the subject alone: could this be a receipt? (What decides whether a body is fetched at all.) */
+export const looksLikeReceipt = (subject: string) => looksLikeBankAlert(subject) || (PAID.test(subject) && !NOT_A_CHARGE.test(subject));
+
 export function parseEmail(e: Email): Transaction | null {
-  if (!PAID.test(e.subject) || NOT_A_CHARGE.test(e.subject)) return null;
+  // A bank's debit alert (bank-alert.ts): read by its labelled lines, not as a shop receipt.
+  if (looksLikeBankAlert(e.subject)) return parseBankAlert(e);
+  if (!looksLikeReceipt(e.subject)) return null;
   const amount = amountIn(`${e.subject}\n${e.body}`);
   if (!amount) return null;
   const known = merchantFor(e.from, e.subject, e.body);
@@ -116,7 +128,7 @@ export function parseEmail(e: Email): Transaction | null {
   if (known === null) return null;
   const merchant = known ?? nameOf(e.from);
   if (!merchant) return null;
-  const tx: Transaction = { amount: amount.value, currency: amount.currency, merchant, date: e.receivedAt.slice(0, 10), source: 'gmail' };
+  const tx: Transaction = { amount: amount.value, currency: amount.currency, merchant, date: e.receivedAt.slice(0, 10), at: e.receivedAt, source: 'gmail' };
   if (YEARLY.test(e.subject) || YEARLY.test(e.body)) tx.yearly = true;
   return tx;
 }

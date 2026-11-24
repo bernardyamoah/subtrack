@@ -5,7 +5,7 @@ import { PermissionsAndroid } from 'react-native';
 
 import { setPrefs, usePrefs } from '@/data/prefs';
 import { pendingFor } from '@/data/review-items';
-import { inbox } from '@/data/sms-inbox';
+import { inbox, shortcutLast } from '@/data/sms-inbox';
 import type { Pending } from '@/data/store';
 import type { Detection, Subscription } from '@/domain/types';
 import { getSettings } from '@/data/settings';
@@ -14,6 +14,10 @@ import { scanInbox, scanMail } from '@/domain/scan';
 import { parseEmail } from '@/domain/email-parser';
 import { mail, mailPending, noteFinds, onlyNew, useGmailStore as useGmail } from '@/data/gmail';
 import { parseSms } from '@/domain/sms-parser';
+
+// iPhones have no inbox to scan: texts arrive one by one through the Shortcut (BRIEF.md › I), so the first scan
+// reads Gmail only.
+const ios = process.env.EXPO_OS === 'ios';
 
 // First-run state, saved on the device by the prefs store (hydrated synchronously, so the
 // tabs layout can decide on its redirect before the first frame).
@@ -44,6 +48,8 @@ export const chosenSources = () => chosen;
 export async function prepareSetup() {
   const ready: Source[] = [];
   if (process.env.EXPO_OS === 'android' && (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS).catch(() => false))) ready.push('sms');
+  // iOS: a Shortcut that has already handed a text over is set up.
+  if (ios && shortcutLast()) ready.push('sms');
   if (useGmail.getState().accounts.some((a) => !a.signedOut)) ready.push('gmail');
   chosen = SOURCE_ORDER.filter((s) => !ready.includes(s));
   connected.clear();
@@ -56,14 +62,23 @@ const screenFor: Record<Source, Href> = { sms: '/onboarding/permission', gmail: 
 
 // "Use AI?" is the last step, unless it's already on (after a wipe that kept settings, say).
 const askAi = () => !getSettings().aiSortOk;
-export const stepLabel = (at: At) => label(chosen, at, askAi());
+// The country step comes first, so every step after it counts one more.
+const shift = (s: string) => s.replace(/Step (\d+) of (\d+)/, (_, n, t) => `Step ${Number(n) + 1} of ${Number(t) + 1}`);
+export const stepLabel = (at: At) => shift(label(chosen, at, askAi()));
+/** "Step 1 of 4" on the country step: the steps that will follow depend on whether texts are read there. */
+export const countryStepLabel = (texts: boolean) => `Step 1 of ${chosen.filter((s) => texts || s !== 'sms').length + (askAi() ? 1 : 0) + 1}`;
+/** The country step is done: where texts aren't read, their step is skipped. */
+export function setCountrySources(texts: boolean) {
+  if (!texts) chosen = chosen.filter((s) => s !== 'sms');
+}
 
 /** Where to go once a step is done; finishing onboarding when nothing is left and nothing connected. */
 export function nextAfter(at: At): Href {
   const n = next(chosen, [...connected], at, at === 'ai' || askAi());
   if (n.to === 'source') return screenFor[n.source];
   if (n.to === 'ai') return '/onboarding/ai';
-  if (n.to === 'scan') return '/onboarding/scanning';
+  // iOS with Gmail skipped: nothing to scan, straight Home (texts come in as they arrive).
+  if (n.to === 'scan' && !(ios && !connected.has('gmail'))) return '/onboarding/scanning';
   finishOnboarding();
   return '/(tabs)';
 }
@@ -95,10 +110,10 @@ let last: Findings | null = null;
 /**
  * Runs the scan over the inbox `loadInbox()` read (the phone's payment alerts; the sample
  * inbox in the web preview) and the mail `loadMail()` read. Call both first. A plan in both
- * counts once, from the texts.
+ * counts once, from the texts. `withMail: false` scans the texts alone (the replay that runs while Gmail is read).
  */
-export function runScan(): Findings {
-  const sms = connected.has('sms') ? scanInbox(inbox(), { known: isKnownService, today: getToday() }) : null;
+export function runScan({ withMail = true }: { withMail?: boolean } = {}): Findings {
+  const sms = connected.has('sms') && !ios ? scanInbox(inbox(), { known: isKnownService, today: getToday() }) : null;
   const found: Finding[] = [];
   const add = (sub: Subscription, via: Source) => {
     const f = found.find((x) => x.sub.id === sub.id);
@@ -113,7 +128,7 @@ export function runScan(): Findings {
     // The charges it was found from become its history; the first one is when we first saw it.
     add({ ...sub, since: d.charges[0]?.date, charges: d.charges }, 'sms');
   });
-  const gmail = connected.has('gmail') ? scanMail(mail(), { known: isKnownService, today: getToday() }) : null;
+  const gmail = withMail && connected.has('gmail') ? scanMail(mail(), { known: isKnownService, today: getToday() }) : null;
   if (gmail) {
     noteFinds(gmail.detections);
     onlyNew(gmail.detections, sms?.detections ?? [], []).forEach((d) => {
@@ -150,7 +165,7 @@ const MAX_OTHERS = 14;
 function buildStream(found: Finding[], review: Pending[]): StreamRow[] {
   const smsSubs = found.filter((f) => f.via.includes('sms')).map((f) => f.sub);
   const sms: StreamRow[] = [];
-  if (connected.has('sms')) {
+  if (connected.has('sms') && !ios) {
     const seen = new Set<string>();
     // Newest first so each plan shows its latest charge, then back to oldest-first for the replay.
     [...inbox()].reverse().forEach((m, i) => {

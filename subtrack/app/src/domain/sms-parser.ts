@@ -1,3 +1,4 @@
+import { codeFor } from './currency.ts';
 import type { PaymentSource, Transaction } from './types';
 
 // Sender IDs as they appear on Ghanaian phones. Anything else is ignored, so
@@ -37,7 +38,8 @@ const ELEVY = /\b(?:e-?levy|tax)(?: charged| was)?:?\s*(?:GHS|GH₵|GHC)?\s?([\d
 const AMOUNT = /(GHS|GH₵|GHC|USD|\$)\s?([\d,]+(?:\.\d{1,2})?)/i;
 // Where the name ends differs by wording: "to X .Current Balance", "to X: GHS", "to X has been
 // completed", "to X at 2026-…", "to X for Payswitch instore service", "to X Balance: …".
-const MERCHANT = /\b(?:to|at)\s+([A-Z0-9][A-Z0-9 .*&'\/-]{1,40}?)(?=\s*(?:\.\s|,|:|\s+\.|\s+on\s|\s+ref|\s+current|\s+trans|\s+avail|\s+balance|\s+has been|\s+completed|\s+at\s+\d|\s+for\s|\.$|$))/i;
+// Never a clock time: "on 2026-11-09 at 09:21:07" named the payee "09" when Telecel gave no "to …".
+const MERCHANT = /\b(?:to|at)\s+(?!\d{1,2}:\d{2})([A-Z0-9][A-Z0-9 .*&'\/-]{1,40}?)(?=\s*(?:\.\s|,|:|\s+\.|\s+on\s|\s+ref|\s+current|\s+trans|\s+avail|\s+balance|\s+has been|\s+completed|\s+at\s+\d|\s+for\s|\.$|$))/i;
 // Stanbic card: "A reserved purchase of GHS 56.30, AccNr: XX1234 has been completed via POS MELCOM MINI on 20/10/26".
 const CARD_POS = /purchase of (GHS|GH₵|USD) ?([\d,]+(?:\.\d{1,2})?),.*?via\s+POS\s+(.+?)\s+on \d/i;
 // Bank charges: "Your Acc XX1234 has been debited with GHS 1.00 on … Ref : FEE: INSTANT PA".
@@ -46,6 +48,9 @@ const BANK_FEE = /debited with (GHS|GH₵) ?([\d,]+(?:\.\d{1,2})?).*?ref\s*:\s*f
 const DIRECT = /business name:\s*(.+?)\s*amount debited:\s*(GHS|GH₵)\s?([\d,]+(?:\.\d{1,2})?)/is;
 // GhIPSS QR: "your GHIPSS QR code payment of GHS 450.00 for HISENSE DANSOMAN 12 was successful".
 const QR = /QR code payment of (GHS|GH₵) ?([\d,]+(?:\.\d{1,2})?) for (.+?)\s+was successful/i;
+// With no payee, what it was for: Telecel's "You have paid GHS26.00 for airtime on …".
+const FOR = /\bfor\s+(?!GHS|GH₵|GHC|USD)([A-Z][A-Z0-9 .&'\/-]{1,40}?)(?=\s+on\s|\s+at\s|\s*[.,]|$)/i;
+const WALLET_NAME: Partial<Record<PaymentSource, string>> = { telecelcash: 'TELECEL CASH', mtnmomo: 'MTN MOMO', atmoney: 'AT MONEY' };
 const DATE_ISO = /\b(20\d{2})-(\d{2})-(\d{2})\b/;
 const DATE_DMY_TEXT = /\b(\d{1,2})[-\s]([A-Z]{3})[-\s](\d{2,4})\b/i;
 const DATE_DMY_NUM = /\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/;
@@ -100,6 +105,8 @@ export function sourceForSender(sender: string): PaymentSource | null {
 }
 
 export function normaliseMerchant(raw: string): string {
+  // Telecel names a transfer "0241234567 - JOHN MENSAH": the person, not their number.
+  raw = raw.replace(/^\+?\d{9,13}\s*-\s*(?=[A-Z])/i, '');
   const alias = ALIASES.find(([re]) => re.test(raw));
   if (alias) return alias[1];
   return raw
@@ -131,10 +138,35 @@ function parseDate(body: string, receivedAt: string): string {
 }
 
 const num = (m: RegExpMatchArray | null) => (m ? Number(m[1].replace(/,/g, '')) : 0);
-/** The fee and E-levy a payment carried, as one figure (absent when there were none). */
+/** The fee and E-levy a payment carried, as one figure (absent when there were none), and the E-levy part of it. */
 function feeOf(body: string) {
-  const fee = Math.round((num(body.match(FEE)) + num(body.match(ELEVY))) * 100) / 100;
-  return fee > 0 ? { fee } : {};
+  const levy = num(body.match(ELEVY));
+  const fee = Math.round((num(body.match(FEE)) + levy) * 100) / 100;
+  return fee > 0 ? { fee, ...(levy > 0 ? { levy } : {}) } : {};
+}
+
+// What's left in the account after the message: "Current Balance: GHS 1,590.50", "Available Balance: GHS…",
+// "Bal: GHS…", "Your new balance is GHS…". A masked balance ("GHS •••") isn't read.
+const BALANCE = /\b(?:current|available|avail\.?|new|actual|closing)?\s*bal(?:ance)?\.?\s*(?:is|:|-)?\s*(?:GHS|GH₵|GHC)\s?([\d,]+(?:\.\d{1,2})?)/i;
+
+/** An account balance one of your payment texts reported, and when. */
+export type Balance = { source: PaymentSource; amount: number; at: string };
+
+/** The balance a payment text reports (after a payment, a transfer in, a cash-out…), or null. */
+export function parseBalance(sender: string, body: string, receivedAt: string): Balance | null {
+  const source = sourceForSender(sender);
+  if (!source || PROMO.test(body)) return null;
+  const m = body.match(BALANCE);
+  if (!m) return null;
+  const amount = Number(m[1].replace(/,/g, ''));
+  return Number.isFinite(amount) ? { source, amount, at: receivedAt } : null;
+}
+
+/** The newest balance for each account. */
+export function latestBalances(list: Balance[]): Balance[] {
+  const by = new Map<PaymentSource, Balance>();
+  for (const b of list) if (!by.has(b.source) || by.get(b.source)!.at < b.at) by.set(b.source, b);
+  return [...by.values()];
 }
 
 // Cash taken out: "Cash Out made for GHS200.00 to AGENT …", "GHS 300.00 was withdrawn from Acc ending 1234".
@@ -164,7 +196,7 @@ export function parseCashOut(sender: string, body: string, receivedAt: string): 
   if (!m) return null;
   const value = Number((m[2] ?? m[4]).replace(/,/g, ''));
   if (!(value > 0)) return null;
-  return { amount: value, currency: 'GHS', merchant: 'CASH WITHDRAWAL', date: parseDate(body, receivedAt), source, reference: body.match(TXN)?.[1] };
+  return { amount: value, currency: 'GHS', merchant: 'CASH WITHDRAWAL', date: parseDate(body, receivedAt), at: receivedAt, source, reference: body.match(TXN)?.[1] };
 }
 
 /**
@@ -186,8 +218,10 @@ export function parseSms(sender: string, body: string, receivedAt: string): Tran
   const bankFee = body.match(BANK_FEE);
   const qr = body.match(QR);
   const amount = body.match(AMOUNT);
-  const merchant = body.match(MERCHANT);
-  const [cur, raw, name] = pos ? [pos[1], pos[2], pos[3]] : qr ? [qr[1], qr[2], qr[3].replace(/\s+\d+$/, '')] : direct ? [direct[2], direct[3], direct[1]] : bankFee ? [bankFee[1], bankFee[2], 'BANK FEE'] : amount && merchant ? [amount[1], amount[2], merchant[1]] : [];
+  // No payee and no "for …": on a wallet it's still a payment, named after the wallet so it isn't lost
+  // (a bare bank debit stays unguessed: it may be a transfer between your own accounts).
+  const payee = body.match(MERCHANT)?.[1] ?? body.match(FOR)?.[1] ?? (amount && WALLET_NAME[source] ? `${WALLET_NAME[source]} PAYMENT` : undefined);
+  const [cur, raw, name] = pos ? [pos[1], pos[2], pos[3]] : qr ? [qr[1], qr[2], qr[3].replace(/\s+\d+$/, '')] : direct ? [direct[2], direct[3], direct[1]] : bankFee ? [bankFee[1], bankFee[2], 'BANK FEE'] : amount && payee ? [amount[1], amount[2], payee] : [];
   if (!raw || !name) return null;
 
   const value = Number(raw.replace(/,/g, ''));
@@ -197,9 +231,10 @@ export function parseSms(sender: string, body: string, receivedAt: string): Tran
   const ref = body.match(REF)?.[1];
   return {
     amount: value,
-    currency: /usd|\$/i.test(cur!) ? 'USD' : 'GHS',
+    currency: codeFor(cur!) ?? 'GHS',
     merchant: normaliseMerchant(name),
     date: parseDate(body, receivedAt),
+    at: receivedAt,
     source,
     reference: txn ?? (ref && /\d/.test(ref) && ref.length >= 5 ? ref : undefined),
     ...feeOf(body),

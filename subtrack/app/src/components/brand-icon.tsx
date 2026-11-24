@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { brandImages, type BrandSlug } from '@/data/brand-images';
 import { Text } from '@/components/text';
 import { useTheme } from '@/theme/theme';
-import { accent, border } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
 // iCloud+ and the gym have no App Store icon; they get styled placeholder tiles.
 const placeholders = {
@@ -13,32 +13,47 @@ const placeholders = {
   gym: { bg: '#111111', fg: '#F5C400', symbol: 'dumbbell.fill', android: 'fitness_center' },
 } as const;
 
-export function BrandIcon({ slug, size = 46, outline, label }: { slug: string; size?: number; outline?: string; label?: string }) {
+/** 10 at the 36 px row size, scaled for other sizes; 5 at the calendar's 16 px. */
+// Names people type for a custom subscription that mean a brand we have art for.
+const aliases: Record<string, BrandSlug> = { mtn: 'mtnmomo', momo: 'mtnmomo', mtnmomo: 'mtnmomo', vodafone: 'telecel', vodafonecash: 'telecelcash' };
+
+/** The artwork for a slug, or for a custom subscription whose name matches a brand ("Mtn" gets the MTN MoMo logo). */
+function resolve(slug: string, label?: string): string {
+  if (slug in brandImages || slug in placeholders || !label) return slug;
+  const key = label.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const first = label.toLowerCase().split(/\s+/)[0].replace(/[^a-z0-9]/g, '');
+  return aliases[key] ?? (key in brandImages ? key : aliases[first] ?? slug);
+}
+
+const cornerFor = (size: number) => (size <= 20 ? 5 : Math.round(size * 0.28));
+
+/**
+ * A brand's logo (DESIGN.md › Row): 36 px, radius 10, with a 1 px inner `logoLine` outline so a dark logo
+ * still holds its edge on a dark surface. Logos keep their own colours. `outline` overrides the line
+ * colour ('transparent' drops it). Something we have no artwork for gets a `fill` tile with its initial.
+ */
+export function BrandIcon({ slug: given, size = 36, outline, label }: { slug: string; size?: number; outline?: string; label?: string }) {
   const { c } = useTheme();
-  const frame = {
-    width: size,
-    height: size,
-    borderRadius: Math.round(size * 0.27),
-    borderWidth: border.width,
-    borderColor: outline ?? c.line,
-    overflow: 'hidden' as const,
-    borderCurve: 'continuous' as const,
-  };
+  const slug = resolve(given, label);
+  const r = cornerFor(size);
+  const frame = { width: size, height: size, borderRadius: r, overflow: 'hidden' as const, borderCurve: 'continuous' as const };
+  // Drawn over the artwork, so the line sits inside the edge rather than growing the tile.
+  const line = outline === 'transparent' ? null : <View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: r, borderCurve: 'continuous', borderWidth: 1, borderColor: outline ?? c.logoLine }} />;
 
   if (slug in placeholders) {
     const p = placeholders[slug as keyof typeof placeholders];
     return (
       <View style={[frame, { backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center' }]}>
         <SymbolView name={{ ios: p.symbol, android: p.android, web: p.android }} tintColor={p.fg} size={size * 0.5} />
+        {line}
       </View>
     );
   }
 
-  // Something we have no artwork for (typed in by hand): a yellow tile with its initial.
   if (!(slug in brandImages)) {
     return (
-      <View style={[frame, { backgroundColor: accent.sun, borderColor: outline ?? accent.lineOnAccent, alignItems: 'center', justifyContent: 'center' }]}>
-        <Text variant="name" color={accent.onAccent} style={{ fontSize: size * 0.45, lineHeight: size * 0.55 }}>
+      <View style={[frame, { backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }]}>
+        <Text variant="body" color={c.ink} style={{ fontFamily: fonts.bodySemi, fontSize: size * 0.42, lineHeight: size * 0.52 }}>
           {(label ?? slug).trim().charAt(0).toUpperCase()}
         </Text>
       </View>
@@ -48,6 +63,7 @@ export function BrandIcon({ slug, size = 46, outline, label }: { slug: string; s
   return (
     <View style={frame}>
       <Image source={brandImages[slug as BrandSlug]} style={{ width: '100%', height: '100%' }} contentFit="cover" accessibilityIgnoresInvertColors />
+      {line}
     </View>
   );
 }

@@ -7,6 +7,8 @@ import type { PaymentSource, Transaction } from './types';
 export type Expense = {
   id: string;
   date: string; // ISO day
+  /** When it happened (ISO datetime), when the message or the log says: shown as the time of day, and the order within a day. */
+  at?: string;
   amount: number; // cedis
   /** Category id; 'to-sort' until it's filed. */
   category: string;
@@ -23,10 +25,14 @@ export type Expense = {
   brand?: string;
   /** A dollar charge: what it cost in dollars (the amount is converted, so it's approximate). */
   usd?: number;
+  /** A charge in another currency (not dollars): what it cost there. The amount is converted. */
+  fx?: { amount: number; currency: string };
   /** The SMS transaction reference, so one debit is never counted twice. */
   ref?: string;
   /** True once you've filed or edited it yourself: a later rule doesn't move it. */
   edited?: boolean;
+  /** On a payment's fee entry: the E-levy part of it. */
+  levy?: number;
 };
 
 export const TO_SORT = 'to-sort';
@@ -183,18 +189,33 @@ const pick = (keep: Expense, copy: Expense): Expense => (!keep.edited && copy.ed
  * Debits → log entries. A payment's fee and E-levy become their own entry under Fees, so
  * the payment keeps its real price and the fees add up in one place.
  */
-export function expensesFrom(txs: Transaction[], rules: Record<string, string>, usdRate?: number): Expense[] {
+export function expensesFrom(txs: Transaction[], rules: Record<string, string>, rate?: number | ((code: string) => number | undefined), home = 'GHS'): Expense[] {
+  // Home units per one unit of a currency: a number is Ghana's dollar rate; a function knows them all.
+  const per = (code: string) => (code === home ? 1 : typeof rate === 'function' ? rate(code) : code === 'USD' ? rate : undefined);
   const out: Expense[] = [];
   for (const t of txs) {
-    // Dollar card charges are converted at today's rate (approximate); without a rate they wait.
-    if (t.currency === 'USD' && !usdRate) continue;
-    const usd = t.currency === 'USD' ? t.amount : undefined;
-    const amount = usd ? Math.round(usd * usdRate! * 100) / 100 : t.amount;
+    // Charges in another currency are converted at today's rate (approximate); without a rate they wait.
+    const r = per(t.currency);
+    if (!r) continue;
+    const foreign = t.currency !== home;
+    const usd = foreign && t.currency === 'USD' ? t.amount : undefined;
+    const fx = foreign && t.currency !== 'USD' ? { amount: t.amount, currency: t.currency } : undefined;
+    const amount = foreign ? Math.round(t.amount * r * 100) / 100 : t.amount;
     const id = idFor(t);
-    out.push({ id, date: t.date, amount, ...(usd ? { usd } : {}), category: categorise(t.merchant, rules), merchant: t.merchant, name: titleCase(t.merchant), source: t.source, origin: 'sms', ref: t.reference });
-    if (t.fee) out.push({ id: `${id}-fee`, date: t.date, amount: t.fee, category: FEES, name: 'Fees & E-levy', source: t.source, origin: 'sms' });
+    out.push({ id, date: t.date, ...(t.at ? { at: t.at } : {}), amount, ...(usd ? { usd } : {}), ...(fx ? { fx } : {}), category: categorise(t.merchant, rules), merchant: t.merchant, name: titleCase(t.merchant), source: t.source, origin: 'sms', ref: t.reference });
+    if (t.fee) out.push({ id: `${id}-fee`, date: t.date, ...(t.at ? { at: t.at } : {}), amount: t.fee, ...(t.levy ? { levy: t.levy } : {}), category: FEES, name: 'Fees & E-levy', source: t.source, origin: 'sms' });
   }
   return out;
+}
+
+/**
+ * Receipts for charges the texts already logged: the same amount, within a day of an entry
+ * from another source (a Netflix card debit arrives as a bank text and as an email). Those
+ * aren't logged twice; what's left is new spending the texts never saw.
+ */
+export function notAlreadyLogged(txs: Transaction[], expenses: Expense[]): Transaction[] {
+  const day = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z');
+  return txs.filter((t) => !expenses.some((e) => e.source !== t.source && Math.abs(e.amount - t.amount) < 0.01 && Math.abs(day(e.date) - day(t.date)) <= 86_400_000));
 }
 
 /** Bank "push" services move money between your own bank account and wallet. */
@@ -225,7 +246,8 @@ export function mergeExpenses(current: Expense[], incoming: Expense[], removed: 
   const have = new Set(current.map((e) => e.id));
   const gone = new Set(removed);
   const fresh = incoming.filter((e) => !have.has(e.id) && !gone.has(e.id));
-  return dedupe([...current, ...fresh]).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  // Newest first: by day, then by the time of day where it's known (a dated-only entry sorts after the timed ones that day).
+  return dedupe([...current, ...fresh]).sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? '').localeCompare(a.at ?? '') || a.id.localeCompare(b.id));
 }
 
 /**

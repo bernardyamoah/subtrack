@@ -1,37 +1,30 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Fragment, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandIcon } from '@/components/brand-icon';
-import { Button } from '@/components/button';
-import { Mascot } from '@/components/mascot';
-import { Icon } from '@/components/icon';
 import { Dialog } from '@/components/dialog';
+import { EmptyState } from '@/components/empty-state';
+import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
+import { Chip, InkCard } from '@/components/ink';
 import { Menu } from '@/components/menu';
-import { showToast } from '@/components/toast';
-import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
+import { showToast } from '@/components/toast';
+import { categoryLabels } from '@/data/categories';
 import { chargeSummary, monthYear } from '@/data/charges';
-import { brandColors } from '@/data/brands';
-import { useToday } from '@/data/today';
 import { reminderFor, removeSubscription, restoreSubscription, usePriceChanges, useReminders, useSubscriptions } from '@/data/store';
+import { useToday } from '@/data/today';
 import { cedi, cediShort, dueLabel } from '@/domain/money';
 import { remindLabel } from '@/domain/reminder';
-import { useTheme } from '@/theme/theme';
-import { accent, border, radius, space } from '@/theme/tokens';
 import { goBack } from '@/navigation/go-back';
+import { useTheme } from '@/theme/theme';
+import { layout, radius, space } from '@/theme/tokens';
 
-const per = { weekly: '/ week', monthly: '/ month', yearly: '/ year' } as const;
+const every = { weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' } as const;
 
-function RoundOnBrand({ ios, android, label, onPress }: { ios: 'chevron.left' | 'ellipsis'; android: 'arrow_back' | 'more_horiz'; label: string; onPress?: () => void }) {
-  return (
-    <PressCard onPress={onPress ?? (() => {})} accessibilityLabel={label} fill="#FFFFFF" outline={accent.lineOnAccent} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', boxShadow: 'none' }}>
-      <Icon ios={ios} android={android} size={20} color={accent.onAccent} />
-    </PressCard>
-  );
-}
-
+/** K04 Subscription: the plan on the ink card, its charges, the reminder, and one quiet way out. */
 export default function SubscriptionDetail() {
   const today = useToday();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,151 +41,123 @@ export default function SubscriptionDetail() {
   if (!sub) {
     // Deleted, cancelled, or an old link: say so kindly and offer the way back.
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.paper, gap: 14, padding: 32 }}>
-        <Mascot state="sad" size="lg" />
-        <Text variant="title" style={{ textAlign: 'center' }} accessibilityRole="header">
-          This subscription is gone
-        </Text>
-        <View style={{ alignSelf: 'stretch', paddingTop: 8 }}>
-          <Button label="Back to Home" onPress={() => router.replace('/')} />
-        </View>
+      <View style={{ flex: 1, backgroundColor: c.canvas, paddingHorizontal: space.gutter, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }}>
+        <EmptyState state="sad" title="This subscription is gone" action={{ label: 'Back to Home', onPress: () => router.replace('/') }} />
       </View>
     );
   }
 
-  const band = brandColors[sub.brand] ?? c.solid;
   // Since we started tracking it: every charge, the total, and the month it began.
   const summary = chargeSummary(sub, today);
   const charges = summary.charges.slice(0, 6);
-  const paid = summary.paid;
   const change = priceChanges.find((p) => p.id === sub.id);
+  const up = change ? Math.round(((change.to - change.from) / change.from) * 100) : 0;
 
   return (
-    <ScrollView style={{ backgroundColor: band }} contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
-      <View style={{ paddingTop: insets.top + 10, paddingHorizontal: space.gutter, paddingBottom: 26, gap: 14 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <RoundOnBrand ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-          <RoundOnBrand ios="ellipsis" android="more_horiz" label="More options" onPress={() => setMenu(true)} />
+    <ScrollView
+      style={{ backgroundColor: c.canvas }}
+      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: space.gutter, gap: 24, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <IconButton ios="square.and.arrow.up" android="ios_share" label={`Share ${sub.name}`} onPress={() => router.push({ pathname: '/share', params: { kind: 'sub', id: sub.id } })} />
+          <IconButton ios="ellipsis" android="more_horiz" label="More options" onPress={() => setMenu(true)} />
         </View>
+      </View>
+
+      <InkCard>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <BrandIcon slug={sub.brand} label={sub.name} size={52} outline="#FFFFFF" />
-          <Text variant="title" color="#FFFFFF">
-            {sub.name}
-          </Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-          <Text variant="display" color="#FFFFFF" style={{ fontSize: 48, lineHeight: 50 }} selectable>
-            {cedi(sub.amount)}
-          </Text>
-          <Text variant="body" color="#FFFFFFB3" style={{ paddingBottom: 6 }}>
-            {per[sub.cycle]}
-          </Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: accent.sun, borderWidth: border.width, borderColor: accent.lineOnAccent }}>
-            <Icon ios="calendar.badge.clock" android="event_upcoming" size={15} color={accent.onAccent} />
-            <Text variant="label" color={accent.onAccent}>
-              Next: {dueLabel(sub.nextCharge, today)}
+          <BrandIcon slug={sub.brand} label={sub.name} size={48} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="heading" color={c.heroInk} accessibilityRole="header" numberOfLines={1}>
+              {sub.name}
+            </Text>
+            <Text variant="caption" color={c.heroSoft} numberOfLines={1}>
+              {categoryLabels[sub.category].label} · {sub.sourceLabel}
             </Text>
           </View>
-          {/* A price rise is a fact to know, not a siren: a quiet chip beside the next date. */}
+        </View>
+        <View style={{ gap: 4 }}>
+          <Text variant="caption" color={c.heroSoft}>
+            {every[sub.cycle]}
+          </Text>
+          <Text variant="display" color={c.heroInk} selectable>
+            {cedi(sub.amount)}
+          </Text>
+          {/* A price rise is a fact to know, not a siren: one line of heroDanger under the price. */}
           {change && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: border.width, borderColor: accent.lineOnAccent }}>
-              <Icon ios="arrow.up.right" android="trending_up" size={14} color={accent.tomato} />
-              <Text variant="label" color={accent.tomato}>
-                Up {Math.round(((change.to - change.from) / change.from) * 100)}% since {new Date(change.sinceDate + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}>
+              <Icon ios="arrow.up.right" android="trending_up" size={14} color={c.heroDanger} />
+              <Text variant="label" color={c.heroDanger}>
+                Up {up}% since {new Date(change.sinceDate + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}
               </Text>
             </View>
           )}
         </View>
-      </View>
+        <Chip tone="sun" label={`Next: ${dueLabel(sub.nextCharge, today)}`} />
+      </InkCard>
 
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: c.paper,
-          borderTopLeftRadius: 30,
-          borderTopRightRadius: 30,
-          borderWidth: border.width,
-          borderBottomWidth: 0,
-          borderColor: accent.lineOnAccent,
-          padding: space.gutter,
-          gap: 16,
-          paddingBottom: insets.bottom + 32,
-        }}>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {[
-            [cediShort(paid), 'paid so far'],
-            [`${summary.charges.length}×`, 'charges'],
-            [monthYear(summary.since).replace(/ (\d\d)(\d\d)$/, " '$2"), 'since'],
-          ].map(([v, l]) => (
-            <View key={l} style={{ flex: 1, padding: 12, borderRadius: radius.sm, backgroundColor: c.surface, borderWidth: border.soft, borderColor: c.line, gap: 2 }}>
-              <Text variant="name">{v}</Text>
-              <Text variant="label" soft>
-                {l}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        <Text variant="heading">Charges</Text>
-        {!charges.length && (
-          <Text variant="detail" soft>
-            No charges yet. The first one is due {dueLabel(sub.nextCharge, today).toLowerCase()}.
+      <View style={{ gap: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 }}>
+          <Text variant="caption" soft>
+            Charges
           </Text>
-        )}
-        {charges.length > 0 && (
-          <View style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: border.soft, borderColor: c.line, overflow: 'hidden' }}>
+          {summary.charges.length > 0 && (
+            <Text variant="label" soft>
+              {cedi(summary.paid)} since {monthYear(summary.since)}
+            </Text>
+          )}
+        </View>
+        {charges.length > 0 ? (
+          <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
             {charges.map((h, i) => {
               const before = charges[i + 1];
               const rise = before && h.amount > before.amount ? h.amount - before.amount : 0;
               return (
-                <View key={h.date} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.inkFaint }}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text variant="name" style={{ fontSize: 15 }}>
-                        {new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
-                      </Text>
-                      {rise > 0 && (
-                        <View style={{ paddingVertical: 2, paddingHorizontal: 7, borderRadius: 999, backgroundColor: c.tomatoSoft }}>
-                          <Text variant="label" color={accent.tomato} style={{ fontSize: 11 }}>
-                            +{cediShort(rise)}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text variant="detail" soft>
-                      {sub.sourceLabel}
-                    </Text>
+                <Fragment key={h.date}>
+                  {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 12, paddingHorizontal: 16 }}>
+                    <Text variant="body">{new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
+                    {rise > 0 && <Chip tone="danger" label={`+${cediShort(rise)}`} />}
+                    <View style={{ flex: 1 }} />
+                    <Text variant="body">{cedi(h.amount)}</Text>
                   </View>
-                  <Text variant="name" style={{ fontSize: 15 }}>
-                    {cedi(h.amount)}
-                  </Text>
-                </View>
+                </Fragment>
               );
             })}
           </View>
+        ) : (
+          <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
+            None yet
+          </Text>
         )}
-
-        <PressCard
-          onPress={() => router.push(`/reminder/${sub.id}`)}
-          accessibilityLabel={`Reminder: ${reminder}`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, boxShadow: 'none', borderWidth: border.soft }}>
-          <Icon ios="bell.badge" android="notifications_active" size={20} color={c.ink} />
-          <Text variant="body" style={{ flex: 1, fontFamily: 'DMSans_600SemiBold' }}>
-            {reminderOn ? `Remind me ${reminder.toLowerCase()}` : 'Reminder off'}
-          </Text>
-          <Icon ios="chevron.right" android="chevron_right" size={18} color={c.ink} />
-        </PressCard>
-
-        {/* One quiet action: keeping a plan is what happens on its own, so there's no button for it. */}
-        <PressCard onPress={() => setAsk('cancel')} accessibilityLabel={`I've cancelled ${sub.name}`} style={{ height: 56, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: 'none' }}>
-          <Icon ios="scissors" android="content_cut" size={18} color={accent.tomato} />
-          <Text variant="name" color={accent.tomato} style={{ fontSize: 16 }}>
-            I&apos;ve cancelled this
-          </Text>
-        </PressCard>
       </View>
+
+      <Pressable
+        onPress={() => router.push(`/reminder/${sub.id}`)}
+        accessibilityRole="button"
+        accessibilityLabel={`Reminder: ${reminderOn ? reminder : 'off'}`}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
+        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon ios="bell" android="notifications" size={18} color={c.ink} />
+        </View>
+        <Text variant="body" style={{ flex: 1 }}>
+          {reminderOn ? `Remind me ${reminder.toLowerCase()}` : 'Reminder off'}
+        </Text>
+        <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
+      </Pressable>
+
+      {/* One quiet action: keeping a plan is what happens on its own, so there's no button for it. */}
+      <Pressable
+        onPress={() => setAsk('cancel')}
+        accessibilityRole="button"
+        accessibilityLabel={`I've cancelled ${sub.name}`}
+        style={({ pressed }) => ({ height: 52, borderRadius: radius.md, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.fill : c.surface })}>
+        <Text variant="body" color={c.danger}>
+          I&apos;ve cancelled this
+        </Text>
+      </Pressable>
+
       <Menu
         open={menu}
         onClose={() => setMenu(false)}

@@ -2,25 +2,23 @@ import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Dialog } from '@/components/dialog';
-import { Group, Row, RowIcon } from '@/components/settings-list';
+import { Section } from '@/components/ink';
+import { Segmented } from '@/components/segmented';
 import { SettingsScreen } from '@/components/settings-screen';
-import { StatusCard } from '@/components/status-card';
-import { ChipRow } from '@/components/chip-row';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
-import { Toggle } from '@/components/toggle';
 import { defaultReminder, setDefaultReminder, useSubscriptions, type Reminder } from '@/data/store';
 import { hourLabel, remindLabel } from '@/domain/reminder';
-import { useTheme } from '@/theme/theme';
-import { accent, border } from '@/theme/tokens';
 import { haptic } from '@/lib/haptics';
+import { useTheme } from '@/theme/theme';
+import { radius } from '@/theme/tokens';
 
 const leads: { days: Reminder['daysBefore']; label: string }[] = [
-  { days: 0, label: 'Day of' },
-  { days: 1, label: '1 day' },
-  { days: 2, label: '2 days' },
-  { days: 3, label: '3 days' },
-  { days: 7, label: '1 week' },
+  { days: 0, label: 'On the day' },
+  { days: 1, label: '1 day before' },
+  { days: 2, label: '2 days before' },
+  { days: 3, label: '3 days before' },
+  { days: 7, label: 'A week before' },
 ];
 const hours: { h: Reminder['hour']; label: string }[] = [
   { h: 8, label: 'Morning 8am' },
@@ -28,7 +26,8 @@ const hours: { h: Reminder['hour']; label: string }[] = [
   { h: 18, label: 'Evening 6pm' },
 ];
 
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+/** A radio row inside a group (K43): ring on the left, label after it. */
+function Radio({ label, on, first, onPress }: { label: string; on: boolean; first: boolean; onPress: () => void }) {
   const { c } = useTheme();
   return (
     <Pressable
@@ -38,16 +37,17 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
       }}
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
-      style={{ paddingVertical: 10, paddingHorizontal: 13, borderRadius: 999, backgroundColor: on ? accent.sun : c.surface, borderWidth: on ? border.width : border.soft, borderColor: on ? accent.lineOnAccent : c.line }}>
-      <Text variant="label" color={on ? accent.onAccent : c.ink} style={{ fontSize: 14 }}>
-        {label}
-      </Text>
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
+      <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 7 : 1.5, borderColor: on ? c.ink : c.inkFaint }} />
+      <Text variant="body">{label}</Text>
     </Pressable>
   );
 }
 
-/** 19c Default reminder: what new subscriptions start with; optionally apply to every current one. */
+/** 19c Default reminder (K43): what new subscriptions start with; optionally apply to every current one. */
 export default function DefaultReminder() {
+  const { c } = useTheme();
   const subs = useSubscriptions();
   const before = defaultReminder();
   const [r, setR] = useState<Reminder>(before);
@@ -55,33 +55,23 @@ export default function DefaultReminder() {
   const [asking, setAsking] = useState(false);
   const closeRef = useRef<((then?: () => void) => void) | null>(null);
   const describe = (x: Reminder) => `${remindLabel(x)}, ${hourLabel(x.hour)}`;
+  const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
+  const hour = hours.find((h) => h.h === r.hour)?.label ?? hours[0].label;
 
   return (
     <SettingsScreen title="Default reminder" sheet closeRef={closeRef} primary={{ label: 'Save', onPress: () => setAsking(true) }}>
-      <StatusCard fill={accent.bubble} ios="bell" android="notifications" title={describe(r)} detail={all ? `All ${subs.length} subscriptions` : 'New subscriptions'} />
-      <View style={{ gap: 8 }}>
-        <Text variant="label" soft style={{ letterSpacing: 0.6 }}>
-          HOW EARLY
-        </Text>
-        <ChipRow>
-          {leads.map((l) => (
-            <Chip key={l.days} label={l.label} on={r.daysBefore === l.days} onPress={() => setR({ ...r, daysBefore: l.days })} />
-          ))}
-        </ChipRow>
+      <View accessibilityRole="radiogroup" style={group}>
+        {leads.map((l, i) => (
+          <Radio key={l.days} first={!i} label={l.label} on={r.daysBefore === l.days} onPress={() => setR({ ...r, daysBefore: l.days })} />
+        ))}
       </View>
-      <View style={{ gap: 8 }}>
-        <Text variant="label" soft style={{ letterSpacing: 0.6 }}>
-          WHAT TIME
-        </Text>
-        <ChipRow>
-          {hours.map((h) => (
-            <Chip key={h.h} label={h.label} on={r.hour === h.h} onPress={() => setR({ ...r, hour: h.h })} />
-          ))}
-        </ChipRow>
-      </View>
-      <Group title="EXISTING SUBSCRIPTIONS">
-        <Row first lead={<RowIcon ios="square.stack" android="layers" />} label={`Apply to all ${subs.length}`} right={<Toggle value={all} onChange={setAll} label={`Apply to all ${subs.length} subscriptions`} />} />
-      </Group>
+      <Segmented options={hours.map((h) => h.label)} value={hour} fill onChange={(v) => setR({ ...r, hour: hours.find((h) => h.label === v)!.h })} />
+      <Section title="Applies to">
+        <View accessibilityRole="radiogroup" style={group}>
+          <Radio first label="New subscriptions" on={!all} onPress={() => setAll(false)} />
+          <Radio first={false} label={`All ${subs.length} subscriptions`} on={all} onPress={() => setAll(true)} />
+        </View>
+      </Section>
       <Dialog
         open={asking}
         title="Save default reminder?"

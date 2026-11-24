@@ -1,38 +1,51 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Button } from '@/components/button';
 import { CategoryIcon } from '@/components/category-icon';
 import { ChipRow } from '@/components/chip-row';
-import { ExpenseRow } from '@/components/expense-row';
-import { IconButton } from '@/components/icon-button';
-import { Mascot } from '@/components/mascot';
-import { Screen } from '@/components/screen';
 import { CountUp } from '@/components/count-up';
+import { EmptyState } from '@/components/empty-state';
+import { ExpenseRow } from '@/components/expense-row';
+import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
+import { Chip, InkCard } from '@/components/ink';
+import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { ToSortRow } from '@/components/to-sort-row';
 import { useAmountsHidden } from '@/data/privacy';
 import { categoryOf, useCategories, useExpenses, useToSort, type Expense } from '@/data/spending';
 import { useToday } from '@/data/today';
-import { cedi, cediShort } from '@/domain/money';
+import { cedi } from '@/domain/money';
 import { byCategory, FEES, inMonth, monthOf, SUBSCRIPTIONS, total } from '@/domain/spending';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { accent, border, elevation, motion, radius, space } from '@/theme/tokens';
+import { accent, radius, space } from '@/theme/tokens';
 
 const MONTHS = 5;
+// Chart steps on the ink card (DESIGN.md › Charts): the biggest is sun, the rest heroInk at falling opacity.
+const STEPS = [0.7, 0.45, 0.28, 0.16];
 const monthName = (key: string, style: 'short' | 'long') => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: style, timeZone: 'UTC' });
-const dayLabel = (iso: string, today: string) => {
-  const d = new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).toUpperCase();
-  return iso === today ? `TODAY · ${d}` : d;
-};
+const dayLabel = (iso: string, today: string) => (iso === today ? 'Today' : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }));
+
+/** A link chip on the ink card ("GH₵ 38 fees ›"): heroFill, with a 48 hit area. */
+function CardLink({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={10} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill, backgroundColor: c.heroFill, opacity: pressed ? 0.7 : 1 })}>
+      <Text variant="label" color={c.heroInk}>
+        {label}
+      </Text>
+      <Icon ios="chevron.right" android="chevron_right" size={14} color={c.heroSoft} />
+    </Pressable>
+  );
+}
 
 /**
- * 30 Spending (from Insights › All spending, or Home's card): everything that left your accounts this month. One loud number (the month's
- * total) with its split by category; what needs filing is a quiet row; the payments below
+ * 30 Spending (K05; from Insights › All spending, or Home's card): everything that left your
+ * accounts this month. The ink card holds the month's total and its split; categories are chips
+ * with their amounts (each opens its page); what needs filing is a quiet row; the payments below
  * are grouped by day. Fees on a day collapse into one row.
  */
 export default function Spending() {
@@ -53,26 +66,33 @@ export default function Spending() {
   const split = useMemo(() => byCategory(list), [list]);
   const sum = total(list);
   const subs = split.find((s) => s.category === SUBSCRIPTIONS)?.amount ?? 0;
+  const fees = split.find((s) => s.category === FEES)?.amount ?? 0;
   const sofar = month === monthOf(today);
   const days = [...new Set(list.map((e) => e.date))];
 
-  // The split bar: the biggest five categories, then the rest in grey.
-  const bar = split.slice(0, 5).map((s) => ({ color: categoryOf(s.category, categories).color, value: s.amount }));
+  // The split bar: the biggest five categories, then the rest as one.
+  const bar = split.slice(0, 5).map((s) => s.amount);
   const rest = split.slice(5).reduce((n, s) => n + s.amount, 0);
-  if (rest > 0) bar.push({ color: '#B8AFA4', value: rest });
+  if (rest > 0) bar.push(rest);
 
   return (
     <Screen tabBar={false}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-        <Text variant="name" accessibilityRole="header">
+        <Text variant="heading" accessibilityRole="header">
           Spending
         </Text>
-        <View style={{ width: 48 }} />
+        {/* Shares the month being viewed; with nothing spent there is nothing to share. */}
+        {list.length ? (
+          <IconButton ios="square.and.arrow.up" android="ios_share" label={`Share ${monthName(month, 'long')} spending`} onPress={() => router.push({ pathname: '/share', params: { kind: 'spending', month } })} />
+        ) : (
+          <View style={{ width: 48 }} />
+        )}
       </View>
 
+      {/* Months oldest to newest, left to right; the newest sits at the end like the design. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ marginHorizontal: -space.gutter, flexGrow: 0 }} contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingHorizontal: space.gutter }}>
-        {months.map((m) => {
+        {[...months].reverse().map((m) => {
           const on = m === month;
           return (
             <Pressable
@@ -81,55 +101,54 @@ export default function Spending() {
                 haptic.select();
                 setMonth(m);
               }}
+              hitSlop={10}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={monthName(m, 'long')}
-              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: on ? c.solid : c.surface, borderWidth: on ? border.width : border.soft, borderColor: c.line }}>
-              <Text variant="label" color={on ? accent.sun : c.ink} style={{ fontSize: 14 }}>
-                {monthName(m, 'short')}
-              </Text>
+              accessibilityLabel={monthName(m, 'long')}>
+              <Chip label={monthName(m, 'short')} tone={on ? 'ink' : 'fill'} />
             </Pressable>
           );
         })}
       </ScrollView>
 
       {!list.length ? (
-        <Animated.View key={month} entering={FadeIn.duration(motion.base)} style={{ alignItems: 'center', gap: 6, paddingTop: 40, paddingHorizontal: 12 }}>
-          <Mascot state="sleepy" size="md" />
-          <Text variant="heading" accessibilityRole="header" style={{ textAlign: 'center', marginTop: 6 }}>
-            {sofar ? `Nothing spent yet in ${monthName(month, 'long')}` : `Nothing spent in ${monthName(month, 'long')}`}
-          </Text>
-          <View style={{ alignSelf: 'stretch', paddingTop: 14 }}>
-            <Button label="Log a payment" onPress={() => router.push('/spend/log')} />
-          </View>
-        </Animated.View>
+        <EmptyState
+          key={month}
+          state="sleepy"
+          title={sofar ? `Nothing spent yet in ${monthName(month, 'long')}` : `Nothing spent in ${monthName(month, 'long')}`}
+          action={{ label: 'Log a payment', onPress: () => router.push('/spend/log') }}
+        />
       ) : (
         <>
-          <View style={{ padding: 18, gap: 10, borderRadius: radius.lg, backgroundColor: accent.mint, borderWidth: border.width, borderColor: accent.lineOnAccent, boxShadow: `0 ${elevation.offset}px 0 ${c.shadow}` }}>
-            <Text variant="label" color="#1E1712B3" style={{ fontSize: 13 }}>
-              {sofar ? `Spent so far in ${monthName(month, 'long')}` : `Spent in ${monthName(month, 'long')}`}
-            </Text>
-            <CountUp value={sum} color={accent.onAccent} />
-            <View style={{ flexDirection: 'row', height: 12, borderRadius: 999, overflow: 'hidden', borderWidth: border.soft, borderColor: accent.lineOnAccent }}>
-              {bar.map((b, i) => (
-                <View key={i} style={{ flex: b.value, backgroundColor: b.color === '#1E1712' ? '#1E1712' : b.color, borderLeftWidth: i ? 1 : 0, borderLeftColor: accent.lineOnAccent }} />
+          <InkCard>
+            <View style={{ gap: 4 }}>
+              <Text variant="caption" color={c.heroSoft}>
+                {sofar ? 'Spent so far' : `Spent in ${monthName(month, 'long')}`}
+              </Text>
+              <CountUp value={sum} color={c.heroInk} />
+            </View>
+            <View accessibilityLabel={`Split: ${split
+              .slice(0, 5)
+              .map((s) => `${categoryOf(s.category, categories).label} ${cedi(s.amount)}`)
+              .join(', ')}`} style={{ flexDirection: 'row', gap: 3, height: 6 }}>
+              {bar.map((v, i) => (
+                <View key={i} style={{ flex: v, borderRadius: 3, backgroundColor: i === 0 ? accent.sun : c.heroInk, opacity: i === 0 ? 1 : STEPS[Math.min(i - 1, STEPS.length - 1)] }} />
               ))}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {subs > 0 && (
-                <View style={{ paddingVertical: 5, paddingHorizontal: 10, borderRadius: 999, backgroundColor: '#1E1712' }}>
-                  <Text variant="label" color={accent.sun}>
-                    {cediShort(subs)} on subscriptions
-                  </Text>
-                </View>
+                <CardLink label={`${cedi(subs)} subscriptions`} a11y={`${cedi(subs)} on subscriptions. See subscriptions`} onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: SUBSCRIPTIONS, month } })} />
               )}
-              <Text variant="label" color="#1E1712B3" style={{ fontSize: 13 }}>
-                {list.length} payment{list.length === 1 ? '' : 's'}
-              </Text>
+              {fees > 0 ? (
+                // What the month cost in fees and E-levy (35 Fees).
+                <CardLink label={`${cedi(fees)} fees`} a11y={`${cedi(fees)} in fees. See fees`} onPress={() => router.push({ pathname: '/spend/fees', params: { month } })} />
+              ) : (
+                <Text variant="caption" color={c.heroSoft}>
+                  {list.length} payment{list.length === 1 ? '' : 's'}
+                </Text>
+              )}
             </View>
-          </View>
-
-          <ToSortRow count={toSort.length} />
+          </InkCard>
 
           <ChipRow>
             {split.map((s) => {
@@ -140,18 +159,17 @@ export default function Spending() {
                   onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: s.category, month } })}
                   accessibilityRole="button"
                   accessibilityLabel={`${cat.label}, ${cedi(s.amount)}`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingLeft: 10, paddingRight: 12, borderRadius: 999, backgroundColor: pressed ? c.paper2 : c.surface, borderWidth: border.soft, borderColor: c.line })}>
-                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: cat.color, borderWidth: 1, borderColor: c.line }} />
-                  <Text variant="label" style={{ fontSize: 13 }}>
+                  style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
+                  <Text variant="caption" soft numberOfLines={1}>
                     {cat.label}
                   </Text>
-                  <Text variant="label" soft style={{ fontSize: 13 }}>
-                    {cediShort(s.amount)}
-                  </Text>
+                  <Text variant="label">{cedi(s.amount)}</Text>
                 </Pressable>
               );
             })}
           </ChipRow>
+
+          <ToSortRow count={toSort.length} />
 
           {days.map((d) => (
             <Day key={month + d} day={d} label={dayLabel(d, today)} list={list.filter((e) => e.date === d)} month={month} />
@@ -169,41 +187,44 @@ function Day({ day, label, list, month }: { day: string; label: string; list: Ex
   const rows = list.filter((e) => !fees.includes(e));
   const feeTotal = total(fees);
   return (
-    <Animated.View entering={FadeIn.duration(motion.fast)} style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text variant="label" soft style={{ letterSpacing: 0.6 }}>
+    <View style={{ gap: 8 }}>
+      {/* The day as a slip (K55). */}
+      <Pressable
+        onPress={() => router.push({ pathname: '/spend/day', params: { date: day } })}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${cedi(total(list))}. See the day's slip`}
+        hitSlop={12}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 })}>
+        <Text variant="caption" soft style={{ flex: 1 }}>
           {label}
         </Text>
-        <Text variant="label" soft>
+        <Text variant="caption" soft>
           {cedi(total(list))}
         </Text>
-      </View>
-      <View style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: border.soft, borderColor: c.line, overflow: 'hidden' }}>
+        <Icon ios="chevron.right" android="chevron_right" size={12} color={c.inkSoft} />
+      </Pressable>
+      <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
         {rows.map((e, i) => (
           <ExpenseRow key={e.id} e={e} categories={categories} first={i === 0} />
         ))}
         {fees.length > 0 && (
           // A day's fees and E-levy read as one line; tapping shows every fee this month.
           <Pressable
-            onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: FEES, month } })}
+            onPress={() => router.push({ pathname: '/spend/fees', params: { month } })}
             accessibilityRole="button"
             accessibilityLabel={`Fees and E-levy, ${cedi(feeTotal)}`}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: rows.length ? 1 : 0, borderTopColor: c.inkFaint, backgroundColor: pressed ? c.paper2 : 'transparent' })}>
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: rows.length ? 1 : 0, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
             <CategoryIcon category={categoryOf(FEES, categories)} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="name" style={{ fontSize: 15 }}>
-                MoMo fees & E-levy
-              </Text>
-              <Text variant="detail" soft>
-                Fees · {fees.length} payment{fees.length === 1 ? '' : 's'}
+              <Text variant="body">Fees and E-levy</Text>
+              <Text variant="caption" soft>
+                {fees.length} payment{fees.length === 1 ? '' : 's'}
               </Text>
             </View>
-            <Text variant="name" style={{ fontSize: 15 }}>
-              {cedi(feeTotal)}
-            </Text>
+            <Text variant="body">{cedi(feeTotal)}</Text>
           </Pressable>
         )}
       </View>
-    </Animated.View>
+    </View>
   );
 }

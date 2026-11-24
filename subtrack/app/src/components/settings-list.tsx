@@ -4,20 +4,28 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { useTheme } from '@/theme/theme';
-import { border, radius } from '@/theme/tokens';
+import { radius } from '@/theme/tokens';
 import { haptic } from '@/lib/haptics';
 
-/** A titled group of rows (Settings and its sub-screens). */
-export function Group({ title, children, note }: { title: string; children: ReactNode; note?: string }) {
+/** Mood A labels were uppercase eyebrows ("SENDERS WE READ"); Ink labels are sentence case. */
+export const sentence = (s: string) => (s === s.toUpperCase() && /[A-Z]/.test(s) ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+
+/**
+ * A group of rows (DESIGN.md › Group): `surface`, radius 20. The label is optional, a `caption` in `inkSoft`
+ * above it, sentence case; leave it off when the rows explain themselves (Settings groups have none).
+ */
+export function Group({ title, children, note }: { title?: string; children: ReactNode; note?: string }) {
   const { c } = useTheme();
   return (
     <View style={{ gap: 8 }}>
-      <Text variant="label" soft style={{ letterSpacing: 0.6 }}>
-        {title}
-      </Text>
-      <View style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: border.width, borderColor: c.line, overflow: 'hidden' }}>{children}</View>
+      {title ? (
+        <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
+          {sentence(title)}
+        </Text>
+      ) : null}
+      <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>{children}</View>
       {note && (
-        <Text variant="detail" soft style={{ paddingHorizontal: 4 }}>
+        <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
           {note}
         </Text>
       )}
@@ -25,40 +33,66 @@ export function Group({ title, children, note }: { title: string; children: Reac
   );
 }
 
-/** One row: icon or logo, label, then a value, a control, or a chevron when it opens something. */
-export function Row({ lead, label, detail, detailColor, value, right, first, onPress, tag }: { lead: ReactNode; label: string; detail?: string; detailColor?: string; value?: string; right?: ReactNode; first?: boolean; onPress?: () => void; tag?: string }) {
+/**
+ * One row: icon or logo, label, then a value, a control, or a chevron when it opens something.
+ * 14 / 16 padding; the hairline above it starts at the text, not the edge. Pressed: `fill`.
+ */
+export function Row({
+  lead,
+  label,
+  detail,
+  detailColor,
+  labelColor,
+  value,
+  right,
+  first,
+  onPress,
+  tag,
+}: {
+  lead?: ReactNode;
+  label: string;
+  detail?: string;
+  detailColor?: string;
+  /** For a destructive row ("Wipe data"): pass `c.danger`. */
+  labelColor?: string;
+  value?: string;
+  right?: ReactNode;
+  first?: boolean;
+  onPress?: () => void;
+  tag?: string;
+}) {
   const { c } = useTheme();
   const body = (
     <>
       {lead}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flexShrink: 1, gap: 2 }}>
-          <Text variant="body" style={{ fontFamily: 'DMSans_600SemiBold' }} numberOfLines={1}>
-            {label}
-          </Text>
-          {detail && (
-            <Text variant="detail" color={detailColor ?? c.inkSoft} numberOfLines={1}>
-              {detail}
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingVertical: 14, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexShrink: 1, gap: 2 }}>
+            <Text variant="body" color={labelColor ?? c.ink} numberOfLines={1}>
+              {label}
             </Text>
+            {detail && (
+              <Text variant="caption" color={detailColor ?? c.inkSoft} numberOfLines={1}>
+                {detail}
+              </Text>
+            )}
+          </View>
+          {tag && (
+            <View style={{ height: 22, justifyContent: 'center', paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: c.fill }}>
+              <Text variant="micro">{tag}</Text>
+            </View>
           )}
         </View>
-        {tag && (
-          <View style={{ paddingVertical: 2, paddingHorizontal: 8, borderRadius: 999, backgroundColor: c.paper2 }}>
-            <Text variant="label" style={{ fontSize: 11 }}>
-              {tag}
-            </Text>
-          </View>
+        {value && (
+          <Text variant="caption" soft numberOfLines={1}>
+            {value}
+          </Text>
         )}
+        {right ?? (onPress && <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />)}
       </View>
-      {value && (
-        <Text variant="detail" soft numberOfLines={1}>
-          {value}
-        </Text>
-      )}
-      {right ?? (onPress && <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />)}
     </>
   );
-  const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 52, paddingHorizontal: 14, paddingVertical: detail ? 9 : 0, borderTopWidth: first ? 0 : 1, borderTopColor: c.inkFaint };
+  const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingLeft: 16 };
   if (!onPress) return <View style={style}>{body}</View>;
   return (
     <Pressable
@@ -68,13 +102,18 @@ export function Row({ lead, label, detail, detailColor, value, right, first, onP
       }}
       accessibilityRole="button"
       accessibilityLabel={[label, detail, value, tag].filter(Boolean).join(', ')}
-      style={({ pressed }) => [style, { backgroundColor: pressed ? c.paper2 : 'transparent' }]}>
+      style={({ pressed }) => [style, { backgroundColor: pressed ? c.fill : 'transparent' }]}>
       {body}
     </Pressable>
   );
 }
 
-export const RowIcon = ({ ios, android }: { ios: string; android: string }) => {
+/** A row's glyph: 20 px in a 32 px `fill` tile (radius 10), as on K06 Settings. `color` for a destructive row. */
+export const RowIcon = ({ ios, android, color }: { ios: string; android: string; color?: string }) => {
   const { c } = useTheme();
-  return <Icon ios={ios as never} android={android as never} size={20} color={c.ink} />;
+  return (
+    <View style={{ width: 32, height: 32, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: color === c.danger ? c.dangerSoft : c.fill, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon ios={ios as never} android={android as never} size={18} color={color ?? c.ink} />
+    </View>
+  );
 };

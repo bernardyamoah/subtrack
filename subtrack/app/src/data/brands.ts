@@ -4,7 +4,7 @@ import type { PaymentSource, Subscription } from '@/domain/types';
 // grouped under their own filter so the picker isn't limited to one country.
 type Brand = { slug: string; name: string; category: Subscription['category']; popular?: boolean; local?: boolean; group?: 'gaming-social' };
 
-// The brand library from the design system (57 brands, minus payment sources).
+// The brand library from the design system (minus payment sources).
 export const brands: Brand[] = [
   { slug: 'netflix', name: 'Netflix', category: 'streaming', popular: true },
   { slug: 'dstv', name: 'DStv', category: 'streaming', local: true },
@@ -53,6 +53,18 @@ export const brands: Brand[] = [
   { slug: 'mtn', name: 'MTN Data', category: 'internet', local: true },
   { slug: 'telecel', name: 'Telecel Broadband', category: 'internet', local: true },
   { slug: 'ecg', name: 'ECG Power', category: 'internet', local: true },
+  { slug: 'youtubemusic', name: 'YouTube Music', category: 'music' },
+  { slug: 'audible', name: 'Audible', category: 'music' },
+  { slug: 'canalplus', name: 'Canal+', category: 'streaming' },
+  { slug: 'gemini', name: 'Google AI Pro', category: 'ai-work' },
+  { slug: 'github', name: 'GitHub Copilot', category: 'ai-work' },
+  { slug: 'zoom', name: 'Zoom Pro', category: 'ai-work' },
+  { slug: 'nordvpn', name: 'NordVPN', category: 'internet' },
+  { slug: 'expressvpn', name: 'ExpressVPN', category: 'internet' },
+  { slug: 'starlink', name: 'Starlink', category: 'internet', local: true },
+  { slug: 'at', name: 'AT Data', category: 'internet', local: true },
+  { slug: 'telegram', name: 'Telegram Premium', category: 'streaming', group: 'gaming-social' },
+  { slug: 'chesscom', name: 'Chess.com', category: 'streaming', group: 'gaming-social' },
   { slug: 'enterpriselife', name: 'Enterprise Life', category: 'health', local: true },
 ];
 
@@ -66,6 +78,18 @@ const descriptors: [RegExp, string][] = [
   [/^SPOTIFY\b/, 'spotify'],
   [/^DSTV\b|MULTICHOICE/, 'dstv'],
   [/^GOTV\b/, 'gotv'],
+  [/^YOUTUBE ?MUSIC\b/, 'youtubemusic'],
+  [/^AUDIBLE\b/, 'audible'],
+  [/^CANAL\+?|^CANALPLUS\b/, 'canalplus'],
+  [/^GOOGLE ?(GEMINI|AI)\b/, 'gemini'],
+  [/^GITHUB\b/, 'github'],
+  [/^ZOOM\b/, 'zoom'],
+  [/^NORDVPN\b|^NORD ?SEC/, 'nordvpn'],
+  [/^EXPRESSVPN\b/, 'expressvpn'],
+  [/^STARLINK\b/, 'starlink'],
+  [/^(AT|AIRTELTIGO)\b.*\b(DATA|BUNDLE|BROADBAND)\b/, 'at'],
+  [/^TELEGRAM\b/, 'telegram'],
+  [/^CHESS\b/, 'chesscom'],
   [/^YOUTUBE\b/, 'youtube'],
   [/^CHATGPT\b/, 'chatgpt'],
   [/^BOOMPLAY\b/, 'boomplay'],

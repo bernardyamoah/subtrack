@@ -4,10 +4,15 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { useTheme } from '@/theme/theme';
-import { accent, border, elevation, radius } from '@/theme/tokens';
+import { fonts, radius } from '@/theme/tokens';
 import { haptic } from '@/lib/haptics';
 
-/** Row used in setup: radio (single), checkbox (multi), or an action that goes somewhere (chevron). Selected rows lift onto the shadow. */
+/**
+ * Row used in setup: radio (single), checkbox (multi), or an action that goes somewhere (chevron).
+ * Ink: a `surface` row, radius 14; chosen rows get a 1 px `ink` edge and a filled `ink` mark with a
+ * `canvas` check. `fillSelected` gives a chosen row a `fill` background too. No lift, no shadow: the mark
+ * and the edge carry the state.
+ */
 export function ChoiceRow({
   lead,
   title,
@@ -21,7 +26,7 @@ export function ChoiceRow({
 }: {
   lead: ReactNode;
   title: string;
-  detail: string;
+  detail?: string;
   tag?: string;
   selected: boolean;
   onPress?: () => void;
@@ -31,6 +36,7 @@ export function ChoiceRow({
 }) {
   const { c } = useTheme();
   const filled = selected && fillSelected;
+  const marked = selected && kind !== 'action';
   return (
     <Pressable
       onPress={
@@ -44,52 +50,55 @@ export function ChoiceRow({
       accessibilityRole={kind === 'action' ? 'button' : kind === 'radio' ? 'radio' : 'checkbox'}
       accessibilityState={kind === 'action' ? { disabled } : { checked: selected, disabled }}
       aria-checked={kind === 'action' ? undefined : selected}
-      accessibilityLabel={`${title}, ${detail}`}
-      style={{
+      accessibilityLabel={detail ? `${title}, ${detail}` : title}
+      style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 14,
-        padding: 14,
+        gap: 12,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
         borderRadius: radius.md,
-        backgroundColor: filled ? accent.sun : c.surface,
-        borderWidth: selected ? border.width : border.soft,
-        borderColor: filled ? accent.lineOnAccent : c.line,
-        boxShadow: selected ? `0 ${elevation.offset}px 0 ${c.shadow}` : undefined,
-        opacity: disabled ? 0.55 : 1,
-      }}>
+        borderCurve: 'continuous',
+        backgroundColor: pressed || filled ? c.fill : c.surface,
+        borderWidth: 1,
+        borderColor: marked ? c.ink : c.surface,
+        opacity: disabled ? 0.4 : 1,
+      })}>
       {lead}
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text variant="name" color={filled ? accent.onAccent : c.ink}>
+          <Text variant="body">
             {title}
           </Text>
           {tag && (
-            <View style={{ paddingVertical: 2, paddingHorizontal: 8, borderRadius: 999, backgroundColor: tag === 'Soon' ? c.paper2 : c.solid }}>
-              <Text variant="label" color={tag === 'Soon' ? c.ink : accent.sun} style={{ fontSize: 11 }}>
+            <View style={{ height: 22, justifyContent: 'center', paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: tag === 'Soon' ? c.fill : c.ink }}>
+              <Text variant="micro" color={tag === 'Soon' ? c.ink : c.canvas} style={{ fontFamily: fonts.bodySemi }}>
                 {tag}
               </Text>
             </View>
           )}
         </View>
-        <Text variant="detail" color={filled ? '#1E1712B3' : c.inkSoft}>
-          {detail}
-        </Text>
+        {detail ? (
+          <Text variant="caption" soft>
+            {detail}
+          </Text>
+        ) : null}
       </View>
       {kind === 'action' ? (
-        <Icon ios="chevron.right" android="chevron_right" size={20} color={c.ink} />
+        <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
       ) : (
         <View
           style={{
-            width: 26,
-            height: 26,
-            borderRadius: kind === 'radio' ? 13 : 8,
-            borderWidth: border.width,
-            borderColor: filled ? accent.lineOnAccent : c.inkSoft,
-            backgroundColor: selected ? '#1E1712' : c.surface,
+            width: 22,
+            height: 22,
+            borderRadius: kind === 'radio' ? 11 : 6,
+            borderWidth: selected ? 0 : 1.5,
+            borderColor: c.inkSoft,
+            backgroundColor: selected ? c.ink : 'transparent',
             alignItems: 'center',
             justifyContent: 'center',
           }}>
-          {selected && <Icon ios="checkmark" android="check" size={15} color={accent.sun} />}
+          {selected && <Icon ios="checkmark" android="check" size={14} color={c.canvas} />}
         </View>
       )}
     </Pressable>

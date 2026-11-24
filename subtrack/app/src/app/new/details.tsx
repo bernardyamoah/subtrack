@@ -1,13 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import Animated, { Easing, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { askForReminders } from '@/data/phone-sync';
 import { BrandIcon } from '@/components/brand-icon';
-import { ChipRow } from '@/components/chip-row';
 import { DateDrawer } from '@/components/date-drawer';
 import { Dialog, type Change } from '@/components/dialog';
+import { InkCard } from '@/components/ink';
+import { Segmented } from '@/components/segmented';
+import { Sheet, useSheet } from '@/components/sheet';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
@@ -20,9 +23,12 @@ import { addSubscription, getPending, getSubscription, removeSubscription, updat
 import { cedi } from '@/domain/money';
 import type { Cycle, PaymentSource, Subscription } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
-import { accent, border, elevation, fonts, radius, space } from '@/theme/tokens';
+import { accent, fonts, motion, radius, space } from '@/theme/tokens';
 import { goBack } from '@/navigation/go-back';
 import { haptic } from '@/lib/haptics';
+
+// A failed save: the message drops in 6px (200ms ease-out) rather than appearing in one frame.
+const errorIn = FadeInDown.duration(motion.base).easing(Easing.bezier(...motion.easing.out)).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
 const cycles: { id: Cycle; label: string }[] = [
   { id: 'weekly', label: 'Weekly' },
@@ -50,49 +56,94 @@ const pretty = (iso: string) =>
     year: 'numeric',
     timeZone: 'UTC',
   });
+/** The row's short date ("Sat 12 Dec"); the year only when it isn't this one. */
+const short = (iso: string, today: string) =>
+  new Date(iso + 'T00:00:00Z')
+    .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' })
+    .replace(',', '');
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: 8 }}>
-      <Text variant="label" soft style={{ letterSpacing: 0.6 }}>
+/** One row of the details group: glyph tile, label, value, then a chevron or a control. */
+function Row({ ios, android, label, value, right, first, onPress }: { ios: string; android: string; label: string; value?: string; right?: ReactNode; first?: boolean; onPress?: () => void }) {
+  const { c } = useTheme();
+  const body = (
+    <>
+      <View style={{ width: 32, height: 32, borderRadius: radius.sm - 2, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon ios={ios as never} android={android as never} size={18} color={c.ink} />
+      </View>
+      <Text variant="body" style={{ flex: 1 }} numberOfLines={1}>
         {label}
       </Text>
-      {children}
-    </View>
+      {value ? (
+        <Text variant="label" style={{ fontSize: 15 }} numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
+      {right ?? (onPress ? <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} /> : null)}
+    </>
   );
-}
-
-function Chip({ label, on, onPress, lead }: { label: string; on: boolean; onPress: () => void; lead?: ReactNode }) {
-  const { c } = useTheme();
+  const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 60, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline };
+  if (!onPress) return <View style={style}>{body}</View>;
   return (
     <Pressable
       onPress={() => {
-        haptic.select();
+        haptic.press();
         onPress();
       }}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        borderRadius: 999,
-        backgroundColor: on ? accent.sun : c.surface,
-        borderWidth: on ? border.width : border.soft,
-        borderColor: on ? accent.lineOnAccent : c.line,
-      }}>
-      {lead}
-      <Text variant="label" color={on ? accent.onAccent : c.ink} style={{ fontSize: 13 }}>
-        {label}
-      </Text>
+      accessibilityRole="button"
+      accessibilityLabel={[label, value].filter(Boolean).join(', ')}
+      style={({ pressed }) => [style, { backgroundColor: pressed ? c.fill : 'transparent' }]}>
+      {body}
     </Pressable>
   );
 }
 
-/** 11 Details: manual add (after the brand picker), the receipt flow, fixing a detection in review, and editing a tracked subscription. */
+/** The list inside a pick sheet: one tap picks and closes. */
+function PickList<T extends string>({ options, value, onPick, onClose }: { options: { id: T; label: string; lead?: ReactNode }[]; value: T; onPick: (v: T) => void; onClose: () => void }) {
+  const { c } = useTheme();
+  const { close } = useSheet();
+  return (
+    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, overflow: 'hidden' }}>
+      {options.map((o, i) => {
+        const on = o.id === value;
+        return (
+          <Pressable
+            key={o.id}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={o.label}
+            onPress={() => {
+              haptic.select();
+              close(() => {
+                onClose();
+                onPick(o.id);
+              });
+            }}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
+            {o.lead}
+            <Text variant="body" style={{ flex: 1 }}>
+              {o.label}
+            </Text>
+            {on && <Icon ios="checkmark" android="check" size={18} color={c.ink} />}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function PickSheet<T extends string>({ open, title, ...rest }: { open: boolean; title: string; options: { id: T; label: string; lead?: ReactNode }[]; value: T; onPick: (v: T) => void; onClose: () => void }) {
+  return (
+    <Modal visible={open} transparent animationType="none" onRequestClose={rest.onClose} statusBarTranslucent>
+      {open && (
+        <Sheet title={title} onDismiss={rest.onClose}>
+          <PickList {...rest} />
+        </Sheet>
+      )}
+    </Modal>
+  );
+}
+
+/** K22 Details: manual add (after the service picker), the receipt flow, fixing a detection in review, and editing a tracked subscription. */
 export default function Details() {
   const today = useToday();
   const q = useLocalSearchParams<{
@@ -120,8 +171,7 @@ export default function Details() {
   const reviewing = p.reviewId ? getPending(p.reviewId) : undefined;
   const [category, setCategory] = useState<Subscription['category']>(editing?.category ?? reviewing?.category ?? brand?.category ?? 'streaming');
   const [remind, setRemind] = useState(true);
-  const [picking, setPicking] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const [picking, setPicking] = useState<'date' | 'source' | 'category' | null>(null);
   const [tried, setTried] = useState(false);
 
   const value = Number(amount.replace(/,/g, ''));
@@ -171,256 +221,100 @@ export default function Details() {
     router.push(`/sub/${id}`);
   };
 
+  const title = reviewing || editing ? 'Edit details' : brand?.name ?? (name.trim() || 'Details');
+
   return (
-    <View style={{ flex: 1, backgroundColor: c.paper }}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          paddingTop: insets.top + 12,
-          paddingHorizontal: space.gutter,
-          paddingBottom: 140,
-          gap: 16,
-        }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}>
-          <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-          <Text variant="name">{reviewing || editing ? 'Edit details' : 'Details'}</Text>
-          <View style={{ width: 48 }} />
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: space.gutter, paddingBottom: 140, gap: 20 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 48 }}>
+          <Text variant="heading" accessibilityRole="header" numberOfLines={1} style={{ maxWidth: '70%' }}>
+            {title}
+          </Text>
+          <View style={{ position: 'absolute', right: 0 }}>
+            <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
+          </View>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          {p.brand ? (
-            <BrandIcon slug={p.brand} size={60} />
-          ) : (
-            <View
-              style={{
-                width: 60,
-                height: 60,
-                borderRadius: 16,
-                backgroundColor: accent.sun,
-                borderWidth: border.width,
-                borderColor: accent.lineOnAccent,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-              <Text variant="title" color={accent.onAccent}>
-                {(name.trim()[0] ?? '+').toUpperCase()}
-              </Text>
-            </View>
-          )}
-          <View style={{ flex: 1 }}>
-            <Text variant="label" soft>
-              Name
-            </Text>
+        <View style={{ gap: 8 }}>
+          <InkCard style={{ alignItems: 'center', gap: 12 }}>
+            {p.brand ? (
+              <BrandIcon slug={p.brand} label={brand?.name} size={48} />
+            ) : (
+              <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: c.heroFill, alignItems: 'center', justifyContent: 'center' }}>
+                <Text variant="heading" color={c.heroInk}>
+                  {(name.trim()[0] ?? '+').toUpperCase()}
+                </Text>
+              </View>
+            )}
+            {/* The name stays editable for every service; quiet, under the logo. */}
             <TextInput
               value={name}
               onChangeText={setName}
               placeholder="e.g. Showmax"
-              placeholderTextColor={c.inkSoft}
+              placeholderTextColor={c.heroSoft}
+              selectionColor={accent.sun}
+              cursorColor={accent.sun}
               accessibilityLabel="Name"
-              style={{
-                fontFamily: fonts.display,
-                fontSize: 26,
-                color: c.ink,
-                paddingVertical: 2,
-              }}
+              style={{ alignSelf: 'stretch', textAlign: 'center', fontFamily: fonts.regular, fontSize: 13, color: c.heroSoft, paddingVertical: 4, minHeight: 32 }}
             />
-            {nameError && (
-              <Text variant="label" color={accent.tomato}>
-                {nameError}
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6 }}>
+              <Text variant="heading" color={c.heroSoft}>
+                GH₵
               </Text>
-            )}
-          </View>
+              <TextInput
+                value={amount}
+                onChangeText={(t) => setAmount(t.replace(/[^\d.,]/g, ''))}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                placeholderTextColor={c.heroSoft}
+                selectionColor={accent.sun}
+                cursorColor={accent.sun}
+                accessibilityLabel="Amount"
+                style={{ minWidth: 80, fontFamily: fonts.display, fontSize: 40, letterSpacing: -1.2, color: c.heroInk, fontVariant: ['tabular-nums'], paddingVertical: 0 }}
+              />
+            </View>
+          </InkCard>
+          {(nameError || amountError) && (
+            <Animated.View entering={errorIn} exiting={FadeOut.duration(100)} style={{ paddingHorizontal: 4 }}>
+              <Text variant="caption" color={c.danger}>
+                {[nameError, amountError].filter(Boolean).join('. ')}
+              </Text>
+            </Animated.View>
+          )}
         </View>
 
-        <Field label="AMOUNT">
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-              paddingHorizontal: 16,
-              height: 64,
-              borderRadius: radius.md - 2,
-              backgroundColor: c.surface,
-              borderWidth: focused || amountError ? border.width : border.soft,
-              borderColor: amountError ? accent.tomato : c.line,
-              boxShadow: focused ? `0 ${elevation.offset}px 0 ${c.shadow}` : undefined,
-            }}>
-            <Text variant="heading" soft>
-              GH₵
-            </Text>
-            <TextInput
-              value={amount}
-              onChangeText={(t) => setAmount(t.replace(/[^\d.,]/g, ''))}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              placeholderTextColor={c.inkSoft}
-              accessibilityLabel="Amount in cedis"
-              style={{
-                flex: 1,
-                fontFamily: fonts.display,
-                fontSize: 30,
-                color: c.ink,
-                fontVariant: ['tabular-nums'],
-              }}
-            />
-          </View>
-          {amountError && (
-            <Text variant="label" color={accent.tomato}>
-              {amountError}
-            </Text>
-          )}
-        </Field>
+        <Segmented fill options={cycles.map((x) => x.label)} value={cycles.find((x) => x.id === cycle)!.label} onChange={(l) => setCycle(cycles.find((x) => x.label === l)!.id)} />
 
-        <Field label="REPEATS">
-          <View
-            accessibilityRole="radiogroup"
-            style={{
-              flexDirection: 'row',
-              padding: 4,
-              gap: 4,
-              borderRadius: 999,
-              backgroundColor: c.paper2,
-              borderWidth: border.width,
-              borderColor: c.line,
-            }}>
-            {cycles.map((x) => {
-              const on = x.id === cycle;
-              return (
-                <Pressable
-                  key={x.id}
-                  onPress={() => {
-                    haptic.select();
-                    setCycle(x.id);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  style={{
-                    flex: 1,
-                    paddingVertical: 10,
-                    borderRadius: 999,
-                    alignItems: 'center',
-                    backgroundColor: on ? '#1E1712' : 'transparent',
-                  }}>
-                  <Text variant="label" color={on ? accent.sun : c.ink} style={{ fontSize: 14 }}>
-                    {x.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Field>
-
-        <Field label="NEXT CHARGE">
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 10,
-              paddingHorizontal: 8,
-              height: 56,
-              borderRadius: radius.md - 2,
-              backgroundColor: c.surface,
-              borderWidth: border.soft,
-              borderColor: c.line,
-            }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="One day earlier" hitSlop={8} onPress={() => setNext(shift(next, -1))} style={{ padding: 8 }}>
-              <Icon ios="chevron.left" android="chevron_left" size={20} color={c.ink} />
-            </Pressable>
-            {/* Tap the date for the calendar drawer; the arrows nudge a day either way. */}
-            <Pressable
-              onPress={() => {
-                haptic.press();
-                setPicking(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Next charge, ${pretty(next)}. Choose a date`}
-              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', borderRadius: 10, paddingHorizontal: 6, backgroundColor: pressed ? c.paper2 : 'transparent' })}>
-              <Icon ios="calendar" android="calendar_month" size={18} color={c.ink} />
-              <Text variant="body" style={{ flex: 1, fontFamily: fonts.bodySemi }}>
-                {pretty(next)}
-              </Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="One day later" hitSlop={8} onPress={() => setNext(shift(next, 1))} style={{ padding: 8 }}>
-              <Icon ios="chevron.right" android="chevron_right" size={20} color={c.ink} />
-            </Pressable>
-          </View>
-          <DateDrawer open={picking} value={next} min={today} onPick={setNext} onClose={() => setPicking(false)} />
-        </Field>
-
-        <Field label="PAID FROM">
-          <ChipRow>
-            {paymentSources.map((s) => (
-              <Chip key={s.id} label={s.label} on={source === s.id} onPress={() => setSource(s.id)} lead={<BrandIcon slug={s.id} size={18} />} />
-            ))}
-          </ChipRow>
-        </Field>
-
-        <Field label="CATEGORY">
-          <ChipRow>
-            {categories.map((x) => (
-              <Chip key={x.id} label={x.label} on={category === x.id} onPress={() => setCategory(x.id)} />
-            ))}
-          </ChipRow>
-        </Field>
+        <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+          <Row first ios="calendar" android="calendar_month" label="Next charge" value={short(next, today)} onPress={() => setPicking('date')} />
+          <Row ios="creditcard" android="credit_card" label="Paid from" value={sourceLabel} onPress={() => setPicking('source')} />
+          <Row ios="tag" android="sell" label="Category" value={categories.find((k) => k.id === category)?.label} onPress={() => setPicking('category')} />
+          {!reviewing && !editing && <Row ios="bell" android="notifications" label="Remind me 2 days before" right={<Toggle value={remind} onChange={setRemind} label="Remind me 2 days before" />} />}
+        </View>
 
         {reviewing && (
-          <View
-            style={{
-              padding: 12,
-              gap: 4,
-              backgroundColor: c.paper2,
-              borderRadius: 16,
-              borderBottomLeftRadius: 4,
-            }}>
-            <Text variant="label" soft style={{ fontSize: 11 }}>
-              Detected from {reviewing.evidence.from}
+          // The text it was found in, so the fix can be checked against it.
+          <View style={{ padding: 14, gap: 4, backgroundColor: c.fill, borderRadius: radius.md }}>
+            <Text variant="caption" soft>
+              {reviewing.evidence.from}
             </Text>
-            <Text variant="detail">{reviewing.evidence.text}</Text>
-          </View>
-        )}
-
-        {!reviewing && !editing && (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              padding: 14,
-              borderRadius: radius.md - 2,
-              backgroundColor: c.surface,
-              borderWidth: border.soft,
-              borderColor: c.line,
-            }}>
-            <Icon ios="bell.badge" android="notifications_active" size={22} color={c.ink} />
-            <View style={{ flex: 1 }}>
-              <Text variant="name" style={{ fontSize: 15 }}>
-                Remind me
-              </Text>
-              <Text variant="detail" soft>
-                2 days before it renews
-              </Text>
-            </View>
-            <Toggle value={remind} onChange={setRemind} label="Remind me 2 days before" />
+            <Text variant="bodyRegular">{reviewing.evidence.text}</Text>
           </View>
         )}
       </ScrollView>
-      <View
-        style={{
-          position: 'absolute',
-          left: 20,
-          right: 20,
-          bottom: insets.bottom + 24,
-        }}>
-        <Button label={reviewing || editing ? 'Save changes' : name.trim() ? `Add ${name.trim()}` : 'Save'} onPress={save} />
+      <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 24 }}>
+        <Button label={reviewing || editing ? 'Save' : name.trim() ? `Add ${name.trim()}` : 'Save'} onPress={save} />
       </View>
+      <DateDrawer open={picking === 'date'} value={next} min={today} onPick={setNext} onClose={() => setPicking(null)} />
+      <PickSheet
+        open={picking === 'source'}
+        title="Paid from"
+        options={paymentSources.map((s) => ({ id: s.id as PaymentSource, label: s.full, lead: <BrandIcon slug={s.id} size={28} /> }))}
+        value={source}
+        onPick={setSource}
+        onClose={() => setPicking(null)}
+      />
+      <PickSheet open={picking === 'category'} title="Category" options={categories} value={category} onPick={setCategory} onClose={() => setPicking(null)} />
       <Dialog
         open={confirming}
         title={editing || reviewing ? 'Save changes?' : `Add ${draft.name}?`}

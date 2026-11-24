@@ -1,11 +1,13 @@
 import { AppStack, transition } from '@/navigation/app-stack';
 import { useTheme } from '@/theme/theme';
+import { palette } from '@/theme/tokens';
 
 export default function NewLayout() {
   const { c } = useTheme();
   return (
-    <AppStack screenOptions={transition('push', c.paper) as never}>
-      <AppStack.Screen name="scan" options={transition('fade', '#0E0D0C') as never} />
+    <AppStack screenOptions={transition('push', c.canvas) as never}>
+      {/* The camera stays dark in both themes, like every camera app. */}
+      <AppStack.Screen name="scan" options={transition('fade', palette.dark.canvas) as never} />
     </AppStack>
   );
 }

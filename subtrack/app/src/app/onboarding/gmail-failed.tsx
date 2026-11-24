@@ -1,17 +1,19 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { SetupScreen } from '@/components/setup-screen';
-import { StepBadge } from '@/components/step-badge';
+import { Mascot } from '@/components/mascot';
+import { OnboardingStep, QuietLink } from '@/components/onboarding';
 import { Text } from '@/components/text';
 import { connectGmail } from '@/data/gmail';
 import { isConnected, markConnected, nextAfter } from '@/data/onboarding';
-import { accent, border } from '@/theme/tokens';
+import { useTheme } from '@/theme/theme';
+import { fonts, radius } from '@/theme/tokens';
 
-/** 07h Gmail didn't connect: try again, or carry on without it. */
+/** K15 Gmail didn't connect (O05b): the sad mascot where the stack was (no ink card), try again or carry on without it. */
 export default function GmailFailed() {
+  const { c } = useTheme();
   const [busy, setBusy] = useState(false);
   const retry = async () => {
     if (busy) return;
@@ -24,27 +26,25 @@ export default function GmailFailed() {
   };
 
   return (
-    <SetupScreen
-      hero={<StepBadge ios="envelope.badge" android="unsubscribe" fill={accent.tomato} color="#FFFFFF" />}
-      title={'Gmail didn’t\nconnect.'}
+    <OnboardingStep
+      title="Gmail didn’t connect."
+      hero={
+        <View style={{ alignItems: 'center' }}>
+          <Mascot state="sad" size="xl" />
+        </View>
+      }
       action={busy ? 'Connecting…' : 'Try again'}
       onAction={retry}
       disabled={busy}
-      secondary={
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.replace(nextAfter('gmail'))}>
-          <Text variant="label" style={{ fontSize: 15 }}>
-            Continue without Gmail
-          </Text>
-        </Pressable>
-      }>
+      secondary={<QuietLink label="Skip Gmail" onPress={() => router.replace(nextAfter('gmail'))} />}>
       {isConnected('sms') && (
-        <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: accent.mint, borderWidth: border.width, borderColor: accent.lineOnAccent }}>
-          <Icon ios="message" android="sms" size={16} color={accent.onAccent} />
-          <Text variant="label" color={accent.onAccent}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.successSoft }}>
+          <Icon ios="text.bubble" android="chat" size={16} color={c.success} />
+          <Text variant="body" color={c.success} style={{ fontFamily: fonts.bodySemi }}>
             Payment texts are still on
           </Text>
         </View>
       )}
-    </SetupScreen>
+    </OnboardingStep>
   );
 }

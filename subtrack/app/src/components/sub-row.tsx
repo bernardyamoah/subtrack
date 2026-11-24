@@ -1,54 +1,64 @@
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { BrandIcon } from '@/components/brand-icon';
-import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
-import { brandColors } from '@/data/brands';
 import { useToday } from '@/data/today';
 import { cedi, daysUntil, dueLabel } from '@/domain/money';
 import type { Subscription } from '@/domain/types';
+import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
 const cycleLabel = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as const;
 
 /**
- * A subscription in a list. Rows are quiet (the logo carries the brand); only a
- * `featured` row, the one charge to look at first, gets the full brand colour.
- * Urgency shows on the due label: tomato within two days.
+ * A subscription row (K01 Home): 36 px logo, name, where it's paid from, then the amount and when it's due.
+ * The cycle shows only when it isn't monthly. Urgency is the due label turning `danger` at two days or fewer,
+ * never a coloured row. Inside a Group pass `first` for the top row; every other row draws the hairline
+ * above it, inset to the text. Pressed: `fill`. `featured` is kept for Mood A call sites and no longer
+ * changes the look (Ink has no brand-filled rows).
  */
-export function SubRow({ sub, onPress, featured }: { sub: Subscription; onPress?: () => void; featured?: boolean }) {
+export function SubRow({ sub, onPress, first }: { sub: Subscription; onPress?: () => void; featured?: boolean; first?: boolean }) {
   const today = useToday();
   const { c } = useTheme();
   const days = daysUntil(sub.nextCharge, today);
-  const branded = featured && brandColors[sub.brand];
-  const fg = branded ? '#FFFFFF' : c.ink;
+  const due = dueLabel(sub.nextCharge, today);
+  const line = [sub.cycle !== 'monthly' ? cycleLabel[sub.cycle] : null, sub.sourceLabel].filter(Boolean).join(' · ');
+  // `first` undefined: a standalone row with no divider (the Mood A use).
+  const divider = first === false;
 
   return (
-    <PressCard
-      onPress={onPress}
-      fill={branded || undefined}
-      outline={branded ? accent.lineOnAccent : undefined}
-      shadow={branded ? undefined : 'transparent'}
-      accessibilityLabel={`${sub.name}, ${cedi(sub.amount)}, ${dueLabel(sub.nextCharge, today)}`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 }}>
-      <BrandIcon slug={sub.brand} label={sub.name} outline={branded ? '#FFFFFF' : undefined} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="name" color={fg} numberOfLines={1}>
-          {sub.name}
-        </Text>
-        <Text variant="detail" color={branded ? '#FFFFFFCC' : c.inkSoft} numberOfLines={1}>
-          {cycleLabel[sub.cycle]} · {sub.sourceLabel}
-        </Text>
+    <Pressable
+      onPress={
+        onPress &&
+        (() => {
+          haptic.press();
+          onPress();
+        })
+      }
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${sub.name}, ${cedi(sub.amount)}, ${due}`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+      <BrandIcon slug={sub.brand} label={sub.name} />
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingRight: 16, borderTopWidth: divider ? 1 : 0, borderTopColor: c.hairline }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="body" numberOfLines={1}>
+            {sub.name}
+          </Text>
+          <Text variant="caption" soft numberOfLines={1}>
+            {line}
+          </Text>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <Text variant="body" style={{ fontFamily: fonts.bodySemi }} selectable>
+            {cedi(sub.amount)}
+          </Text>
+          <Text variant="caption" color={days <= 2 ? c.danger : c.inkSoft}>
+            {due}
+          </Text>
+        </View>
       </View>
-      <View style={{ alignItems: 'flex-end', gap: 2 }}>
-        <Text variant="name" color={fg} selectable>
-          {cedi(sub.amount)}
-        </Text>
-        <Text variant="label" color={branded ? '#FFE27A' : days <= 2 ? accent.tomato : c.inkSoft}>
-          {dueLabel(sub.nextCharge, today)}
-        </Text>
-      </View>
-    </PressCard>
+    </Pressable>
   );
 }

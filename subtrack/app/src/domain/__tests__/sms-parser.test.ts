@@ -15,6 +15,7 @@ test('MTN MoMo payment', () => {
     currency: 'GHS',
     merchant: 'APPLE',
     date: '2026-10-22',
+    at,
     source: 'mtnmomo',
     reference: '61377412',
   });
@@ -140,7 +141,7 @@ test('adverts that mention a price are not payments', () => {
 test('cash withdrawals are read apart from payments', () => {
   const momo = 'Cash Out made for GHS200.00 to AGENT KWAME VENTURES: GHS80.00 Financial Transaction Id: 71299. Cash-out fee is charged automatically from your MTN MoMo wallet.';
   assert.equal(real('MobileMoney', momo), null);
-  assert.deepEqual(parseCashOut('MobileMoney', momo, at), { amount: 200, currency: 'GHS', merchant: 'CASH WITHDRAWAL', date: '2026-10-22', source: 'mtnmomo', reference: '71299' });
+  assert.deepEqual(parseCashOut('MobileMoney', momo, at), { amount: 200, currency: 'GHS', merchant: 'CASH WITHDRAWAL', date: '2026-10-22', at, source: 'mtnmomo', reference: '71299' });
   assert.equal(parseCashOut('Stanchart', 'GHS 300.00 was withdrawn from Acc ending 1234. Your available balance is now GHS 50.00', at)?.amount, 300);
   assert.equal(parseCashOut('MobileMoney', 'Payment for GHS12.00 to KOFI ADDO .Current Balance: GHS 310.50.', at), null);
 });
@@ -160,4 +161,15 @@ test('money coming in is never spending, even with an outgoing word in it', () =
 test('outgoing payments that mention your account still count', () => {
   assert.equal(parseSms('Ecobank', 'Your card ending 4471 was debited GHS 140.00 at NETFLIX.COM on 05-OCT-26.', at)?.amount, 140);
   assert.equal(parseSms('MobileMoney', 'Payment made for GHS 20.00 to KOFI MENSAH. Current Balance: GHS 100.00. Transaction ID: 61000000.', at)?.merchant, 'KOFI MENSAH');
+});
+
+test('Telecel Cash: a clock time is never the payee, and the payee is the person, not the number', () => {
+  const sent = real('TelecelCash', '0000015061132227 Confirmed. You have sent GHS50.00 to 0241234567 - JOHN MENSAH on 2025-09-10 at 13:51:07. Your Telecel Cash balance is GHS654.03.');
+  assert.equal(sent?.merchant, 'JOHN MENSAH');
+  assert.equal(sent?.amount, 50);
+  const forWhat = real('TelecelCash', '0000015061132227 Confirmed. You have paid GHS26.00 for airtime on 2026-11-09 at 09:21:07. Your Telecel Cash balance is GHS654.03.');
+  assert.equal(forWhat?.merchant, 'AIRTIME');
+  const bare = real('TelecelCash', '0000015061132227 Confirmed. Payment of GHS26.00 made on 2026-11-09 at 09:21:07.');
+  assert.equal(bare?.merchant, 'TELECEL CASH PAYMENT');
+  assert.equal(bare?.amount, 26);
 });

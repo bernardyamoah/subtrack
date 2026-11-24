@@ -4,29 +4,30 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { useTheme } from '@/theme/theme';
-import { accent, border, radius } from '@/theme/tokens';
+import { fonts, radius } from '@/theme/tokens';
 
-/** "N payments to sort": a quiet row that opens the To sort deck (nothing when there's nothing). */
-export function ToSortRow({ count }: { count: number }) {
+/**
+ * "To sort" (K01's review row): a `surface` row, radius 20, with the count in a small `ink` circle, the label
+ * and a chevron. Opens the To sort deck. Nothing when there's nothing to sort.
+ */
+export function ToSortRow({ count, label = 'To sort' }: { count: number; label?: string }) {
   const { c } = useTheme();
   if (!count) return null;
   return (
     <Pressable
       onPress={() => router.push('/spend/sort')}
       accessibilityRole="button"
-      accessibilityLabel={`${count} payments to sort`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: pressed ? c.paper2 : c.surface, borderWidth: border.soft, borderColor: c.line })}>
-      <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: accent.sun, borderWidth: border.soft, borderColor: accent.lineOnAccent, alignItems: 'center', justifyContent: 'center' }}>
-        <Text variant="name" color={accent.onAccent} style={{ fontSize: 15 }}>
+      accessibilityLabel={`${count} payment${count === 1 ? '' : 's'} to sort`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
+      <View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}>
+        <Text variant="micro" color={c.canvas} style={{ fontFamily: fonts.bodySemi }}>
           {count}
         </Text>
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="name" style={{ fontSize: 15 }}>
-          {count} payment{count === 1 ? '' : 's'} to sort
-        </Text>
-      </View>
-      <Icon ios="chevron.right" android="chevron_right" size={20} color={c.ink} />
+      <Text variant="body" style={{ flex: 1 }}>
+        {label}
+      </Text>
+      <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
     </Pressable>
   );
 }

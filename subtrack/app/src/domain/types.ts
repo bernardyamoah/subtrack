@@ -4,14 +4,19 @@ export type PaymentSource = 'mtnmomo' | 'telecelcash' | 'atmoney' | 'ecobank' | 
 
 /** One debit parsed out of a payment SMS or a receipt email. Raw message text is never stored. */
 export type Transaction = {
-  amount: number; // in cedis
-  currency: 'GHS' | 'USD';
+  amount: number; // in `currency`
+  /** ISO code: the home currency, or another one to convert ("USD", "GBP"…). */
+  currency: string;
   merchant: string; // normalised, e.g. "NETFLIX"
   date: string; // ISO yyyy-mm-dd
+  /** When the message arrived (ISO datetime), when known: the time of day the payment shows. */
+  at?: string;
   source: PaymentSource;
   reference?: string;
   /** Fee and E-levy charged on top, when the message says so. */
   fee?: number;
+  /** The E-levy part of `fee`. */
+  levy?: number;
   /** The message says it's a yearly plan (receipts do; one charge alone can't show it). */
   yearly?: boolean;
 };
@@ -47,5 +52,5 @@ export type Detection = {
   /** The charges it was found from, oldest first. */
   charges: Payment[];
   /** The currency it's charged in (dollar plans are converted when they're saved). */
-  currency?: 'GHS' | 'USD';
+  currency?: string;
 };

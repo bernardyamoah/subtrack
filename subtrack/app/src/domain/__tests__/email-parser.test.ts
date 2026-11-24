@@ -8,7 +8,7 @@ const at = '2026-10-04T09:12:00.000Z';
 
 test('reads a known service receipt in dollars', () => {
   const tx = parseEmail({ from: 'Netflix <info@account.netflix.com>', subject: 'Your payment receipt', body: 'Plan: Standard\nTotal: $7.99\nNext billing date: 4 Nov 2026', receivedAt: at });
-  assert.deepEqual(tx, { amount: 7.99, currency: 'USD', merchant: 'NETFLIX', date: '2026-10-04', source: 'gmail' });
+  assert.deepEqual(tx, { amount: 7.99, currency: 'USD', merchant: 'NETFLIX', date: '2026-10-04', at, source: 'gmail' });
 });
 
 test('reads cedi amounts, with the figure before or after the currency', () => {
@@ -50,4 +50,14 @@ test('keeps the sender name for receipts from services we do not know', () => {
 test('marks plans the receipt calls yearly', () => {
   assert.equal(parseEmail({ from: 'Duolingo <no-reply@duolingo.com>', subject: 'Your Super Duolingo receipt', body: 'Super Duolingo · 12 months\nTotal: GHS 480.00', receivedAt: at })?.yearly, true);
   assert.equal(parseEmail({ from: 'Netflix <info@netflix.com>', subject: 'Your payment receipt', body: 'Total $7.99', receivedAt: at })?.yearly, undefined);
+});
+
+test('reads pound and euro receipts, in either number style', () => {
+  const gbp = parseEmail({ from: 'Spotify <no-reply@spotify.com>', subject: 'Your Spotify Premium receipt', body: 'Total paid £11.99', receivedAt: at });
+  assert.equal(gbp?.amount, 11.99);
+  assert.equal(gbp?.currency, 'GBP');
+  const eur = parseEmail({ from: 'Netflix <info@account.netflix.com>', subject: 'Votre reçu de paiement', body: 'Montant payé : 13,49 €\nPayment receipt', receivedAt: at });
+  assert.equal(eur?.amount, 13.49);
+  assert.equal(eur?.currency, 'EUR');
+  assert.equal(parseEmail({ from: 'DStv <noreply@multichoice.com>', subject: 'Payment received', body: 'Amount: 1.250,00 €', receivedAt: at })?.amount, 1250);
 });
