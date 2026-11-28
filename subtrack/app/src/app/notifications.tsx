@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { BrandIcon } from '@/components/brand-icon';
 import { EmptyState } from '@/components/empty-state';
 import { MeshBackground } from '@/components/mesh';
@@ -29,13 +30,12 @@ export default function Notifications() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       {/* Mascot screen (All quiet): mesh and grain behind, a sibling of the scroll, never inside it. */}
       {list.length === 0 && <MeshBackground />}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 40, gap: 24, flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-          <Text variant="heading" accessibilityRole="header">
-            Notifications
-          </Text>
-          {notes.length > 0 ? (
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 40, gap: 24, flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+        <ScreenHeader
+          title="Notifications"
+          onBack={() => goBack()}
+          actions={
+            notes.length > 0 ? (
             // Dimmed when there's nothing unread.
             <View style={{ opacity: unread ? 1 : 0.35 }} pointerEvents={unread ? 'auto' : 'none'}>
               <IconButton
@@ -48,10 +48,9 @@ export default function Notifications() {
                 }}
               />
             </View>
-          ) : (
-            <View style={{ width: 48 }} />
-          )}
-        </View>
+          ) : undefined
+          }
+        />
 
         {list.length > 0 ? (
           <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>

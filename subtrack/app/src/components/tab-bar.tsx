@@ -18,7 +18,7 @@ const tabs = {
   settings: { label: 'Settings', ios: 'gearshape', iosOn: 'gearshape.fill', android: 'settings' },
 } as const;
 
-const BAR = 58;
+export const BAR = 60;
 const ADD = 56;
 
 function Tab({ label, ios, iosOn, android, active, onPress }: { label: string; ios: string; iosOn: string; android: string; active: boolean; onPress: () => void }) {

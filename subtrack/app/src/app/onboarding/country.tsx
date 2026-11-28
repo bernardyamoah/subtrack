@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { Easing, useReducedMotion, withDelay, withTiming } from 'react-native-reanimated';
 
+import { Flag } from '@/components/flag';
 import { Icon } from '@/components/icon';
 import { CardStack, Dealt, HeroChip, OnboardingStep } from '@/components/onboarding';
 import { Text } from '@/components/text';
@@ -14,7 +15,7 @@ import { country, countryForRegion, currency } from '@/domain/currency';
 import { phoneRegion } from '@/domain/region';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { fonts, motion, radius } from '@/theme/tokens';
+import { motion, radius } from '@/theme/tokens';
 
 /** The countries offered without opening the full list. The one you're in joins them if it isn't here. */
 const SHORTLIST = ['GH', 'NG', 'KE'];
@@ -64,8 +65,8 @@ function Radio({ on }: { on: boolean }) {
   return <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 7 : 1.5, borderColor: on ? c.ink : c.inkSoft }} />;
 }
 
-/** A row leads with the currency mark (or a globe for the full list), not a flag. */
-function CountryRow({ title, lead, on, first, onPress, role = 'radio', a11y }: { title: string; lead: React.ReactNode; on: boolean; first: boolean; onPress: () => void; role?: 'radio' | 'button'; a11y: string }) {
+/** A row (MO03) leads with the country's flag (or a globe for the full list), the currency under the name. */
+function CountryRow({ title, sub, lead, on, first, onPress, role = 'radio', a11y }: { title: string; sub?: string; lead: React.ReactNode; on: boolean; first: boolean; onPress: () => void; role?: 'radio' | 'button'; a11y: string }) {
   const { c } = useTheme();
   return (
     <Pressable
@@ -76,22 +77,21 @@ function CountryRow({ title, lead, on, first, onPress, role = 'radio', a11y }: {
       accessibilityRole={role}
       accessibilityState={role === 'radio' ? { checked: on } : undefined}
       accessibilityLabel={a11y}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        minHeight: 60,
-        paddingVertical: 12,
-        paddingHorizontal: 16,
-        borderTopWidth: first ? 0 : 1,
-        borderTopColor: c.hairline,
-        backgroundColor: pressed ? c.fill : 'transparent',
-      })}>
-      <View style={{ width: 36, height: 36, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>{lead}</View>
-      <Text variant="body" style={{ flex: 1 }}>
-        {title}
-      </Text>
-      <Radio on={on} />
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+      {lead}
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 64, paddingVertical: 10, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="body" numberOfLines={1}>
+            {title}
+          </Text>
+          {sub ? (
+            <Text variant="caption" soft numberOfLines={1}>
+              {sub}
+            </Text>
+          ) : null}
+        </View>
+        {role === 'radio' ? <Radio on={on} /> : <Icon ios="chevron.right" android="chevron_right" size={20} color={c.inkSoft} />}
+      </View>
     </Pressable>
   );
 }
@@ -173,12 +173,9 @@ export default function Country() {
             key={k}
             first={i === 0}
             title={country(k).name}
+            sub={`${currency(country(k).currency).name} · ${currency(country(k).currency).short.trim()}`}
             a11y={`${country(k).name}, ${currency(country(k).currency).name}`}
-            lead={
-              <Text variant="label" adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: fonts.bodySemi, paddingHorizontal: 2 }}>
-                {mark(k)}
-              </Text>
-            }
+            lead={<Flag code={k} />}
             on={k === code}
             onPress={() => {
               setPicked(true);
@@ -191,7 +188,11 @@ export default function Country() {
           role="button"
           title="Somewhere else"
           a11y="Somewhere else"
-          lead={<Icon ios="globe" android="language" size={20} color={c.ink} />}
+          lead={
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon ios="globe" android="language" size={20} color={c.ink} />
+            </View>
+          }
           on={false}
           onPress={() => {
             listed.current = true;

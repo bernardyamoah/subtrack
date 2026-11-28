@@ -109,7 +109,9 @@ const CASH_OUT = /(cash ?out(?! fee)|withdrawal|withdrawn|\bretrait\b)/i;
  */
 const CREDIT = /(^\W*(credit|cr)\b|credit alert|\bcr alert|has been credited|credited (to|with|into)|(to|into) your (account|acct|a\/c|wallet|momo)|(transferred|sent) to you\b|you have received|received (from|a transfer|payment)|\b(cr|credit)\s*[:-]?\s*(ghs|gh₵|ghc|ngn|amt)|\d\s+CR\s*(\||\n|$)|revers(al|ed)|\bvous avez re[cç]u|\bre[cç]u (de|du)\b|reception de|d[ée]p[ôo]t effectu[ée]|umepokea)/i;
 // Network promos talk about payments too ("make payment of GHs5 or more to any Merchant number").
-const PROMO = /(dial \*|t&c|t's ?& ?c|\bfree\b|discount|stand a chance|reward|offer|visit any|only gh)/i;
+// "Win", "a chance to win", "stand the chance": a card or wallet ad with a spend target (Stanbic's Visa World Cup
+// texts named GHS 6,000 and were read as payments).
+const PROMO = /(dial \*|t&c|t's ?& ?c|\bfree\b|discount|stand (?:a|the) chance|chance to win|\bwin\b|reward|offer|visit any|only gh)/i;
 // …but a real payment can end with an advert ("To move money from bank to M-PESA, dial *334#").
 // One that carries a transaction ID or an account line is a payment, whatever follows.
 const RECEIPT_LIKE = /(transaction id|txn\.? ?id|trnx id|trans\.? ?id|\bTID\b|TxId|ID transaction|\bconfirmed\b|imethibitishwa|has been debited|\bDR\b|\bAcct?\s*:|\bref\s*:)/i;
@@ -125,9 +127,9 @@ const ELEVY = new RegExp(String.raw`\b(?:e-?levy|tax|government levy)\b(?: charg
 
 // Where the name ends differs by wording: "to X .Current Balance", "to X: GHS", "to X has been
 // completed", "to X at 2026-…", "to X for Payswitch instore service", "to X Balance: …",
-// "to X (2507…)", "to X Charge UGX 0", "to X successful", "to X from Paytm…".
+// "to X (2507…)", "to X Charge UGX 0", "to X successful", "to X from Paytm…", "to X OVA.Current Balance" (no space).
 // Never a clock time: "on 2026-11-09 at 09:21:07" named the payee "09" when Telecel gave no "to …".
-const MERCHANT = /\b(?:to|at)\s+(?!\d{1,2}:\d{2})([A-Z0-9][A-Z0-9 .*&'\/-]{1,60}?)(?=\s*(?:\.\s|,|:|\(|\s+\.|\s+on\s|\s+ref|\s+current|\s+trans|\s+avail|\s+balance|\s+has been|\s+was\s|\s+completed|\s+at\s+\d|\s+for\s|\s+from\s|\s+charges?\b|\s+fee\b|\s+(?:is\s+)?successful|\.$|$))/i;
+const MERCHANT = /\b(?:to|at)\s+(?!\d{1,2}:\d{2})([A-Z0-9][A-Z0-9 .*&'\/-]{1,60}?)(?=\s*(?:\.\s|\.(?=current\b|balance\b|avail|trans)|,|:|\(|\s+\.|\s+on\s|\s+ref|\s+current|\s+trans|\s+avail|\s+balance|\s+has been|\s+was\s|\s+completed|\s+at\s+\d|\s+for\s|\s+from\s|\s+charges?\b|\s+fee\b|\s+(?:is\s+)?successful|\.$|$))/i;
 // Stanbic card: "A reserved purchase of GHS 56.30, AccNr: XX1234 has been completed via POS MELCOM MINI on 20/10/26".
 const CARD_POS = /purchase of (GHS|GH₵|USD) ?([\d,]+(?:\.\d{1,2})?),.*?via\s+POS\s+(.+?)\s+on \d/i;
 // Bank charges: "Your Acc XX1234 has been debited with GHS 1.00 on … Ref : FEE: INSTANT PA".
@@ -201,6 +203,8 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 // Billing descriptors → the brand people recognise.
 const ALIASES: [RegExp, string][] = [
   [/netflix/i, 'NETFLIX'],
+  // MoMo's card and QR terminals when the text hides the shop: "to OVA for Payswitch instore service".
+  [/^payswitch instore/i, 'PAYSWITCH IN-STORE'],
   [/spotify/i, 'SPOTIFY'],
   [/multichoice|dstv/i, 'DSTV'],
   [/apple\.com|itunes/i, 'APPLE'],
@@ -308,7 +312,8 @@ function feeOf(body: string) {
 const BALANCE = new RegExp(String.raw`\b(?:bal(?:ance)?|solde(?: moov money)?|salio(?: lako)?(?: la M-Pesa)?)\b\.?\s*(?:is|est(?: de)?|ni|:|-)?\s*(?:now\s+)?(?:(?:${PRE})\s?){0,2}(${NUM})`, 'i');
 
 /** An account balance one of your payment texts reported, and when. */
-export type Balance = { source: PaymentSource; amount: number; at: string };
+/** An account's balance: from its latest text, or typed in on the Account sheet (`manual`) until a newer text says otherwise. */
+export type Balance = { source: PaymentSource; amount: number; at: string; manual?: boolean };
 
 /** The balance a payment text reports (after a payment, a transfer in, a cash-out…), or null. */
 export function parseBalance(sender: string, body: string, receivedAt: string): Balance | null {
@@ -511,8 +516,13 @@ function general(source: PaymentSource, body: string): Found | null {
   if (bankFee) return { cur: bankFee[1], amount: readNumber(bankFee[2]), name: 'BANK FEE' };
   const amount = findAmount(body);
   if (!amount) return null;
-  // No payee and no "for …": on a wallet it's still a payment, named after the wallet so it isn't lost
-  // (a bare bank debit stays unguessed: it may be a transfer between your own accounts).
-  const payee = body.match(MERCHANT)?.[1] ?? body.match(FOR)?.[1] ?? (WALLET_NAME[source] ? `${WALLET_NAME[source]} PAYMENT` : undefined);
+  // No payee and no "for …": on a wallet it's still a payment, named after the wallet so it isn't lost, but only
+  // when it reads as a receipt (an ID, a balance, "successful"): an advert names an amount too ("Make your payment of
+  // GHS 5 today…"). A bare bank debit stays unguessed: it may be a transfer between your own accounts.
+  const receipt = RECEIPT_LIKE.test(body) || BALANCE.test(body) || /\b(successful(ly)?|completed)\b/i.test(body);
+  // MTN calls the other side's account an "OVA" ("to TekPay OVA.", "to OVA for Payswitch instore service"): a word,
+  // not the payee. With nothing else named, what it was for names it.
+  const named = body.match(MERCHANT)?.[1]?.replace(/\s*\bOVA\b\s*/gi, ' ').trim();
+  const payee = named || (body.match(FOR)?.[1] ?? (WALLET_NAME[source] && receipt ? `${WALLET_NAME[source]} PAYMENT` : undefined));
   return payee ? { cur: amount.mark, amount: amount.value, name: payee } : null;
 }

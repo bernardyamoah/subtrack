@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { Button } from '@/components/button';
 import { CategoryPicker } from '@/components/category-picker';
 import { DateDrawer } from '@/components/date-drawer';
 import { paidFrom } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { InkCard } from '@/components/ink';
 import { SourcePicker } from '@/components/source-picker';
 import { Text } from '@/components/text';
@@ -84,14 +84,8 @@ export default function LogPayment() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingBottom: insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ width: 48 }} />
-          <Text variant="heading" accessibilityRole="header">
-            Log a payment
-          </Text>
-          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
-        </View>
+      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingBottom: insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
+        <ScreenHeader title="Log a payment" onClose={() => goBack()} />
 
         <InkCard style={{ alignItems: 'center', paddingVertical: 24 }}>
           {/* The date sits on the card and opens the date drawer. */}

@@ -2,7 +2,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseReceipt } from '../receipt-parser.ts';
+import { parseReceipt, rowsFromLines, type OcrLine } from '../receipt-parser.ts';
+
+const line = (text: string, x: number, y: number, height = 20): OcrLine => ({ text, boundingBox: { x, y, width: text.length * 10, height } });
+
+test('OCR rows: a two-column receipt read as two blocks comes back label-then-value', () => {
+  // ML Kit's block order: the left column, then the right one.
+  const text = rowsFromLines([
+    line('Duolingo', 40, 10),
+    line('Total charged', 40, 100),
+    line('Next billing date', 40, 140),
+    line('GHS 85.00 per month', 300, 103),
+    line('14 Nov 2026', 300, 138),
+  ]);
+  assert.equal(text, 'Duolingo\nTotal charged GHS 85.00 per month\nNext billing date 14 Nov 2026');
+  const r = parseReceipt(text, known);
+  assert.equal(r.amount?.value, 85);
+  assert.equal(r.nextCharge?.value, '2026-11-14');
+});
+
+test('OCR rows: a slightly tilted row stays one row; the next line down does not join it', () => {
+  assert.equal(rowsFromLines([line('Total', 40, 100), line('GHS 12.00', 300, 108), line('Thank you', 40, 125)]), 'Total GHS 12.00\nThank you');
+});
+
+test('OCR rows: lines without a box keep the order they came in', () => {
+  assert.equal(rowsFromLines([{ text: 'b', boundingBox: {} }, line('a', 0, 0)]), 'b\na');
+  assert.equal(rowsFromLines([]), '');
+});
+
+test('OCR reads the cedi sign as ¢', () => {
+  assert.equal(parseReceipt('Netflix\nTotal GH¢ 75.00', known).amount?.value, 75);
+});
 
 const known = ['Netflix', 'Spotify', 'Duolingo Super', 'Canva Pro', 'YouTube Premium'];
 

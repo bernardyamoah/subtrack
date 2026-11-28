@@ -3,15 +3,15 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { BrandIcon } from '@/components/brand-icon';
 import { paidFrom, timeOf } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { Chip, InkCard, ProgressBar, Section } from '@/components/ink';
 import { Text } from '@/components/text';
 import { useAmountsHidden } from '@/data/privacy';
 import { useSafe } from '@/data/safe';
-import { useExpenses } from '@/data/spending';
+import { useBalances, useExpenses, useLeftOut } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
@@ -34,6 +34,8 @@ export default function SafeToSpend() {
   const expenses = useExpenses();
   const subs = useSubscriptions();
   const { safe, payday } = useSafe();
+  const balances = useBalances();
+  const leftOut = useLeftOut();
   useAmountsHidden();
   if (!safe || !payday) return <View style={{ flex: 1, backgroundColor: c.canvas }} />;
   const todays = expenses.filter((e) => e.date === today);
@@ -46,7 +48,7 @@ export default function SafeToSpend() {
   };
   const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
 
-  const row = (key: string, lead: ReactNode, label: string, sub: string | undefined, value: string, first: boolean, onPress?: () => void) => (
+  const row = (key: string, lead: ReactNode, label: string, sub: string | undefined, value: string, first: boolean, onPress?: () => void, faded?: boolean) => (
     <Pressable
       key={key}
       onPress={onPress}
@@ -65,7 +67,9 @@ export default function SafeToSpend() {
           </Text>
         ) : null}
       </View>
-      <Text variant="label">{value}</Text>
+      <Text variant="label" color={faded ? c.inkSoft : undefined}>
+        {value}
+      </Text>
       {onPress && <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />}
     </Pressable>
   );
@@ -77,10 +81,8 @@ export default function SafeToSpend() {
   const dueTotal = safe.due.reduce((n, d) => n + d.amount, 0);
 
   return (
-    <ScrollView style={{ backgroundColor: c.canvas }} contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: space.section }}>
-      <View style={{ flexDirection: 'row' }}>
-        <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-      </View>
+    <ScrollView style={{ backgroundColor: c.canvas }} contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: space.section }}>
+      <ScreenHeader onBack={() => goBack()} />
 
       <InkCard>
         <View style={{ gap: 4 }}>
@@ -100,8 +102,25 @@ export default function SafeToSpend() {
         </View>
       </InkCard>
 
+      {/* M30: every account, counted ones first; one you left out stays, faded, not in the total. Each opens M30a. */}
       <Section title="In your accounts" right={cedi(safe.balance)}>
-        <View style={group}>{safe.balances.map((b, i) => row(b.source, <BrandIcon slug={b.source} label={paidFrom(b.source)} size={36} />, paidFrom(b.source), when(b.at), cedi(b.amount), i === 0))}</View>
+        <View style={group}>
+          {[...balances.filter((b) => !leftOut.includes(b.source)), ...balances.filter((b) => leftOut.includes(b.source))].map((b, i) => {
+            const out = leftOut.includes(b.source);
+            return row(
+              b.source,
+              <View style={{ opacity: out ? 0.5 : 1 }}>
+                <BrandIcon slug={b.source} label={paidFrom(b.source)} size={36} />
+              </View>,
+              paidFrom(b.source),
+              out ? 'Left out' : `${b.manual ? 'Set by you · ' : ''}${when(b.at)}`,
+              cedi(b.amount),
+              i === 0,
+              () => router.push({ pathname: '/safe/account', params: { source: b.source } }),
+              out,
+            );
+          })}
+        </View>
       </Section>
 
       <Section title="Due before payday" right={safe.due.length ? cedi(dueTotal) : undefined}>

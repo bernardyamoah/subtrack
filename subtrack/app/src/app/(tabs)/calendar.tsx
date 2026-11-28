@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, withTiming } from 'react-native-reanimated';
 
+import { ScreenHeader } from '@/components/header';
 import { BrandIcon } from '@/components/brand-icon';
 import { EmptyState } from '@/components/empty-state';
 import { ExpenseRow } from '@/components/expense-row';
@@ -248,9 +249,7 @@ export default function Calendar() {
   if (!all.length && !expenses.length)
     return (
       <Screen gap={16}>
-        <Text variant="title" accessibilityRole="header">
-          {label}
-        </Text>
+        <ScreenHeader title={label} />
         <EmptyState
           state="sleepy"
           title="A quiet month"
@@ -263,9 +262,7 @@ export default function Calendar() {
   return (
     <Screen gap={16}>
       <View style={{ gap: 2 }}>
-        <Text variant="title" accessibilityRole="header">
-          {label}
-        </Text>
+        <ScreenHeader title={label} />
         {/* Spending mode has no paid line, so the month's total spent sits quietly under the title. */}
         {show === 'Spending' && (
           <Text variant="caption" soft>

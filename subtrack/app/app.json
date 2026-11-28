@@ -2,7 +2,7 @@
   "expo": {
     "name": "subtrack",
     "slug": "subtrack",
-    "version": "1.0.26",
+    "version": "1.0.33",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "subtrack",
@@ -13,7 +13,7 @@
       "supportsTablet": false
     },
     "android": {
-      "versionCode": 27,
+      "versionCode": 34,
       "adaptiveIcon": {
         "backgroundColor": "#F2F2F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -98,7 +98,8 @@
       ],
       "expo-asset",
       "expo-background-task",
-      "./plugins/with-payment-text-intent.js"
+      "./plugins/with-payment-text-intent.js",
+      "expo-mlkit-ocr"
     ],
     "experiments": {
       "typedRoutes": true,

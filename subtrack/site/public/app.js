@@ -261,16 +261,15 @@ const printerSound = (() => {
 
 // Receipt printer. The machine sits on top and its screen says what it's doing ("Adding up your month…", "Printing your
 // receipt…", "Ready to share"); the receipt then feeds down out of the slot in ten uneven pushes (the rollers grab, run,
-// then ease into the tear) with a short stop after each, like a thermal printer. Without motion the switch is a plain
-// crossfade and the printed receipt just shows.
+// then ease into the tear) with a short stop after each, like a thermal printer. Without motion the printed receipt
+// just shows.
 (() => {
   const box = document.querySelector('[data-receipt]');
-  const seg = document.querySelector('.seg');
-  if (!box || !seg) return;
+  if (!box) return;
   const paper = box.querySelector('.faces');
   const replay = box.querySelector('.printer-replay');
   const label = box.querySelector('.ps-label');
-  const faces = { till: document.getElementById('face-till'), statement: document.getElementById('face-statement') };
+  const face = document.getElementById('face-till');
   const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
   const LABELS = { processing: 'Adding up your month…', printing: 'Printing your receipt…', done: 'Ready to share' };
   // Each push's share of the receipt, in %. Linear pushes of 130 ms with 50 ms stops: 1.75 s in all.
@@ -282,7 +281,6 @@ const printerSound = (() => {
   let started = false; // the first print has begun
 
   const setStage = (s) => { box.dataset.stage = s; label.textContent = LABELS[s]; };
-  const active = () => faces[seg.dataset.face];
   const frames = (h) => {
     const f = [{ offset: 0, transform: `translateY(${-h}px)` }];
     let done = 0;
@@ -296,7 +294,7 @@ const printerSound = (() => {
   };
   // Waiting inside the printer, wholly above the slot. Set on the paper itself, so no children recalculate.
   const arm = () => {
-    paper.style.setProperty('--h', `${active().offsetHeight}px`);
+    paper.style.setProperty('--h', `${face.offsetHeight}px`);
     paper.dataset.print = 'armed';
     setStage('processing');
   };
@@ -308,7 +306,7 @@ const printerSound = (() => {
     printerSound.stop();
     setStage('processing');
     think = setTimeout(() => {
-      const h = active().offsetHeight;
+      const h = face.offsetHeight;
       setStage('printing');
       feed = paper.animate(frames(h), { duration: FEED, fill: 'backwards' });
       delete paper.dataset.print;
@@ -329,21 +327,12 @@ const printerSound = (() => {
     }
   };
 
-  const show = (face) => {
-    seg.dataset.face = face;
-    for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.face === face));
-    for (const [k, el] of Object.entries(faces)) {
-      el.classList.toggle('is-active', k === face);
-      el.toggleAttribute('inert', k !== face);
-    }
-  };
-  // Replay or a style switch: the old receipt fades out (120 ms), then the new one prints after a short "Adding up".
-  const reprint = (face) => {
+  // Replay: the receipt fades out (120 ms), then prints again after a short "Adding up".
+  const reprint = () => {
     swapping = true;
     const fade = paper.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: EASE, fill: 'forwards' });
     fade.finished.then(() => {
       paper.classList.add('is-swap');
-      show(face);
       arm();
       paper.getBoundingClientRect();
       fade.cancel();
@@ -352,21 +341,6 @@ const printerSound = (() => {
       print(250);
     }, () => { swapping = false; });
   };
-
-  seg.dataset.face = 'till';
-  seg.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-face]');
-    if (!btn || btn.getAttribute('aria-pressed') === 'true' || swapping) return;
-    const face = btn.dataset.face;
-    if (!motion || !started) {
-      show(face);
-      if (motion) arm();
-    } else if (box.dataset.stage !== 'done') {
-      // Mid-print: jump to the end, on the new face.
-      finish();
-      show(face);
-    } else reprint(face);
-  });
 
   if (!motion) return;
   // With motion: Print again shows, and the receipt waits in the printer until the stage is 35% in view.
@@ -385,7 +359,7 @@ const printerSound = (() => {
       e.stopPropagation();
       printerSound.set(!printerSound.on);
       paint();
-      if (printerSound.on && started && box.dataset.stage === 'done' && !swapping) reprint(seg.dataset.face);
+      if (printerSound.on && started && box.dataset.stage === 'done' && !swapping) reprint();
     });
   }
   arm();
@@ -394,7 +368,7 @@ const printerSound = (() => {
     e.stopPropagation();
     if (swapping) return;
     if (box.dataset.stage !== 'done') finish();
-    else reprint(seg.dataset.face);
+    else reprint();
   });
   box.addEventListener('click', finish);
   // Scrolled away mid-print (under 10% visible): finish rather than leave it half out.

@@ -70,6 +70,41 @@ export const brands: Brand[] = [
 
 export const brandBySlug = (slug: string) => brands.find((b) => b.slug === slug);
 
+/** What people call a service when they search for it (Pick service, M21s): shortcuts, old names, parts of a suite. */
+export const brandAliases: Record<string, string[]> = {
+  youtube: ['yt', 'youtube'],
+  youtubemusic: ['yt music', 'ytmusic'],
+  primevideo: ['amazon prime', 'amazon', 'prime'],
+  chatgpt: ['gpt', 'openai', 'chat gpt'],
+  claude: ['anthropic'],
+  gemini: ['gemini', 'bard'],
+  github: ['copilot'],
+  appletv: ['apple tv', 'appletv'],
+  disneyplus: ['disney plus', 'disney'],
+  microsoft365: ['office', 'office 365', 'word', 'excel', 'outlook', 'onedrive'],
+  googleone: ['google drive', 'drive', 'google storage'],
+  icloud: ['apple storage'],
+  adobe: ['photoshop', 'lightroom', 'creative cloud', 'acrobat', 'premiere'],
+  x: ['twitter'],
+  playstation: ['ps plus', 'psn'],
+  xbox: ['game pass'],
+  dstv: ['multichoice'],
+  ecg: ['electricity', 'light bill', 'prepaid'],
+  mtn: ['mtn bundle'],
+  gym: ['bodyworx'],
+};
+
+/** Words that list a whole category in search ("music" lists every music plan). */
+export const categoryWords: Record<Subscription['category'], string[]> = {
+  streaming: ['streaming', 'tv', 'movies', 'shows', 'video'],
+  music: ['music', 'songs', 'audio', 'podcasts', 'audiobooks'],
+  'ai-work': ['ai', 'work', 'productivity', 'design', 'learning'],
+  cloud: ['cloud', 'storage', 'backup', 'photos'],
+  health: ['health', 'fitness', 'gym', 'wellness', 'insurance', 'rides', 'delivery'],
+  internet: ['internet', 'data', 'broadband', 'wifi', 'bills', 'vpn', 'power'],
+  other: [],
+};
+
 // How each brand shows up on a statement, matched against the parser's normalised merchant
 // (uppercase, no ".COM", no "*REF"). Apple bills every service as APPLE.COM/BILL, so it has
 // no entry: an Apple charge could be iCloud, Apple TV+ or Music, and a guess would be wrong.

@@ -6,12 +6,12 @@ import { useCategories } from '@/data/spending';
 import { currency } from '@/domain/currency';
 import { useGmail } from '@/data/gmail';
 import { notificationsEnabled } from '@/data/notification-feed';
+import { ScreenHeader } from '@/components/header';
 import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { Group, Row, RowIcon } from '@/components/settings-list';
 import { Text } from '@/components/text';
 import { Toggle } from '@/components/toggle';
-import { usePrefs } from '@/data/prefs';
 import { useShortcutLast } from '@/lib/shortcut';
 import { updateSettings, useSettings } from '@/data/settings';
 import { defaultReminder, useReminders } from '@/data/store';
@@ -52,14 +52,11 @@ export default function Settings() {
   useReminders(); // re-read the default reminder when it changes
   const def = defaultReminder();
   const { c } = useTheme();
-  const receiptStyle = usePrefs((p) => p.receiptStyle);
   const shortcut = useShortcutLast();
 
   return (
     <Screen gap={24}>
-      <Text variant="title" accessibilityRole="header">
-        Settings
-      </Text>
+      <ScreenHeader title="Settings" />
 
       <Group>
         <Row first lead={<RowIcon ios="message" android="sms" />} label="Payment texts" value={ios ? (shortcut ? 'On' : 'Set up') : s.sms ? 'On' : 'Off'} onPress={() => router.push('/settings/sms')} />
@@ -76,7 +73,6 @@ export default function Settings() {
         <Row lead={<RowIcon ios="sparkles" android="auto_awesome" />} label="Use AI" right={<Toggle value={s.aiSortOk} onChange={(aiSortOk) => updateSettings({ aiSortOk })} label="Use AI to sort payments and check scans" />} />
         <Row lead={<RowIcon ios="square.grid.2x2" android="category" />} label="Categories" value={`${categories.length}`} onPress={() => router.push('/spend/categories')} />
         <Row lead={<RowIcon ios="dollarsign.circle" android="payments" />} label="Currency" value={`${currency(s.showIn).short.trim()}${s.showIn !== s.home ? ' (converted)' : ''}`} onPress={() => router.push('/settings/currency')} />
-        <Row lead={<RowIcon ios="doc.text" android="receipt_long" />} label="Receipt style" value={receiptStyle === 'statement' ? 'Statement' : 'Till roll'} onPress={() => router.push('/settings/receipt-style')} />
         <Row lead={<RowIcon ios="square.and.arrow.up" android="download" />} label="Export my data" onPress={() => router.push('/settings/export')} />
       </Group>
 

@@ -14,6 +14,21 @@ hairlines. Yellow is the only accent, and it is rationed.
 
 Ask "what's the one thing?" before adding colour, a border or a card.
 
+## Mobile layout (2026-11-28)
+
+Bernard: the Ink screens read "as though it was a web desktop layout instead of a modern clean mobile layout". These rules sit on top of everything below and win where they differ. Drawn in subtrack.pen under "§ M · Mobile …" (light) and "§ M · Mobile · dark".
+
+- **Titles.** Every screen opens with its title as a 28/34 bold (700) large title on the left, under a 44 high bar that holds only icons (back left, actions right). No centred 17 px bar titles. Sheets and dialogs keep their small heading. A counter ("1 of 5") stays small.
+- **Icons in bars.** Plain 24 px glyphs in a 44 hit area, no grey circle behind them.
+- **Type.** The old sizes stay (Bernard, 28 Nov, after 17/15 on the phone: "the fonts seem larger in the new design", then "Old sizes"): body and row titles 15, row detail and captions 13, small labels 11, section headings 17 bold, the ink card's figure 40, the screen title 28 bold. Only the layout is new.
+- **Rows.** 64 to 80 high, 48 px logos (radius 14), 44 px glyph tiles (radius 12), name and amount on the first line, detail and time on the second.
+- **Lists.** Every list, on every screen, is a rounded white group (radius 20) 16 from the screen edge, with rows padded 16 inside it; a lone row (New to review, Payments to sort) is a one-row group. Section headings sit 20 from the edge, above the group. Bernard, after a pass that ran rows to the group's edge: "the older rows had better horizontal padding", then "Rounded everywhere".
+- **Ink card.** 16 from the screen edge where it is the hero, radius 28, padding 24. Status as pills inside it (36 high, 15 px): one sun pill at most.
+- **Buttons.** 56 high pills (radius 999), 17 px labels. The main action sits at the bottom in thumb reach.
+- **Chips and segmented.** Chips 36 high; segmented 44 high, full width, pill.
+- **Patterns from the references** (Dribbble, 28 Nov): a 7-day strip with logos under their days (Home), two summary tiles (Safe to spend, Could save), tagged insight rows ("Overlap", "Price up", "Quiet"), the month pulse (a bar per day on the Spending card, today in sun), a centred plan card with action rows, and the mascot with found plans floating in as cards (Rescan).
+- **In code** (built 28 Nov): `ScreenHeader` (`components/header.tsx`) draws every title (tab top level, `onBack`, `onClose`); `Text` variants `largeTitle` 28 bold, `section` 17 bold, `body` 15, `caption` 13, `micro` 11, `display` 40 (the ink card figure steps down to 34 past 12 characters); `space.gutter` 16 (titles and headings add 4); `radius.card` 28, `radius.tile` 12; `IconButton` is a plain 24 px glyph in 44 (a disc only with `fill` or `onInk`); `Button` 56 pill; `Chip` 36; `Segmented` 44; `Row` 64 (76 with its 44 tile); `SubRow` and `ExpenseRow` 76 with 48 px logos; the mascot screens share `components/mascot-stage.tsx`; flags are `components/flag.tsx` (SVG from country-flag-icons, never emoji).
+
 ## Colour
 
 | Token | Light | Dark | Use |
@@ -179,8 +194,23 @@ when the rows say what the sheet is for. In dark, sheets and dialogs get a 1 px
 `heroFill` "+N" bubble when there are more. A day with only payments shows a
 short amount ("₵40") in `micro`, `heroSoft`. No coloured dots.
 
-**Toast.** The existing `components/toast.tsx`, restyled: `hero` pill,
-`heroInk` text.
+**Toast.** `components/toast.tsx` is a snackbar: a dark ink pill along the
+bottom, the width of the tab bar row (16 in from each side, 560 at most), 12
+above the tab bar on tab screens and 12 above the home bar everywhere else
+(`max(inset, 12) + 12`). Minimum 52 high, radius 26; the message wraps to two
+lines and the pill grows with it. Fill `hero` on light (float shadow), `heroFill`
+on dark (`heroLine` edge). Message `body` (15 medium) in `heroInk`, 20 in from the
+left. Undo on the right: 15 semibold in `sun`, a 44 px target, `heroFill` while
+pressed; it undoes and closes the toast. No icon and no state colours: the words
+say what happened; `tone: 'deleted'` only changes the haptic (warn, not success).
+In: rises 16 px and fades in over 300 ms, ease-out `(0.23, 1, 0.32, 1)`. Out: 200
+ms. It stays 4 s, or 6 s with Undo; a finger on it holds the timer; a swipe down
+follows the finger and past 30 px (or a flick) puts it away. One at a time: a
+new toast takes the last one's place and rises in. Reduced motion: fades only.
+API: `showToast(message, { tone, undo })`. A warning that needs an answer on the
+same screen is said in place, not in a toast (the Account sheet's "One account has
+to count" sits under its switch). Pencil: "M61 Snackbar" frames. It replaced the
+Sileo port on 28 Nov 2026.
 
 **EmptyState.** When the whole screen is empty: the mascot at `xl`, a `heading`,
 one button and at most one quiet text link under it. An empty section inside a

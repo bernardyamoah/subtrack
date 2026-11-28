@@ -58,7 +58,8 @@ export function Segmented<T extends string>({
 
   const thumb = useAnimatedStyle(() => ({ opacity: w.get() > 0 ? 1 : 0, width: w.get(), transform: [{ translateX: x.get() }] }));
   const dark = mode === 'dark';
-  const h = small ? 32 : 36;
+  // 44 high with the track's padding (DESIGN.md › Mobile layout › Segmented); compact 32 at the end of a row.
+  const h = small ? 26 : 38;
 
   return (
     <View accessibilityRole="tablist" style={[{ flexDirection: 'row', padding: PAD, borderRadius: radius.pill, backgroundColor: c.fill }, style]}>

@@ -1,18 +1,18 @@
 # Slips and receipts
 
 Canvas: https://claude.ai/artifact/HLuwWXb6EWL5NrdhwEaw5U (private). Updated 21 Nov 2026.
-Two styles, picked in Settings: **Till roll** (the default) and **Statement**. Every receipt component takes
-`style: 'tillroll' | 'statement'` beside `paper: 'paper' | 'ink'`. Both props default to their first value.
+One style: **Till roll**, on white paper. A second style, Statement, and its Settings row were removed on 28 Nov 2026
+(Bernard: "we dont need two forms of receipts keep the till roll"), then the Ink paper and its Paper / Ink choice on the
+share sheet and Export (Bernard: "you didnt remove the paper selector on the share sheet").
 
-## Shared by both styles
+## Shared
 - Export: the captured view is 360 dp wide with 24 above and below; at 3x it is 1080 px wide. Height follows
   the content. The preview on screen is the captured view (`lib/capture.ts`, view-shot, PNG).
-- Paper or Ink: a small segmented pill above the preview on the export screen (`fill` track, `surface` thumb).
-  Paper is the default. It never follows the app theme. The style comes from Settings, not from this screen.
-- Colours, paper / ink: page `#F2F2F0` / `#0E0E10`; text `#111113` / `#F5F5F2`; soft `#68686D` / `#A1A1A6`;
-  danger `#C3373B` / `#FF6369`. No shadows. Yellow `#FFD23F` is in the mark, plus one strip bar in Statement.
-- Mark: the final icon (light Stack), geometry straight from the SVG. `design/icon/icon.svg` on paper,
-  `design/icon/splash-dark.svg` on ink. 28 px in a header, 16 px in a signature.
+- Paper only: the receipt never follows the app theme, so a saved image looks the same everywhere.
+- Colours: page `#F2F2F0`; text `#111113`; soft `#68686D`; danger `#C3373B`. No shadows. Yellow `#FFD23F` is in
+  the mark.
+- Mark: the final icon (light Stack), geometry straight from `design/icon/icon.svg`. 28 px in a header, 16 px in a
+  signature.
 - Fonts: Geist 400, 500, 600 and Geist Mono 400, 500. Sentence case. Times are 24 hour. Amounts have two
   decimals and no symbol; the currency mark shows once in the column line and once by the total.
 - Data, the same in both styles:
@@ -52,28 +52,6 @@ Paper 300 wide with 30 either side. Geist Mono throughout; only the wordmark and
 - Summary: column line "Plan" and "{mark} a month". Yearly lines carry a meta, "660.00 a year, next 14 Mar".
   Label "Every month", note "18,732.00 a year".
 
-## Statement
-Paper 320 wide with 20 either side. Already built in `app/src/components/receipt.tsx` (`Ticket`, `Header`,
-`Title`, `ColumnHead`, `Group`, `Row`, `SumLine`, `Strip`, `Stub`, `Perforation`); keep those pieces.
-- Paper: `#FFFFFF`, radius 20 20 14 14, padding 20, 20, 16; ink `#18181B` with a `#27272B` edge.
-- Stub: `#151517`, radius 14 14 20 20, padding 18, 20; ink `#1F1F23` with a `#2E2E33` edge. On the stub: text
-  `#F5F5F2`, soft `#A1A1A6`. No gap between paper and stub: the two radii make the notch.
-- Perforation: 3 px page-colour dots every 8 px on the seam (`Svg` `Line`, `strokeDasharray="0.01 8"`, round caps).
-- Type: wordmark Geist 600 15/20; document type 13/18 soft; title Geist 600 18/24; caption 13/18 soft; column
-  head Geist 500 11/14 soft over a hairline (`#E4E4E1`, ink `#27272B`); group head Geist 600 12/16 with a Mono 12
-  soft subtotal; row name Geist 500 14/20; meta 11/14 soft; time Mono 11/20 soft, 44 wide; amount Mono 500 13/20;
-  figure Geist 600 40/44, tracking -1.2, decimals soft; figure mark Geist 500 17/22 soft.
-- Layout: header 28 high, 20, title, 2, caption. Column head 18 above, 8 below. Group: 12 above, head, 10, rows,
-  14 below, hairline. Two-line rows 12 apart, one-line rows 10, sum lines 6.
-- Stub: label, 2, figure, 4, caption, 20, strip, 6, axis (Mono 10/12), 16, code left and "Printed" right.
-- Strip: 32 high, bars 6 wide with radius 2, `space-between`. Empty slots are 3 px ticks (`#3A3A40`, ink
-  `#45454B`). One yellow bar. Day: 24 hours, largest hour. Month: days, largest day, future days `#2A2A2E`.
-  Subscription: one per charge, old price `#8A8A8C`, the next charge yellow. Summary: one per plan, the biggest.
-- The day slip has no parts in this style: the time column and the hour strip stand in for them.
-
-## Building both
-- `receipt.tsx`: add a `looks` entry per style and paper, and the Till roll pieces from the table (`Roll`, `Teeth`,
-  `RollHead`, `Rule`, `ColumnLine`, `Part`, `Line`, `TotalLine`, `Barcode`, `Foot`).
-- `DayReceipt`, `ItemsReceipt`, `SubReceipt` and `SummaryReceipt` share their data prep and switch the layout on `style`.
-- Settings gets a "Receipt style" row (Till roll, Statement), saved with the other settings. Export and the day
-  slip read it and pass `style` with `paper`.
+## Statement (removed)
+Removed on 28 Nov 2026 with the Receipt style screen (K63): `Ticket`, `Header`, `Title`, `ColumnHead`, `Group`,
+`Row`, `SumLine`, `Strip`, `Stub` and `Perforation` are gone from `receipt.tsx`, and pages (K64) only measure a roll.

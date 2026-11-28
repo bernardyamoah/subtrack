@@ -4,7 +4,7 @@ import Animated from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { ItemsReceipt } from '@/components/items-receipt';
-import { money, SubReceipt, SummaryReceipt, type OnCanvas, type PaperTone, type Paging, type ReceiptRef } from '@/components/receipt';
+import { money, SubReceipt, SummaryReceipt, type OnCanvas, type Paging, type ReceiptRef } from '@/components/receipt';
 import { PagePager, useReceiptPages } from '@/components/receipt-pages';
 import { Printer, PRINTER, SlotShade, usePrint } from '@/components/receipt-printer';
 import { Scaled } from '@/components/scaled';
@@ -30,7 +30,7 @@ export type ShareKind = 'subscriptions' | 'spending';
 const TABS = ['Subscriptions', 'Spending'] as const;
 type Tab = (typeof TABS)[number];
 // The page behind the receipt: fixed per paper, never the app theme (receipts/SPEC.md › Export).
-const PAGE: Record<PaperTone, string> = { paper: '#F2F2F0', ink: '#0E0E10' };
+const PAGE = '#F2F2F0';
 // K62/K65 panel height, kept within half the screen on a short phone.
 const PREVIEW_H = 426;
 const RECEIPT_W = 360;
@@ -40,9 +40,9 @@ const web = process.env.EXPO_OS === 'web';
 const monthLabel = (key: string, o: Intl.DateTimeFormatOptions) => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
 
 /**
- * K62 Share sheet: "Share {month}", a Subscriptions / Spending switch, a live preview of the receipt in the chosen
- * receipt style, Paper or Ink (Paper to start, never the app theme), then "Save image" and "Share". With `sub` it
- * shares that one subscription's receipt and the switch is hidden.
+ * K62 Share sheet: "Share {month}", a Subscriptions / Spending switch, a live preview of the receipt in Paper or
+ * Ink (Paper to start, never the app theme), then "Save image" and "Share". With `sub` it shares that one
+ * subscription's receipt and the switch is hidden.
  */
 /**
  * On web an absolutely placed receipt still stretches the page, so a taller receipt (Ink, Spending) scrolls the
@@ -55,7 +55,6 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const { c, mode } = useTheme();
   const today = useToday();
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const style = usePrefs((p) => p.receiptStyle);
   // Older saved prefs have no receiptSplit: undefined means split.
   const split = usePrefs((p) => p.receiptSplit !== false);
   const subs = useSubscriptions();
@@ -64,7 +63,6 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const [tab, setTab] = useState<Tab>(initial === 'spending' ? 'Spending' : 'Subscriptions');
   // The receipt on show. A switch moves the control at once; the receipt follows when the old paper has faded out.
   const [shown, setShown] = useState<Tab>(tab);
-  const [paper, setPaper] = useState<PaperTone>('paper');
   const [busy, setBusy] = useState<'save' | 'share' | null>(null);
   const ref = useRef<ReceiptRef>(null);
   const pageRefs = useRef<(ReceiptRef | null)[]>([]);
@@ -79,8 +77,8 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const file = sub ? `subtrack-${sub.brand}.png` : spending ? `subtrack-spending-${key}.png` : `subtrack-${thisMonth.replace(' ', '-').toLowerCase()}.png`;
 
   // K64: the receipt is measured from its real layout (the copy out of sight), then cut into pages of at most
-  // 800 dp. A receipt that fits stays one image. Paper and Ink lay out the same, so only these start it over.
-  const pagesKey = [sub ? `sub:${sub.id}` : shown, style ?? '', key, list.length, subs.length, today].join('|');
+  // 800 dp. A receipt that fits stays one image. Only these start it over.
+  const pagesKey = [sub ? `sub:${sub.id}` : shown, key, list.length, subs.length, today].join('|');
   const { measure, cuts, onPageHeight } = useReceiptPages(pagesKey);
   // P06/P07: a receipt longer than one page is saved as pages, or as one long image if the person picks that.
   const long = (cuts?.length ?? 1) > 1;
@@ -99,15 +97,15 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const lip = PRINTER.lip * scale;
   const tallest = cuts ? Math.max(...cuts.map((p) => p.height)) : 1;
   const pageScale = Math.min(0.72, (panelH - slotTop - lip - 30) / tallest);
-  // The paper is 300 wide on a Till roll, 320 on a Statement; pages are drawn smaller, so their slot is narrower.
-  const paperW = (style === 'statement' ? 320 : 300) * ((multi ? pageScale : scale) / scale);
+  // The paper is 300 wide; pages are drawn smaller, so their slot is narrower.
+  const paperW = 300 * ((multi ? pageScale : scale) / scale);
   const slot = Math.min(PRINTER.slot, paperW + 20);
-  // Dark: the preview drops the page colour, as on K63 dark; the saved images keep it.
+  // Dark: the preview drops the page colour; the saved images keep it.
   const dark = mode === 'dark';
-  const panelBg = empty ? c.fill : dark ? c.canvas : PAGE[paper];
+  const panelBg = empty ? c.fill : dark ? c.canvas : PAGE;
   // On screen the page is clear, so the paper alone comes out of the slot; the panel is the page colour. The hanging
   // page has a straight top. The saved images keep their page colour.
-  const onScreen: OnCanvas = { page: 'transparent', holes: panelBg, edge: dark ? c.heroLine : undefined };
+  const onScreen: OnCanvas = { page: 'transparent' };
   const hung: OnCanvas = { ...onScreen, hang: true };
 
   // The paper's view starts its clear top margin above the slot, so the paper itself starts at the slot. Under the
@@ -115,13 +113,13 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const hangScale = multi ? pageScale : scale;
   const shift = PAGE_GEOMETRY.tillroll.margin * hangScale;
   const g = PAGE_GEOMETRY.tillroll;
-  const tail = (style === 'statement' ? PAGE_GEOMETRY.statement.margin : g.margin + (multi ? g.markerGap + g.markerLine : 0)) * hangScale;
+  const tail = (g.margin + (multi ? g.markerGap + g.markerLine : 0)) * hangScale;
   const print = usePrint({ ready: !empty && cuts !== null, layoutKey: `${pagesKey}|${multi ? count : 'one'}`, shift, tail });
   const pick = <T,>(set: (v: T) => void) => (v: T) => {
     print.finish();
     set(v);
   };
-  // Another receipt prints again, as the site's style switch does. Paper / Ink and Split only jump to the end.
+  // Another receipt prints again, as the site's style switch does. Split only jumps to the end.
   const pickTab = (v: Tab) => {
     setTab(v);
     print.reprint(() => setShown(v));
@@ -143,10 +141,10 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const receipt = (r?: Ref<ReceiptRef>, paging?: Paging, onCanvas?: OnCanvas) => {
     if (sub) {
       const s = chargeSummary(sub, today);
-      return <SubReceipt ref={r} sub={sub} since={monthYear(s.since)} paid={s.paid} paper={paper} onCanvas={onCanvas} {...paging} />;
+      return <SubReceipt ref={r} sub={sub} since={monthYear(s.since)} paid={s.paid} onCanvas={onCanvas} {...paging} />;
     }
-    if (spending) return <ItemsReceipt ref={r} list={list} categories={categories} month={longMonth} paper={paper} onCanvas={onCanvas} {...paging} />;
-    return <SummaryReceipt ref={r} subs={subs} month={thisMonth} paper={paper} onCanvas={onCanvas} {...paging} />;
+    if (spending) return <ItemsReceipt ref={r} list={list} categories={categories} month={longMonth} onCanvas={onCanvas} {...paging} />;
+    return <SummaryReceipt ref={r} subs={subs} month={thisMonth} onCanvas={onCanvas} {...paging} />;
   };
 
   const run = async (what: 'save' | 'share') => {
@@ -254,7 +252,7 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
                   resetKey={`${pagesKey}:${count}`}
                   label={(i) => `${heading} preview, page ${i + 1} of ${count}`}
                   renderPage={(i) => receipt(undefined, { page: cuts[i] }, i === 0 ? { ...hung, markerStyle: print.extras } : onScreen)}
-                  onDark={dark || paper === 'ink'}
+                  onDark={dark}
                   firstStyle={print.paper}
                   extrasStyle={print.extras}
                   hang={{ first: shift, rest: lip }}
@@ -280,11 +278,6 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
             </View>
           </>
         )}
-      </View>
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
-        <Text variant="body">Paper</Text>
-        <Segmented options={['Paper', 'Ink'] as const} value={paper === 'paper' ? 'Paper' : 'Ink'} small onChange={pick((v) => setPaper(v === 'Paper' ? 'paper' : 'ink'))} />
       </View>
 
       {long && !empty && (

@@ -78,6 +78,18 @@ test('MoMo "Payment for … to X .Current Balance" (the most common wording)', (
   assert.equal(colon?.merchant, 'EPAYMENT');
 });
 
+test('MoMo "OVA" is a word, not the payee', () => {
+  const store = real('MobileMoney', 'Payment for GHS42.00 to OVA for Payswitch instore service .Current Balance: GHS 118.20 Transaction Id: 71234567895 Fee charged: GHS0Tax Charged 0Download the MoMo App for a Faster & Easier Experience.');
+  assert.equal(store?.merchant, 'PAYSWITCH IN-STORE');
+  assert.equal(store?.amount, 42);
+  const tekpay = real('MobileMoney', 'Payment for GHS15.00 to TekPay OVA.Current Balance: GHS 103.20 Transaction Id: 71234567896 Fee charged: GHS0Tax Charged 0Download the MoMo App for a Faster & Easier Experience.');
+  assert.equal(tekpay?.merchant, 'TEKPAY');
+  const bundle = real('MobileMoney', 'Payment for GHS50.00 to Broadband Bundle OVA.Current Balance: GHS 53.20 Transaction Id: 71234567897 Fee charged: GHS0Tax Charged 0Download the MoMo App for a Faster & Easier Experience.');
+  assert.equal(bundle?.merchant, 'BROADBAND BUNDLE');
+  // Money in through an OVA is not a payment.
+  assert.equal(real('MobileMoney', 'Payment received for GHS 200.00 from Transfer-To Remittance OVA .  Current Balance: GHS 253.20 . Available Balance: GHS 253.20 Reference: Claim payment from MOMO. Transaction ID: 71234567898.'), null);
+});
+
 test('MoMo "Payment made for … to X: GHS …" with fee and tax', () => {
   const t = real('MobileMoney', 'Payment made for GHS 150.00 to AMA OWUSU: GHS 210.00 . Available Balance: GHS 210.00. Reference: ben. Transaction ID: 71234567894. Fee charged: GHS0.75 Tax charged: 0.');
   assert.equal(t?.amount, 150);
@@ -361,4 +373,40 @@ test('India: money in and debits announced ahead of time are not spending', () =
     ['JD-SBIUPI', 'Dear UPI User, UPI AutoPay for ACME Stores debit of Rs.499.00 is scheduled on .05/01/26 acme@okhdfcbank. Please ensure sufficient balance in your account. -SBI'],
   ];
   for (const [sender, body] of notSpent) assert.equal(pay(sender, body), null, body);
+});
+
+// Ads from the wallets and banks themselves (anonymised, modelled on Ghana's): never a payment, even when they name
+// an amount and a way to pay. Bernard: "the parser picks up promotional message and thinks its a transaction".
+test('promotional texts are not payments', () => {
+  const ads: [string, string][] = [
+    ['MobileMoney', "Y'ello! Make a payment of GHS 10 or more with MoMo Pay and get 5% cashback. Dial *170# to start."],
+    ['MobileMoney', 'Win up to GHS 1,000 every week when you pay with MoMo. The more you pay, the more chances. Hurry!'],
+    ['T Cash', 'Buy any bundle of GHS 10 with Telecel Cash and get 2GB bonus data. Valid till 30th Nov.'],
+    ['T Cash', 'Send money to any network this weekend and pay GHS 0 fees on transfers up to GHS 100.'],
+    ['AT Money', 'Pay your ECG bill of GHS 50 or more with AT Money and get GHS 5 back. Promo ends Sunday.'],
+    ['Ecobank', 'Get 20% off at Shoprite when you pay with your Ecobank card this December. Ts&Cs apply.'],
+    ['CalBank', 'Dear Customer, enjoy zero fees on transfers to mobile money this festive season. Visit www.calbank.net'],
+    ['MobileMoney', 'Your payment of GHS 20.00 could earn you a free ride! Pay for Bolt with MoMo today.'],
+    ['Stanbic', 'Shop now and spend GHS 200 with your Stanbic card to win a trip to Dubai. Learn more: https://stanbic.example/promo'],
+  ];
+  for (const [sender, body] of ads) assert.equal(real(sender, body), null, body);
+});
+
+test('a real payment with an advert after it is still a payment', () => {
+  const t = real('MobileMoney', 'Payment made for GHS 20.00 to BOLT. Current Balance: GHS 873.20. Transaction ID: 61377413. Get 5% cashback when you pay with MoMo Pay. Dial *170#.');
+  assert.equal(t?.merchant, 'BOLT');
+  assert.equal(t?.amount, 20);
+});
+
+test('a wallet text with an amount but no shop and no receipt marks is not a payment', () => {
+  assert.equal(real('MobileMoney', 'Make your payment of GHS 5 today and enjoy more with MoMo.'), null);
+  assert.equal(real('T Cash', 'Your purchase of GHS 10 airtime gives you 20% more this weekend only.'), null);
+  // A real one with no payee still counts, named after the wallet, because it reads as a receipt.
+  assert.equal(real('MobileMoney', 'Payment of GHS 5.00 was successful. Current Balance: GHS 80.00. Transaction ID: 7713.')?.merchant, 'MTN MOMO PAYMENT');
+});
+
+// The two the app counted on Bernard's phone (Stanbic Visa ads, April and May 2026; names taken out).
+test('bank card ads with a spend target are not payments', () => {
+  assert.equal(real('Stanbic', 'Dear Customer, \nFrom a Visa card payment to a seat at the 2026 FIFA World Cup - spend GHS 6,000 across 3 international transactions, online or via POS, for a chance to win, thanks to Visa.'), null);
+  assert.equal(real('Stanbic', 'Dear Customer,\nImagine viewing the FIFA World Cup live? Use your Stanbic Visa card for at least 3 international (online/POS) transactions totalling GHS6,000+ by May 22 and stand the chance to win an all-expense paid trip to watch the world cup! Tap, Spend & Win'), null);
 });

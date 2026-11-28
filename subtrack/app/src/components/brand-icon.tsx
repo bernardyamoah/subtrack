@@ -35,7 +35,7 @@ export function hasLogo(slug: string | undefined, label?: string) {
   return s in brandImages || s in placeholders;
 }
 
-const cornerFor = (size: number) => (size <= 20 ? 5 : Math.round(size * 0.28));
+const cornerFor = (size: number) => (size <= 20 ? 5 : Math.round(size * 0.29)); // 48 px: 14 (M01)
 
 /**
  * A brand's logo (DESIGN.md › Row): 36 px, radius 10, with a 1 px inner `logoLine` outline so a dark logo

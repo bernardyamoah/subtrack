@@ -5,6 +5,7 @@ import Animated, { Easing, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { askForReminders } from '@/data/phone-sync';
+import { ScreenHeader } from '@/components/header';
 import { BrandIcon } from '@/components/brand-icon';
 import { DateDrawer } from '@/components/date-drawer';
 import { Dialog, type Change } from '@/components/dialog';
@@ -13,7 +14,6 @@ import { Segmented } from '@/components/segmented';
 import { Sheet, useSheet } from '@/components/sheet';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
@@ -23,7 +23,7 @@ import { addSubscription, getPending, getSubscription, removeSubscription, updat
 import { cedi } from '@/domain/money';
 import type { Cycle, PaymentSource, Subscription } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, motion, radius, space } from '@/theme/tokens';
+import { accent, fonts, layout, motion, radius, space } from '@/theme/tokens';
 import { goBack } from '@/navigation/go-back';
 import { haptic } from '@/lib/haptics';
 
@@ -225,15 +225,8 @@ export default function Details() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: space.gutter, paddingBottom: 140, gap: 20 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 48 }}>
-          <Text variant="heading" accessibilityRole="header" numberOfLines={1} style={{ maxWidth: '70%' }}>
-            {title}
-          </Text>
-          <View style={{ position: 'absolute', right: 0 }}>
-            <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
-          </View>
-        </View>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: 140, gap: 20, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+        <ScreenHeader title={title} onClose={() => goBack()} />
 
         <View style={{ gap: 8 }}>
           <InkCard style={{ alignItems: 'center', gap: 12 }}>

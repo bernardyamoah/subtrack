@@ -13,7 +13,8 @@ import { fonts } from '@/theme/tokens';
 const cycleLabel = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as const;
 
 /**
- * A subscription row (K01 Home): 36 px logo, name, where it's paid from, then the amount and when it's due.
+ * A subscription row (M01 Home): 48 px logo, name and amount (17 semibold) on the first line, where it's paid from and
+ * when it's due (15) on the second; 76 high.
  * The cycle shows only when it isn't monthly. Urgency is the due label turning `danger` at two days or fewer,
  * never a coloured row. Inside a Group pass `first` for the top row; every other row draws the hairline
  * above it, inset to the text. Pressed: `fill`. `featured` is kept for Mood A call sites and no longer
@@ -42,11 +43,11 @@ export function SubRow({ sub, onPress, first }: { sub: Subscription; onPress?: (
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${sub.name}, ${cedi(sub.amount)}, ${due}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
-      <BrandIcon slug={sub.brand} label={sub.name} />
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingRight: 16, borderTopWidth: divider ? 1 : 0, borderTopColor: c.hairline }}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+      <BrandIcon slug={sub.brand} label={sub.name} size={48} />
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, paddingVertical: 14, paddingRight: 16, borderTopWidth: divider ? 1 : 0, borderTopColor: c.hairline }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="body" numberOfLines={1}>
+          <Text variant="body" style={{ fontFamily: fonts.bodySemi }} numberOfLines={1}>
             {sub.name}
           </Text>
           <Text variant="caption" soft numberOfLines={1}>

@@ -63,10 +63,10 @@ export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, f
       onPress={onPress ?? (() => router.push(`/spend/${e.id}`))}
       accessibilityRole="button"
       accessibilityLabel={`${e.name}, ${cedi(e.amount)}, ${note ?? line}${e.at ? `, ${timeOf(e.at)}` : ''}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
-      {logo ? <BrandIcon slug={logo} label={e.name} size={36} /> : <CategoryIcon category={cat} size={36} />}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+      {logo ? <BrandIcon slug={logo} label={e.name} size={48} /> : <CategoryIcon category={cat} size={48} />}
       {/* The hairline sits on the text side, so it starts where the titles do. */}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, paddingVertical: 14, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="body" numberOfLines={1}>
             {e.name}

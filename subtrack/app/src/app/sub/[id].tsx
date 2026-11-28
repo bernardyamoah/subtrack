@@ -4,8 +4,10 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandIcon } from '@/components/brand-icon';
+import { Button } from '@/components/button';
 import { Dialog } from '@/components/dialog';
 import { EmptyState } from '@/components/empty-state';
+import { ScreenHeader } from '@/components/header';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { Chip, InkCard } from '@/components/ink';
@@ -19,20 +21,57 @@ import { reminderFor, removeSubscription, restoreSubscription, usePriceChanges, 
 import { useToday } from '@/data/today';
 import { cedi, cediShort, dueLabel } from '@/domain/money';
 import { remindLabel } from '@/domain/reminder';
+import { cutList, overlapTitle, yearlySaving } from '@/domain/cut-list';
 import { freeUntil, onTrial } from '@/domain/trials';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { layout, radius, space } from '@/theme/tokens';
+import { fonts, layout, radius, space } from '@/theme/tokens';
 
-const every = { weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' } as const;
 
-/** K04 Subscription: the plan on the ink card, its charges, the reminder, and one quiet way out. */
+/** A row on the plan page (M04): a 40 px glyph tile, the title, a value, and a chevron when it opens something. 64 high. */
+function ActionRow({ ios, android, title, value, valueColor, a11y, onPress, first }: { ios: string; android: string; title: string; value?: string; valueColor?: string; a11y: string; onPress?: () => void; first?: boolean }) {
+  const { c } = useTheme();
+  const body = (
+    <>
+      <View style={{ width: 40, height: 40, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon ios={ios as never} android={android as never} size={22} color={c.ink} />
+      </View>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 64, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
+        <Text variant="body" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {title}
+        </Text>
+        <View style={{ flex: 1 }} />
+        {value ? (
+          <Text variant="bodyRegular" color={valueColor ?? c.inkSoft} numberOfLines={1} style={valueColor ? { fontFamily: fonts.bodySemi } : undefined}>
+            {value}
+          </Text>
+        ) : null}
+        {onPress && <Icon ios="chevron.right" android="chevron_right" size={20} color={c.inkSoft} />}
+      </View>
+    </>
+  );
+  const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 14, paddingLeft: 16 };
+  if (!onPress)
+    return (
+      <View accessible accessibilityLabel={a11y} style={style}>
+        {body}
+      </View>
+    );
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={({ pressed }) => [style, { backgroundColor: pressed ? c.fill : 'transparent' }]}>
+      {body}
+    </Pressable>
+  );
+}
+
+/** M04 Subscription: the plan centred on the ink card, its actions (reminder, what cancelling saves, overlaps), its charges, and one quiet way out. */
 export default function SubscriptionDetail() {
   const today = useToday();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const sub = useSubscriptions().find((s) => s.id === id);
+  const subs = useSubscriptions();
+  const sub = subs.find((s) => s.id === id);
   const priceChanges = usePriceChanges();
   const [menu, setMenu] = useState(false);
   const [ask, setAsk] = useState<'delete' | 'cancel' | null>(null);
@@ -59,57 +98,90 @@ export default function SubscriptionDetail() {
   // comes the day before it ends (Settings › Default reminder › Free trials), not the plan's own.
   const trial = onTrial(sub, today);
   const trialNudge = trial && trials;
+  // K04c: what cancelling saves a year, and the other plans that do the same job (opens the overlap sheet).
+  const overlap = cutList(subs, today).find((x) => x.kind === 'overlap' && x.subs.some((o) => o.id === sub.id));
+  const others = overlap?.kind === 'overlap' ? overlap.subs.filter((o) => o.id !== sub.id) : [];
+
+  const per = { weekly: 'a week', monthly: 'a month', yearly: 'a year' } as const;
+  const otherTitle = overlap?.kind === 'overlap' ? overlapTitle(overlap.category, others.length).replace(/^(\d+) /, '$1 more ') : '';
 
   return (
-    <ScrollView style={{ backgroundColor: c.canvas }} contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: space.gutter, gap: 24, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <IconButton ios="square.and.arrow.up" android="ios_share" label={`Share ${sub.name}`} onPress={() => router.push({ pathname: '/share', params: { kind: 'sub', id: sub.id } })} />
-          <IconButton ios="ellipsis" android="more_horiz" label="More options" onPress={() => setMenu(true)} />
-        </View>
-      </View>
+    <ScrollView style={{ backgroundColor: c.canvas }} contentContainerStyle={{ paddingTop: insets.top + 4, paddingBottom: insets.bottom + 32, paddingHorizontal: space.gutter, gap: 20, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+      <ScreenHeader
+        onBack={() => goBack()}
+        actions={
+          <>
+            <IconButton ios="square.and.arrow.up" android="ios_share" label={`Share ${sub.name}`} onPress={() => router.push({ pathname: '/share', params: { kind: 'sub', id: sub.id } })} />
+            <IconButton ios="ellipsis" android="more_horiz" label="More options" onPress={() => setMenu(true)} />
+          </>
+        }
+      />
 
-      <InkCard>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <BrandIcon slug={sub.brand} label={sub.name} size={48} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="heading" color={c.heroInk} accessibilityRole="header" numberOfLines={1}>
-              {sub.name}
+      {/* M04: the plan centred on the ink card: logo, name, the price and what it's per, then when it's next. */}
+      <InkCard style={{ alignItems: 'center', paddingVertical: 28, gap: 16 }}>
+        <BrandIcon slug={sub.brand} label={sub.name} size={72} outline={c.heroLine} />
+        <View style={{ alignItems: 'center', gap: 4 }}>
+          <Text variant="section" color={c.heroInk} accessibilityRole="header" numberOfLines={1} style={{ fontSize: 20, lineHeight: 26 }}>
+            {sub.name}
+          </Text>
+          <Text variant="caption" color={c.heroSoft} numberOfLines={1}>
+            {trial ? categoryLabels[sub.category].label : `${categoryLabels[sub.category].label} · ${sub.sourceLabel}`}
+          </Text>
+        </View>
+        <View style={{ alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }} accessible accessibilityLabel={`${cedi(sub.amount)} ${per[sub.cycle]}`}>
+            <Text variant="display" color={c.heroInk} selectable>
+              {cedi(sub.amount)}
             </Text>
-            <Text variant="caption" color={c.heroSoft} numberOfLines={1}>
-              {trial ? categoryLabels[sub.category].label : `${categoryLabels[sub.category].label} · ${sub.sourceLabel}`}
+            <Text variant="body" color={c.heroSoft} style={{ fontFamily: fonts.regular }}>
+              {per[sub.cycle]}
             </Text>
           </View>
-        </View>
-        <View style={{ gap: 4 }}>
-          <Text variant="caption" color={c.heroSoft}>
-            {every[sub.cycle]}
-          </Text>
-          <Text variant="display" color={c.heroInk} selectable>
-            {cedi(sub.amount)}
-          </Text>
           {/* A price rise is a fact to know, not a siren: one line of heroDanger under the price. */}
           {change && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}>
-              <Icon ios="arrow.up.right" android="trending_up" size={14} color={c.heroDanger} />
-              <Text variant="label" color={c.heroDanger}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon ios="arrow.up.right" android="trending_up" size={16} color={c.heroDanger} />
+              <Text variant="caption" color={c.heroDanger} style={{ fontFamily: fonts.body }}>
                 Up {up}% since {new Date(change.sinceDate + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}
               </Text>
             </View>
           )}
         </View>
-        <Chip tone="sun" label={trial ? freeUntil(sub.trialEnds!, today, true) : `Next: ${dueLabel(sub.nextCharge, today)}`} />
+        <View style={{ alignSelf: 'center' }}>
+          <Chip tone="sun" label={trial ? freeUntil(sub.trialEnds!, today, true) : `Next: ${dueLabel(sub.nextCharge, today)}`} />
+        </View>
       </InkCard>
+
+      <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+        <ActionRow
+          first
+          ios="bell"
+          android="notifications"
+          title="Reminder"
+          value={trialNudge ? 'Day before it ends' : reminderOn ? reminder : 'Off'}
+          a11y={`Reminder: ${trialNudge ? 'the day before the trial ends' : reminderOn ? reminder : 'off'}`}
+          onPress={() => router.push(trialNudge ? '/settings/reminder' : `/reminder/${sub.id}`)}
+        />
+        <ActionRow ios="banknote" android="savings" title="If you cancel" value={`${cedi(yearlySaving(sub))} a year`} valueColor={c.success} a11y={`If you cancel, you save ${cedi(yearlySaving(sub))} a year`} />
+        {overlap?.kind === 'overlap' && others.length > 0 && (
+          <ActionRow
+            ios="square.stack"
+            android="layers"
+            title={otherTitle}
+            a11y={`${otherTitle}: ${others.map((o) => o.name).join(', ')}`}
+            onPress={() => router.push({ pathname: '/overlap/[category]', params: { category: overlap.category } })}
+          />
+        )}
+      </View>
 
       {!(trial && !summary.charges.length) && (
         <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 }}>
-            <Text variant="caption" soft>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, paddingHorizontal: 4 }}>
+            <Text variant="section" accessibilityRole="header">
               Charges
             </Text>
             {summary.charges.length > 0 && (
-              <Text variant="label" soft>
+              <Text variant="caption" soft numberOfLines={1} style={{ flexShrink: 1 }}>
                 {cedi(summary.paid)} since {monthYear(summary.since)}
               </Text>
             )}
@@ -122,11 +194,13 @@ export default function SubscriptionDetail() {
                 return (
                   <Fragment key={h.date}>
                     {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 12, paddingHorizontal: 16 }}>
-                      <Text variant="body">{new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingVertical: 12, paddingHorizontal: 16 }}>
+                      <Text variant="bodyRegular">{new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
                       {rise > 0 && <Chip tone="danger" label={`+${cediShort(rise)}`} />}
                       <View style={{ flex: 1 }} />
-                      <Text variant="body">{cedi(h.amount)}</Text>
+                      <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
+                        {cedi(h.amount)}
+                      </Text>
                     </View>
                   </Fragment>
                 );
@@ -140,30 +214,8 @@ export default function SubscriptionDetail() {
         </View>
       )}
 
-      <Pressable
-        onPress={() => router.push(trialNudge ? '/settings/reminder' : `/reminder/${sub.id}`)}
-        accessibilityRole="button"
-        accessibilityLabel={`Reminder: ${trialNudge ? 'the day before the trial ends' : reminderOn ? reminder : 'off'}`}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
-        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon ios="bell" android="notifications" size={18} color={c.ink} />
-        </View>
-        <Text variant="body" style={{ flex: 1 }}>
-          {trialNudge ? 'Remind me the day before' : reminderOn ? `Remind me ${reminder.toLowerCase()}` : 'Reminder off'}
-        </Text>
-        <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
-      </Pressable>
-
       {/* One quiet action: keeping a plan is what happens on its own, so there's no button for it. */}
-      <Pressable
-        onPress={() => setAsk('cancel')}
-        accessibilityRole="button"
-        accessibilityLabel={`I've cancelled ${sub.name}`}
-        style={({ pressed }) => ({ height: 52, borderRadius: radius.md, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.fill : c.surface })}>
-        <Text variant="body" color={c.danger}>
-          I&apos;ve cancelled this
-        </Text>
-      </Pressable>
+      <Button tone="danger" label="I've cancelled this" onPress={() => setAsk('cancel')} />
 
       <Menu
         open={menu}

@@ -93,9 +93,11 @@ export const fonts = {
   monoStrong: 'GeistMono_600SemiBold',
 } as const;
 
-export const radius = { sm: 10, md: 14, lg: 20, xl: 24, pill: 999 } as const;
+// card: the ink card on the mobile layout (DESIGN.md › Mobile layout); tile: a 44 px glyph tile.
+export const radius = { sm: 10, tile: 12, md: 14, lg: 20, xl: 24, card: 28, pill: 999 } as const;
 export const border = { width: 1, soft: 1 } as const;
-export const space = { gutter: 20, section: 24, item: 12 } as const;
+// Lists and cards sit 16 from the screen edge; titles and section headings 20 (gutter + 4) (DESIGN.md › Mobile layout).
+export const space = { gutter: 16, section: 24, item: 12 } as const;
 
 // Phone-first layouts stop growing here and centre on tablets and wide web windows.
 export const layout = { maxWidth: 560 } as const;

@@ -8,6 +8,7 @@ import { CategoryIcon } from '@/components/category-icon';
 import { SpendBars } from '@/components/charts/spend-bars';
 import { CountUp } from '@/components/count-up';
 import { EmptyState } from '@/components/empty-state';
+import { ScreenHeader } from '@/components/header';
 import { ExpenseRow } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { Chip, InkCard, Section } from '@/components/ink';
@@ -19,15 +20,16 @@ import { ToSortRow } from '@/components/to-sort-row';
 import { categoryLabels } from '@/data/categories';
 import { useAmountsHidden } from '@/data/privacy';
 import { categoryOf, useCategories, useExpenses, useToSort, type Category, type Expense } from '@/data/spending';
-import { usePriceChanges, useSubscriptions } from '@/data/store';
+import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
+import { cutList, namesOf, overlapTitle, type Cut } from '@/domain/cut-list';
 import { chargeHistory } from '@/domain/history';
 import { cedi, monthlyEquivalent } from '@/domain/money';
 import { byCategory, inMonth, monthOf, total } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, motion, radius } from '@/theme/tokens';
+import { accent, fonts, motion, radius } from '@/theme/tokens';
 
 type Range = 'Week' | 'Month' | 'Year';
 type Scope = 'Subscriptions' | 'All spending';
@@ -38,7 +40,7 @@ const factor: Record<Range, number> = { Week: 12 / 52, Month: 1, Year: 12 };
 const rangeLabel: Record<Range, string> = { Week: 'This week', Month: 'This month', Year: 'This year' };
 const spentLabel: Record<Range, string> = { Week: 'Spent this week', Month: 'Spent this month', Year: 'Spent this year' };
 // Single-hue legend (DESIGN.md › Charts): the largest row is sun, the rest ink at stepped opacity.
-const STEPS = ['FF', 'B3', '73', '47', '29'];
+const STEPS = ['FF', '59', '47', '33', '24'];
 
 /** Change of the latest period on the one before it: "+21% on 2025". Nothing when there's no earlier figure. */
 function versus(series: Point[], range: Range) {
@@ -50,37 +52,48 @@ function versus(series: Point[], range: Range) {
   return `${pct >= 0 ? '+' : '−'}${Math.abs(pct)}% on ${on}`;
 }
 
-/** "Subs ⌄" / "All ⌄" on the ink card: switches what the card counts. Only there when spending is logged. */
+/** "Subscriptions ⌄" beside the title (M03): switches what the screen counts. Only there when spending is logged. */
 function ScopeChip({ scope, onPress }: { scope: Scope; onPress: () => void }) {
   const { c } = useTheme();
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={10}
+      hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={`Showing ${scope.toLowerCase()}. Change`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill, backgroundColor: c.heroFill, opacity: pressed ? 0.7 : 1 })}>
-      <Text variant="label" color={c.heroInk}>
-        {scope === 'Subscriptions' ? 'Subs' : 'All'}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill, backgroundColor: pressed ? c.hairline : c.fill })}>
+      <Text variant="label" color={c.ink}>
+        {scope === 'Subscriptions' ? 'Subscriptions' : 'All spending'}
       </Text>
-      <Icon ios="chevron.down" android="expand_more" size={14} color={c.heroInk} />
+      <Icon ios="chevron.down" android="expand_more" size={16} color={c.inkSoft} />
     </Pressable>
   );
 }
 
-/** The one ink card: the range's total, its bars, and one row of support underneath. */
-function TotalCard({ label, amount, series, foot, chip }: { label: string; amount: number; series: Point[]; foot: [string | null, string | null]; chip?: ReactNode }) {
+/** A figure tile (M03): label over a 24 px figure, half the width, radius 24. */
+function Tile({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  const { c } = useTheme();
+  return (
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, gap: 4, padding: 16, borderRadius: 24, borderCurve: 'continuous', backgroundColor: c.surface }}>
+      <Text variant="caption" soft numberOfLines={1}>
+        {label}
+      </Text>
+      <Text variant="title" color={tone ?? c.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 20, lineHeight: 26, letterSpacing: -0.3 }}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/** The one ink card: the range's total and its bars (M03); a foot line only on All spending. */
+function TotalCard({ label, amount, series, foot = [null, null] }: { label: string; amount: number; series: Point[]; foot?: [string | null, string | null] }) {
   const { c } = useTheme();
   return (
     <InkCard>
-      {/* The scope chip rides on the label row so the figure keeps the full width and never wraps. */}
       <View style={{ gap: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 28 }}>
-          <Text variant="caption" color={c.heroSoft}>
-            {label}
-          </Text>
-          {chip}
-        </View>
+        <Text variant="caption" color={c.heroSoft}>
+          {label}
+        </Text>
         <CountUp value={amount} color={c.heroInk} />
       </View>
       <SpendBars data={series} ink={c.heroInk} />
@@ -108,7 +121,7 @@ function WhereItGoes({ rows, unit }: { rows: { key: string; label: string; value
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
-        <Text variant="heading" accessibilityRole="header">
+        <Text variant="section" accessibilityRole="header">
           Where it goes
         </Text>
         <Text variant="caption" soft>
@@ -119,17 +132,110 @@ function WhereItGoes({ rows, unit }: { rows: { key: string; label: string; value
         {rows.map((r, i) => (
           <Fragment key={r.key}>
             {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
-            <View accessible accessibilityLabel={`${r.label}, ${cedi(r.value)} ${unit}`} style={{ paddingVertical: 14, paddingHorizontal: 16, gap: 8 }}>
+            <View accessible accessibilityLabel={`${r.label}, ${cedi(r.value)} ${unit}`} style={{ paddingVertical: 14, paddingHorizontal: 16, gap: 10 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
                 <Text variant="body" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {r.label}
                 </Text>
-                <Text variant="body">{cedi(r.value)}</Text>
+                <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
+                  {cedi(r.value)}
+                </Text>
               </View>
-              <View style={{ height: 4, width: `${Math.max(4, (r.value / max) * 100)}%`, borderRadius: 2, backgroundColor: i === 0 ? accent.sun : `${c.ink}${STEPS[Math.min(i, STEPS.length - 1)]}` }} />
+              <View style={{ height: 6, width: `${Math.max(4, (r.value / max) * 100)}%`, borderRadius: 3, backgroundColor: i === 0 ? accent.sun : `${c.ink}${STEPS[Math.min(i, STEPS.length - 1)]}` }} />
             </View>
           </Fragment>
         ))}
+      </View>
+    </View>
+  );
+}
+
+const monthName = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+
+/**
+ * K03c Worth a look: the cut list (domain/cut-list.ts), biggest saving first. Plans that do the
+ * same job (opens the overlap sheet), price rises and plans gone quiet (open the plan). Nothing to
+ * say, no section.
+ */
+function WorthALook({ cuts }: { cuts: Cut[] }) {
+  const { c } = useTheme();
+  if (!cuts.length) return null;
+  const row = (cut: Cut) => {
+    if (cut.kind === 'overlap')
+      return {
+        lead: (
+          // Two of the plans' logos, stacked, in the 48 px slot.
+          <View style={{ width: 48, height: 48 }}>
+            <View style={{ position: 'absolute', left: 0, top: 0 }}>
+              <BrandIcon slug={cut.subs[0].brand} label={cut.subs[0].name} size={34} />
+            </View>
+            <View style={{ position: 'absolute', left: 12, top: 12, borderRadius: 12, borderWidth: 2, borderColor: c.surface }}>
+              <BrandIcon slug={cut.subs[1].brand} label={cut.subs[1].name} size={34} />
+            </View>
+          </View>
+        ),
+        tag: 'overlap' as const,
+        title: overlapTitle(cut.category, cut.subs.length),
+        detail: `Keep one, save ${cedi(cut.upTo)} a year`,
+        label: `${overlapTitle(cut.category, cut.subs.length)}: ${namesOf(cut.subs)}. Keep one, save up to ${cedi(cut.upTo)} a year`,
+        go: () => router.push({ pathname: '/overlap/[category]', params: { category: cut.category } }),
+      };
+    if (cut.kind === 'rise') {
+      const pct = Math.round(((cut.rise.to - cut.rise.from) / cut.rise.from) * 100);
+      return {
+        lead: <BrandIcon slug={cut.sub.brand} label={cut.sub.name} size={48} />,
+        tag: 'rise' as const,
+        title: `${cut.sub.name} went up ${pct}%`,
+        detail: `${cedi(cut.rise.from)} to ${cedi(cut.rise.to)} since ${monthName(cut.rise.sinceDate)}`,
+        label: `${cut.sub.name} went up ${pct} percent`,
+        go: () => router.push(`/sub/${cut.sub.id}`),
+      };
+    }
+    return {
+      lead: <BrandIcon slug={cut.sub.brand} label={cut.sub.name} size={48} />,
+      tag: 'quiet' as const,
+      title: cut.sub.name,
+      detail: `No charge since ${monthName(cut.lastCharge)}`,
+      label: `${cut.sub.name}: no charge since ${monthName(cut.lastCharge)}`,
+      go: () => router.push(`/sub/${cut.sub.id}`),
+    };
+  };
+  // The tag on each row (M03): what kind of saving it is, in its own tint.
+  const tags = { overlap: ['Overlap', c.successSoft, c.success], rise: ['Price up', c.dangerSoft, c.danger], quiet: ['Quiet', c.fill, c.ink] } as const;
+  return (
+    <View style={{ gap: 8 }}>
+      <Text variant="section" accessibilityRole="header" style={{ paddingHorizontal: 4 }}>
+        Worth a look
+      </Text>
+      <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+        {cuts.map((cut, i) => {
+          const r = row(cut);
+          return (
+            <Pressable
+              key={cut.key}
+              onPress={r.go}
+              accessibilityRole="button"
+              accessibilityLabel={r.label}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+              {r.lead}
+              <View style={{ flex: 1, gap: 4, minHeight: 80, justifyContent: 'center', paddingVertical: 14, paddingRight: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <Text variant="body" style={{ fontFamily: fonts.bodySemi, flexShrink: 1 }} numberOfLines={1}>
+                    {r.title}
+                  </Text>
+                  <View style={{ height: 28, paddingHorizontal: 10, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: tags[r.tag][1] }}>
+                    <Text variant="micro" color={tags[r.tag][2]} style={{ fontFamily: fonts.bodySemi }}>
+                      {tags[r.tag][0]}
+                    </Text>
+                  </View>
+                </View>
+                <Text variant="caption" soft numberOfLines={1}>
+                  {r.detail}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -143,7 +249,7 @@ function RiseRow({ lead, title, detail, pct, label, onPress }: { lead: ReactNode
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 80, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
       {lead}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="body" numberOfLines={1}>
@@ -160,10 +266,10 @@ function RiseRow({ lead, title, detail, pct, label, onPress }: { lead: ReactNode
 }
 
 export default function Insights() {
+  const { c } = useTheme();
   const today = useToday();
   useAmountsHidden(); // re-render when amounts are hidden or shown
   const subscriptions = useSubscriptions();
-  const priceChanges = usePriceChanges();
   const expenses = useExpenses();
   const categories = useCategories();
   // Home's spending card opens this tab on All spending (?scope=all).
@@ -228,24 +334,27 @@ export default function Insights() {
     .map(([k, v]) => ({ key: k, label: categoryLabels[k as Subscription['category']].label, value: Math.round(v) }))
     .sort((a, b) => b.value - a.value);
   const [range, setRange] = useState<Range>('Year');
-  const change = priceChanges.find((p) => subscriptions.some((s) => s.id === p.id));
-  const changed = change && subscriptions.find((s) => s.id === change.id);
-  const pct = change ? Math.round(((change.to - change.from) / change.from) * 100) : 0;
-  const scopeChip = expenses.length > 0 ? (
-    <ScopeChip
-      scope={all ? 'All spending' : 'Subscriptions'}
-      onPress={() => {
-        haptic.select();
-        setPicking(true);
-      }}
-    />
-  ) : undefined;
+  // Insights › Worth a look: overlaps, price rises, plans gone quiet.
+  const cuts = useMemo(() => cutList(subscriptions, today), [subscriptions, today]);
+  const scopeChip =
+    expenses.length > 0 ? (
+      <ScopeChip
+        scope={all ? 'All spending' : 'Subscriptions'}
+        onPress={() => {
+          haptic.select();
+          setPicking(true);
+        }}
+      />
+    ) : undefined;
+
+  // M03 tiles: plans, the average plan a month, what's due in the next seven days, what dropping overlaps saves a month.
+  const weekEnd = new Date(Date.parse(today) + 6 * DAY).toISOString().slice(0, 10);
+  const dueWeek = subscriptions.filter((s) => s.nextCharge >= today && s.nextCharge <= weekEnd).reduce((n, s) => n + s.amount, 0);
+  const couldSave = cuts.reduce((n, x) => n + (x.kind === 'overlap' ? x.upTo : 0), 0) / 12;
 
   return (
     <Screen>
-      <Text variant="title" accessibilityRole="header">
-        Insights
-      </Text>
+      <ScreenHeader title="Insights" actions={scopeChip} />
       {(subscriptions.length > 0 || all) && <Segmented fill options={['Week', 'Month', 'Year'] as const} value={range} onChange={setRange} />}
 
       <Menu
@@ -265,7 +374,6 @@ export default function Insights() {
             range={range}
             amount={total(inRange(range))}
             series={spendSeries[range]}
-            chip={scopeChip}
             rows={(() => {
               const split = byCategory(inRange(range));
               const top = split.slice(0, 4).map((x) => ({ key: x.category, label: categoryOf(x.category, categories).label, value: Math.round(x.amount) }));
@@ -281,20 +389,22 @@ export default function Insights() {
           <EmptyState state="searching" title="Nothing to chart yet" action={{ label: 'Add a subscription', onPress: () => router.push('/add') }} />
         ) : (
           <>
-            <TotalCard label={rangeLabel[range]} amount={monthly * factor[range]} series={series[range]} chip={scopeChip} foot={[range === 'Month' ? null : `${cedi(monthly)} a month`, versus(series[range], range)]} />
+            <TotalCard label={rangeLabel[range]} amount={monthly * factor[range]} series={series[range]} />
+
+            <View style={{ gap: 12 }}>
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <Tile label="Plans" value={String(subscriptions.length)} />
+                <Tile label="Average plan" value={cedi(Math.round(monthly / subscriptions.length))} />
+              </View>
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <Tile label="Due this week" value={cedi(dueWeek)} />
+                <Tile label="Could save" value={cedi(Math.round(couldSave))} tone={couldSave > 0 ? c.success : undefined} />
+              </View>
+            </View>
+
+            <WorthALook cuts={cuts} />
 
             <WhereItGoes rows={subRows} unit="a month" />
-
-            {change && changed && (
-              <RiseRow
-                lead={<BrandIcon slug={changed.brand} label={changed.name} size={36} />}
-                title={`${changed.name} went up`}
-                detail={`${cedi(change.from)} to ${cedi(change.to)} since ${new Date(change.sinceDate + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}`}
-                pct={pct}
-                label={`${changed.name} went up ${pct} percent`}
-                onPress={() => router.push(`/sub/${change.id}`)}
-              />
-            )}
           </>
         )}
       </Animated.View>
@@ -303,18 +413,36 @@ export default function Insights() {
 }
 
 /** Insights for everything you spent: the same card, list and alert, over the spending log. */
-function AllSpending({ range, amount, series, chip, rows, rise, toSort, latest, categories }: { range: Range; amount: number; series: Point[]; chip?: ReactNode; rows: { key: string; label: string; value: number }[]; rise?: { category: Category; now: number; before: number; lastMonth: string }; toSort: number; latest: Expense[]; categories: Category[] }) {
+function AllSpending({
+  range,
+  amount,
+  series,
+  rows,
+  rise,
+  toSort,
+  latest,
+  categories,
+}: {
+  range: Range;
+  amount: number;
+  series: Point[];
+  rows: { key: string; label: string; value: number }[];
+  rise?: { category: Category; now: number; before: number; lastMonth: string };
+  toSort: number;
+  latest: Expense[];
+  categories: Category[];
+}) {
   const { c } = useTheme();
   const pct = rise ? Math.round(((rise.now - rise.before) / rise.before) * 100) : 0;
   return (
     <>
-      <TotalCard label={spentLabel[range]} amount={amount} series={series} chip={chip} foot={[null, versus(series, range)]} />
+      <TotalCard label={spentLabel[range]} amount={amount} series={series} foot={[null, versus(series, range)]} />
 
       <WhereItGoes rows={rows} unit={rangeLabel[range].toLowerCase()} />
 
       {rise && (
         <RiseRow
-          lead={<CategoryIcon category={rise.category} size={36} />}
+          lead={<CategoryIcon category={rise.category} size={48} />}
           title={`${rise.category.label} is up`}
           detail={`${cedi(rise.now)} so far, ${cedi(rise.before)} in all of ${rise.lastMonth}`}
           pct={pct}
@@ -328,7 +456,7 @@ function AllSpending({ range, amount, series, chip, rows, rise, toSort, latest, 
       {latest.length > 0 && (
         <Section>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 }}>
-            <Text variant="heading" accessibilityRole="header">
+            <Text variant="section" accessibilityRole="header">
               Latest payments
             </Text>
             <Pressable onPress={() => router.push('/spend')} accessibilityRole="button" accessibilityLabel="See all payments" hitSlop={14}>
@@ -339,7 +467,13 @@ function AllSpending({ range, amount, series, chip, rows, rise, toSort, latest, 
           </View>
           <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
             {latest.map((e, i) => (
-              <ExpenseRow key={e.id} e={e} categories={categories} first={i === 0} sub={`${categoryOf(e.category, categories).label} · ${new Date(e.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`} />
+              <ExpenseRow
+                key={e.id}
+                e={e}
+                categories={categories}
+                first={i === 0}
+                sub={`${categoryOf(e.category, categories).label} · ${new Date(e.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`}
+              />
             ))}
           </View>
         </Section>

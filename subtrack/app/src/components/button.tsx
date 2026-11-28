@@ -51,7 +51,7 @@ export function Button({
       fill={t.fill}
       outline={t.edge}
       accessibilityLabel={label}
-      style={[{ height: 52, borderRadius: radius.md, paddingHorizontal: 20, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }, style]}>
+      style={[{ height: 56, borderRadius: radius.pill, paddingHorizontal: 24, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }, style]}>
       {icon && <Icon ios={icon.ios} android={icon.android} size={20} color={t.text} />}
       <Text variant="body" color={t.text} style={{ fontFamily: fonts.bodySemi }} numberOfLines={1}>
         {label}

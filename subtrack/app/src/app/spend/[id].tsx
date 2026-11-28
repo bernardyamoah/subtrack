@@ -3,13 +3,13 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
 import { CategoryPicker } from '@/components/category-picker';
 import { DateDrawer } from '@/components/date-drawer';
 import { logoFor, paidFrom, timeOf } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { InkCard } from '@/components/ink';
 import { PressCard } from '@/components/press-card';
 import { SourcePicker } from '@/components/source-picker';
@@ -124,11 +124,9 @@ export default function PaymentDetail() {
   return (
     <ScrollView
       style={{ backgroundColor: c.canvas }}
-      contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: 16 }}
+      contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: 16 }}
       keyboardShouldPersistTaps="handled">
-      <View style={{ flexDirection: 'row' }}>
-        <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-      </View>
+      <ScreenHeader onBack={() => goBack()} />
 
       <InkCard>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

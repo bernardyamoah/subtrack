@@ -45,7 +45,7 @@ function Navigator() {
         <AppStack.Screen name="spend/log" options={transition('modal', c.canvas) as never} />
         <AppStack.Screen name="spend/sort" options={transition('modal', c.canvas) as never} />
         {/* Quick, focused edits open as bottom sheets over the page they came from. */}
-        {['add', 'share', 'reminder/[id]', 'settings/reminder', 'settings/currency', 'safe/payday'].map((name) => (
+        {['add', 'share', 'reminder/[id]', 'settings/reminder', 'settings/currency', 'safe/payday', 'safe/account', 'overlap/[category]'].map((name) => (
           <AppStack.Screen key={name} name={name} options={transition('sheet', c.canvas) as never} />
         ))}
       </AppStack>

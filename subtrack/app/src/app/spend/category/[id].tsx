@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { CountUp } from '@/components/count-up';
 import { ExpenseRow } from '@/components/expense-row';
 import { IconButton } from '@/components/icon-button';
@@ -51,14 +52,12 @@ export default function CategoryView() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 40, gap: space.section }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-          <Text variant="heading" accessibilityRole="header">
-            {cat.label}
-          </Text>
-          {custom && id !== TO_SORT ? <IconButton ios="pencil" android="edit" label={`Edit ${cat.label}`} onPress={() => router.push({ pathname: '/spend/categories', params: { edit: id } })} /> : <View style={{ width: 48 }} />}
-        </View>
+      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 40, gap: space.section }}>
+        <ScreenHeader
+          title={cat.label}
+          onBack={() => goBack()}
+          actions={custom && id !== TO_SORT ? <IconButton ios="pencil" android="edit" label={`Edit ${cat.label}`} onPress={() => router.push({ pathname: '/spend/categories', params: { edit: id } })} /> : undefined}
+        />
 
         <InkCard>
           <View style={{ gap: 4 }}>

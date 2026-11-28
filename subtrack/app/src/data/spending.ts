@@ -17,6 +17,7 @@ import {
   dropUnread,
   expensesFrom,
   idFor,
+  isGateway,
   isOwnService,
   notAlreadyLogged,
   ownTransfers,
@@ -93,8 +94,10 @@ type Spending = {
   removed: string[];
   /** When the inbox was last read into the log (null: never, so the next sync backfills). */
   capturedAt: string | null;
-  /** The newest balance each account's texts reported (safe to spend starts from these). */
+  /** The newest balance each account's texts reported, or one you typed in (safe to spend starts from these). */
   balances: Balance[];
+  /** Accounts you left out of Safe to spend (M30a); their balances are kept and shown, not counted. */
+  leftOut?: PaymentSource[];
   /** Names you gave places ("HUBTEL POS 3341" → "Mama Esi's chop bar"): merchant → name. */
   names: Record<string, string>;
 };
@@ -104,17 +107,21 @@ const empty = (): Spending => ({ expenses: [], categories: defaultCategories, ru
 export const useSpending = create<Spending>()(
   persist(empty, {
     name: 'subtrack.spending',
-    version: 3,
+    version: 5,
     // v2 reads many more wordings and keys entries by the real transaction id, so entries read by
     // v1 are dropped and read again (hand-logged ones, rules and categories stay).
     // v3 keeps two same charges on one day apart when the text has no transaction number (they
     // were saved as one), so the year of texts is read once more to bring back the ones that
     // were folded away. Everything saved stays; the read adds only what was missing, and
     // posts no notifications.
+    // v4 stops reading card and wallet ads with a spend target as payments ("spend GHS 6,000 … for a chance to
+    // win"); the year is read once more so the ones already saved drop out (entries you edited stay).
+    // v5 names MoMo's "OVA" payments by what they were ("TekPay", "Payswitch in-store", not "OVA" or
+    // "TEKPAY OVA CURRENT"); the year is read once more so saved entries take the new names.
     migrate: (saved, from) => {
       const s = saved as Spending;
       if (from < 2) return { ...s, expenses: s.expenses.filter((e) => e.origin === 'manual'), capturedAt: null };
-      return from < 3 ? { ...s, capturedAt: null } : s;
+      return from < 5 ? { ...s, capturedAt: null } : s;
     },
     storage: createJSONStorage(() => globalThis.localStorage),
     // Categories added in an update show up for people who already have a saved list.
@@ -253,12 +260,20 @@ export async function captureFromInbox(messages: Sms[]) {
   const from = messages.reduce((min, m) => (m.receivedAt < min ? m.receivedAt : min), '9999').slice(0, 10);
   const seen = messages.map((m) => parseBalance(m.sender, m.body, m.receivedAt)).filter((b) => b !== null);
   // Entries logged before payments kept their time, or before the E-levy was kept apart, get them
-  // now from the same text (nothing else about the entry changes).
-  const fresh = new Map(incoming.filter((e) => e.at || e.levy).map((e) => [e.id, e]));
+  // now from the same text; so does a shop name the parser now reads better ("OVA" became "Payswitch
+  // in-store"), unless you changed the entry or it belongs to a plan. Nothing else about the entry changes.
+  const fresh = new Map(incoming.map((e) => [e.id, e]));
   const fill = (e: Expense) => {
     const f = fresh.get(e.id);
-    if (!f || ((e.at || !f.at) && (e.levy !== undefined || !f.levy))) return e;
-    return { ...e, ...(!e.at && f.at ? { at: f.at } : {}), ...(e.levy === undefined && f.levy ? { levy: f.levy } : {}) };
+    // Never back to a gateway's name: a shop's receipt may have named that payment since.
+    const renamed = !!f?.merchant && !!e.merchant && f.merchant !== e.merchant && !e.edited && !e.subId && (!isGateway(f.merchant) || isGateway(e.merchant));
+    if (!f || (!renamed && (e.at || !f.at) && (e.levy !== undefined || !f.levy))) return e;
+    return {
+      ...e,
+      ...(!e.at && f.at ? { at: f.at } : {}),
+      ...(e.levy === undefined && f.levy ? { levy: f.levy } : {}),
+      ...(renamed ? { merchant: f.merchant, name: e.name === titleCase(e.merchant!) ? f.name : e.name } : {}),
+    };
   };
   set((s) => ({ balances: latestBalances([...s.balances, ...seen]), expenses: fresh.size ? s.expenses.map(fill) : s.expenses }));
   // Refund and reversal texts cancel the charge they give back.
@@ -386,6 +401,21 @@ export function namePlace(merchant: string, name: string) {
   });
 }
 export const useBalances = () => useSpending((s) => s.balances);
+const none: PaymentSource[] = [];
+export const useLeftOut = () => useSpending((s) => s.leftOut ?? none);
+
+/** Account sheet (M30a): the balance you typed. It stands until a text newer than now reports one. */
+export function setBalance(source: PaymentSource, amount: number) {
+  set((s) => ({ balances: latestBalances([...s.balances.filter((b) => b.source !== source), { source, amount: Math.round(amount * 100) / 100, at: new Date().toISOString(), manual: true }]) }));
+}
+
+/** Account sheet (M30a): count an account in Safe to spend, or leave it out. */
+export function setLeftOut(source: PaymentSource, out: boolean) {
+  set((s) => {
+    const now = (s.leftOut ?? []).filter((x) => x !== source);
+    return { leftOut: out ? [...now, source] : now };
+  });
+}
 
 /** Turn an "always file here" off (the entries already filed stay where they are). */
 export function forgetRule(merchant: string) {
@@ -448,7 +478,7 @@ export function moveCategory(from: number, to: number) {
 
 /** Settings → Wipe data: the log, your rules and what you removed; categories stay. */
 export function wipeExpenses() {
-  set({ expenses: [], rules: {}, removed: [], capturedAt: null, balances: [], names: {} });
+  set({ expenses: [], rules: {}, removed: [], capturedAt: null, balances: [], names: {}, leftOut: [] });
 }
 
 /** Settings → Wipe data: categories you made; payments filed under them go to Other. */

@@ -29,6 +29,7 @@ function money(n: number, m: Marks, cents: boolean) {
   return `${n < 0 ? '−' : ''}${m.prefix}${grouped}${tail}${m.suffix}`;
 }
 
+// The ink card figure: 40, as Text’s `display`.
 const display = { fontFamily: fonts.display, fontSize: 40, letterSpacing: -1.2, lineHeight: 44 } as const;
 
 /**
@@ -69,10 +70,13 @@ export function CountUp({ value: cedis, prefix: given, color, style }: { value: 
 
   const ink = color ?? c.ink;
   const label = money(value, marks, cents);
+  // A long figure steps down so it stays on one line inside the ink card (310 wide): 40 up to 12 characters, then 34
+  // ("GH₵ 123,456.78").
+  const fit: TextStyle = label.length <= 12 ? {} : { fontSize: 34, lineHeight: 40, letterSpacing: -1 };
   if (masked) return <Text variant="display" color={ink} style={style}>{`${marks.prefix}••••${marks.suffix}`}</Text>;
   if (process.env.EXPO_OS === 'web')
     return (
-      <Text variant="display" color={ink} style={style} accessibilityLabel={label}>
+      <Text variant="display" color={ink} style={[fit, style]} numberOfLines={1} accessibilityLabel={label}>
         {money(shown, marks, cents)}
       </Text>
     );
@@ -85,7 +89,7 @@ export function CountUp({ value: cedis, prefix: given, color, style }: { value: 
       defaultValue={label}
       animatedProps={props}
       underlineColorAndroid="transparent"
-      style={[display, { color: ink, padding: 0, margin: 0, includeFontPadding: false, fontVariant: ['tabular-nums'] }, style]}
+      style={[display, fit, { color: ink, padding: 0, margin: 0, includeFontPadding: false, fontVariant: ['tabular-nums'] }, style]}
     />
   );
 }

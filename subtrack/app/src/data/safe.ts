@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import { useSettings } from '@/data/settings';
-import { useBalances, useExpenses } from '@/data/spending';
+import { useBalances, useExpenses, useLeftOut } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { safeToSpend, type Payday, type Safe } from '@/domain/safe';
@@ -9,10 +9,12 @@ import { safeToSpend, type Payday, type Safe } from '@/domain/safe';
 /**
  * Safe to spend today, from the balances your texts reported, your plans and your payday.
  * `ready` is false without a balance to start from (no texts read yet, or none that show one);
- * `safe` is null until a payday is set.
+ * `safe` is null until a payday is set. Accounts left out on the Account sheet aren't counted.
  */
 export function useSafe(): { ready: boolean; payday?: Payday; safe: Safe | null } {
-  const balances = useBalances();
+  const all = useBalances();
+  const leftOut = useLeftOut();
+  const balances = useMemo(() => all.filter((b) => !leftOut.includes(b.source)), [all, leftOut]);
   const subs = useSubscriptions();
   const expenses = useExpenses();
   const today = useToday();

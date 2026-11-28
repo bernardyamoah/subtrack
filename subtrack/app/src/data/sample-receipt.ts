@@ -1,6 +1,6 @@
 import type { PaymentSource } from '@/domain/types';
 
-// What on-device OCR returns for the demo receipt. Real OCR (ML Kit) replaces this.
+// Web preview only: what on-device OCR (ML Kit, phone only) would return for the demo receipt.
 export const SAMPLE_RECEIPT = {
   title: 'Duolingo receipt · 14 Oct',
   text: `Duolingo

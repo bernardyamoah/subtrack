@@ -5,6 +5,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { Button } from '@/components/button';
 import { CategoryIcon } from '@/components/category-icon';
 import { Icon } from '@/components/icon';
@@ -43,14 +44,8 @@ export default function Categories() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 12, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 40, gap: space.section }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-          <Text variant="heading" accessibilityRole="header">
-            Categories
-          </Text>
-          <IconButton ios="plus" android="add" label="New category" onPress={() => setEditing('new')} />
-        </View>
+      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 40, gap: space.section }}>
+        <ScreenHeader title="Categories" onBack={() => goBack()} actions={<IconButton ios="plus" android="add" label="New category" onPress={() => setEditing('new')} />} />
         <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
           {categories.map((k, i) => (
             <Row

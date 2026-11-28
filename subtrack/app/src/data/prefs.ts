@@ -3,8 +3,6 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 export type ThemePref = 'system' | 'light' | 'dark';
-/** How receipts are drawn (design/receipts/SPEC.md): Till roll is the default. */
-export type ReceiptStylePref = 'tillroll' | 'statement';
 
 /** Everything the app remembers on the device between launches. */
 export type Prefs = {
@@ -12,7 +10,6 @@ export type Prefs = {
   hideAmounts: boolean;
   onboarded: boolean;
   readNotes: string[];
-  receiptStyle: ReceiptStylePref;
   /** A receipt longer than one page: saved as pages (true, the default) or as one long image. */
   receiptSplit: boolean;
 };
@@ -37,7 +34,6 @@ function legacy(): Prefs {
     hideAmounts: get('subtrack.hideAmounts') === '1',
     onboarded: get('subtrack.onboarded') === '1',
     readNotes,
-    receiptStyle: 'tillroll',
     receiptSplit: true,
   };
 }

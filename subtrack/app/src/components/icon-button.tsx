@@ -6,11 +6,13 @@ import { useTheme } from '@/theme/theme';
 
 type IconName = Parameters<typeof Icon>[0];
 
-const SIZE = 40;
+const BOX = 44;
+const DISC = 40;
 
 /**
- * 40 px round icon button with a 48 hit area (Android minimum). `fill` background, `ink` glyph;
- * `onInk` for one sitting on the ink card (heroFill / heroInk). `dot` marks something new, in danger.
+ * A bar icon (DESIGN.md › Mobile layout › Icons in bars): a plain 24 px `ink` glyph in a 44 hit area, no circle
+ * behind it. `fill` puts it on a 40 px disc of that colour; `onInk` is one sitting on the ink card (a `heroFill`
+ * disc, `heroInk` glyph). `dot` marks something new, in danger.
  */
 export function IconButton({
   ios,
@@ -22,11 +24,17 @@ export function IconButton({
   onInk,
 }: Pick<IconName, 'ios' | 'android'> & { label: string; onPress?: () => void; dot?: boolean; fill?: string; onInk?: boolean }) {
   const { c } = useTheme();
-  const bg = fill ?? (onInk ? c.heroFill : c.fill);
+  const disc = fill ?? (onInk ? c.heroFill : undefined);
+  const size = disc ? DISC : BOX;
   return (
-    <PressCard onPress={onPress ?? (() => {})} accessibilityLabel={label} fill={bg} hitSlop={(48 - SIZE) / 2} style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon ios={ios} android={android} size={20} color={onInk ? c.heroInk : c.ink} />
-      {dot && <View style={{ position: 'absolute', top: 7, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: c.danger, borderWidth: 1.5, borderColor: bg }} />}
+    <PressCard
+      onPress={onPress ?? (() => {})}
+      accessibilityLabel={label}
+      fill={disc ?? 'transparent'}
+      hitSlop={(48 - size) / 2}
+      style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon ios={ios} android={android} size={disc ? 20 : 24} color={onInk ? c.heroInk : c.ink} />
+      {dot && <View style={{ position: 'absolute', top: disc ? 7 : 9, right: disc ? 8 : 10, width: 8, height: 8, borderRadius: 4, backgroundColor: c.danger, borderWidth: 1.5, borderColor: disc ?? c.canvas }} />}
     </PressCard>
   );
 }

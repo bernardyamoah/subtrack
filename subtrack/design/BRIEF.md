@@ -1552,3 +1552,115 @@ Built as drawn and audited; checked in the web preview (light and dark) with tes
 - **Trials:** Review card (`app/review.tsx`) shows "Monthly", the price (or "Free" with "Until Sat 5 Dec" when the email gave none) and the sun chip. Plan page (`app/sub/[id].tsx`): category only, "Free until Fri 4 Dec · in 7 days", no Charges section until the first charge, and the reminder row reads "Remind me the day before" and opens Default reminder when trial reminders are on. Home rows (`components/sub-row.tsx`): "Free trial", "Ends tomorrow" (danger at two days or fewer). Default reminder (`app/settings/reminder.tsx`): the "Free trials" switch, applied at once.
 - **Notifications:** the double charge uses the alert tile (new `alert` badge tone), one note per group on its latest charge, times joined ("2:20 and 2:24 pm").
 - **Found while building:** texts without a transaction number were keyed by day, place and amount, so two same charges on one day became one entry (the second was never counted). They're now keyed with the message time too (`idFor`), old entries still match (`legacyId`, also for removed payments), and `dedupe` keeps two texts at different times apart. Receipts from mail keep the old key.
+
+## K · Cut list: worth a look, and what cancelling saves (2026-11-28)
+
+From the Dribbble study (Subly's "what if I cancel", overlap and price-rise insights). Bernard picked it first. Logic in `app/src/domain/cut-list.ts` (tested); not built into screens yet.
+- **K03c Insights · worth a look** `t3GFo5` (dark `N7fhGn`, at y 6290 because the light frame is 1175 tall): a "Worth a look" section between the ink card and "Where it goes", replacing the lone price-rise row. One group, rows by biggest saving first: an overlap ("3 streaming plans", "Keep one, save up to GH₵ 2,868 a year", two stacked 26 px logos in the 36 slot), a price rise ("Netflix went up 17%", "GH₵ 120 to GH₵ 140 since August"), a plan gone quiet ("Bodyworx Gym", "No charge since September"). Each opens its sheet or plan. No section when there's nothing to say.
+- **K03d Overlap sheet** `xQID9` (dark `gFyyA`): over Insights. "3 streaming plans" with "a year" on the right, one success line "Keep one, save up to GH₵ 2,868 a year", then the plans with their source and yearly cost, each opening its plan page.
+- **K04c Subscription · if you cancel** `w6n4v` (dark `jNWWk`): a group above "I've cancelled this": "If you cancel" with "GH₵ 840 a year" in success; and, when the plan overlaps others, "2 more streaming plans · Netflix and Showmax", opening the overlap sheet.
+- **Rules:** overlaps count only streaming, music, cloud storage and AI and work tools (two internet plans are a phone bundle and broadband, not one too many). "Keep one" saves everything but the cheapest. A plan is quiet after two cycles with no charge, only when it was read from texts or mail.
+
+### Cut list build notes (2026-11-28)
+
+Built as drawn: `app/(tabs)/insights.tsx` (Worth a look, in Subscriptions scope; it replaces the lone price-rise row), `app/overlap/[category].tsx` (the sheet, a route opened as a bottom sheet; a plan in it opens with `router.replace` after the sheet slides away) and `app/sub/[id].tsx` (If you cancel, and the "N more … plans" row). Checked in the web preview.
+- **Deviation:** in AI and work only the chat assistants overlap (ChatGPT, Claude, Perplexity, Gemini): the sample data showed "6 AI and work tools" lumping Figma, Notion and Canva, which do different jobs. The row reads "2 AI assistants".
+- The overlap row's two logos are the two dearest plans in the group; the savings figure assumes you keep the cheapest.
+
+## K25 Rescan audit, and a mobile direction to compare (2026-11-28)
+
+**Rescan audit** (mobile-app-ui-design skill against the built screen and K25): the done state carried things that no longer say anything. Drawn as K25r `Jjqyx` (dark `euGWd`) and K25n `J98OVy` (dark `Q3txQ`):
+- The progress bar stays full and yellow after the read is done: progress only matters while it runs. Cut when done.
+- "Done" on the card repeats what the figure and the button already say. Cut.
+- "412 texts read · charges updated" and "Since 1 Nov" were two meta lines; now one label, "412 texts since 1 Nov". "Charges updated" said nothing a person acts on.
+- Every found row opened Review, the same as the button: one action, not three. Rows are plain.
+- "Review 2 new" repeated the figure and broke the two-word rule: "Review".
+- Nothing new but cards waiting (K25n): "Nothing new" with the sun chip "3 waiting" and "Review".
+
+**Mobile direction** (Bernard: "most of the screens are being treated as though it was a web desktop layout instead of a modern clean mobile layout"). New section "§ Mobile direction" at y 30200, each beside the current frame:
+- M01 Home `GxVRX` next to "Now · K01 Home" `PfQG8`; M25 Rescan `qbqVz` next to "Now · K25 Rescan" `L7t8Tl`.
+- What changes: large left-aligned titles (34 bold) in place of the centred 17 px bar title; plain 24 px icons, no grey circles; lists sit on the page edge to edge (no white boxes on grey); rows 76 high with 48 px logos, 17 px names and amounts, 15 px detail, the amount on the name's line; the ink card 16 from the edge, radius 28, a 56 px figure; quick rows (to review, safe to spend) as plain rows; the main action a 56 high pill.
+- Not decided: whether the whole app moves this way. Nothing is built.
+
+## M · Mobile redesign, main screens (2026-11-28)
+
+Bernard: "Redesign every screen", then "use inspiration you got for the design" and, for Rescan, "i dont like the current rescan screen design get inspiration". Drawn in a new area at y 30200, "§ M · Mobile · main screens". Nothing built.
+- **M01 Home** `l0OHGp`: large title and a bell; the ink card with the month and two pills ("12 plans", sun "GH₵ 340 to come", from SubPilot's status pills); "This week", a 7-day strip with the plans' logos under their days and today in ink (Keitoto's bill calendar); two tiles, "Safe to spend" and "Could save" (Asib's and Subly's KPI tiles); "New to review" as a plain row; "Coming up" edge to edge, 76 high rows, 48 px logos, name and amount on one line.
+- **M03 Insights** `a1OkjS`: title with a "Subscriptions" scope pill; full-width pill segmented; the ink card with the year bars; four tiles (Plans, Average plan, Due this week, Could save in success), from Subly; "Worth a look" with tags on each row ("Overlap", "Price up", "Quiet"), from Subly's insight tags; "Where it goes" edge to edge.
+- **M05 Spending** `Rccc8`: plain back, search and share; large title; month pills; the ink card carries the month pulse, a bar per day, today in sun, days ahead faint (Purrweb's Spending Pulse); category tiles; plain "Payments to sort"; day groups edge to edge with refunded and twice states.
+- **M04 Subscription** `ftM9C`: a centred ink card (72 px logo, name, "GH₵ 70 a month", the rise, the sun "Next" pill), then action rows with glyph tiles (Reminder, If you cancel, 2 more streaming plans), the charges list, and "I've cancelled this" as a pill (the subscription detail pinned on Pinterest).
+- **M25 Rescan** reading `Nds09`, found `alqa8`, nothing new `fDP4l`: the Stack mascot in the middle (searching, celebrate, sleepy), finds float in as small cards with a sun "New" tag (Snip's onboarding), one line of result, a 56 pill "Review" and "Later"/"Done". More than three finds: three cards and a "+N" card. Replaces K25r/K25n.
+- **Restyled, to finish** (mechanical pass, not hand-tuned yet): M07 Home empty, M08 Safe card states, M30 Safe to spend, M31 Payday, M02 Calendar.
+- Common rules for the rest: 34 bold left titles, plain 24 px icons, lists edge to edge, rows 64 to 80 high, 48 px logos, 17/15 type, ink card 16 from the edge with radius 28, pills 36, buttons 56 pills.
+
+## M · Mobile redesign, every screen (2026-11-28)
+
+Bernard: "Carry it on". Every current screen now has a mobile version, light and dark (61 each), in sections "§ M · Mobile · home, calendar, plans", "add and review", "spending", "settings", "onboarding", and "§ M · Mobile · dark" below (same layout, 11294 lower).
+- Hand-drawn from the references: M01 Home, M03 Insights, M05 Spending, M04 Subscription, M25 Rescan (reading, found, nothing new).
+- Restyled from the K frames with one transform, then checked by eye: large left titles, plain bar icons, 17/15 type, 48 px logos, 56 pill buttons, 36 chips, 44 segmented, ink cards radius 28.
+- Correction: a first pass ran list rows to the edge of their group (no inner padding). Bernard: "the rows dont have horrizontal padding", "the older rows had better horizontal padding". Rows have 16 inner padding again inside rounded white groups. The hand-drawn main screens still run their lists edge to edge on the page with 20 padding: open, see below.
+- Fixed by hand: Review's "1 of 5" back to a small counter; Details' amount 44 so it clears "GH₵"; the refunded strike sized to its figure.
+- Open: whether the main screens' lists also become rounded white groups like the rest. Superseded K frames stay until the M set is built.
+- Rules: `app/DESIGN.md` › Mobile layout.
+- Decided (Bernard: "Rounded everywhere"): the main screens' lists are rounded white groups too (Home's Coming up and New to review, Insights' Worth a look and Where it goes, Spending's days and Payments to sort, the plan page's actions and charges). Their dark copies were redone: M01 `Nvqwv`, M03 `N58cXU`, M05 `E1Yuu`, M04 `EWUqj`.
+- **MO05b Gmail failed** redone (Bernard: "needs redesign") `esAO1`, dark `zZz59`: same family as Rescan. The sad Stack in the middle with the Gmail account floating above it as a card tagged "Not connected" (danger-soft), then centred "Gmail didn’t connect", one line of why ("Google closed before it finished."), and "Try again" / "Skip Gmail". (A "Payment texts are still on" pill was drawn, then cut: Bernard, "not needed there".) It replaces the left-aligned title under a centred mascot.
+- **M21 Pick service** redone (Bernard: "needs redesign") `Owy9h`, dark `KJkYO`: an app-icon grid in place of boxed tiles. Plain close icon, large title, a pill search on `fill`, category pills, four columns of 60 px logos (radius 17) with the name under each and no box; the picked one gets a 2.5 px ink ring and a small ink check badge; "Add your own" as a one-row group; the "Next" pill at the bottom.
+- **Pick service search** (Bernard: "the search mechanism and ux needs work"). Today: a plain substring match on the name, the chips swap for "N matches", the grid just shrinks, and with no match the only way on is the bottom button turning into Add "…"; a picked service and a typed name fight over that button. Drawn:
+  - **M21s searching** `ZdbT6` (dark `Wwm9Y`): tapping the field moves it to the top with "Cancel"; the title, chips and grid give way to results as rows: "Best match", then "Also", the matched letters in bold and the rest soft, the category under each, "Tracked" on plans you have. The last row is always "Add “…” as a new service". Tapping a result goes straight on to Details (no Next).
+  - **M21n no match** `tQjix` (dark `Lb9V7`): "Add “Kwesi Gym”" first, then "Did you mean" with the closest plans.
+  - **Matching to build:** ranked (whole name, then start of a word, then inside), aliases ("yt", "amazon prime", "gpt", "apple tv"), category words ("music" lists music plans), one-letter typos for words of four or more letters. The search key picks the best match.
+- **M44 Country** redone (Bernard: "needs redesign, the flags are important") `JPDVS`, dark `ezHLH`: real flags (from the `country-flag-icons` package, MIT; PNGs in `design/flags/` made with qlmanage from its 1x1 SVGs), never emoji flags. 36 px circles with the logo line, name and "currency · mark" under it, grouped "Your phone" (the region's country, ticked), "Reads payment texts", "Everywhere else"; a pill search. MO03 onboarding Country uses the same flags (`qqgpe`, dark `JfghQ`). The app's `COUNTRIES` list still carries emoji flags; the build swaps them for the images.
+
+## Receipts: Till roll only (2026-11-28)
+
+Bernard: "we dont need two forms of receipts keep the till roll". Statement is gone from the app: the Settings › Receipt style row and its screen (K63), the `receiptStyle` pref, the Statement branch of every receipt (day slip, month spending, category spending, one subscription, the summary), and the Statement page geometry in K64 pages. Every receipt is a till roll; Paper / Ink stays. An old saved `receiptStyle` in someone's prefs is ignored. `design/receipts/SPEC.md` updated. In subtrack.pen (Bernard: "Yes, delete them"): deleted K63 Receipt style, K63-B Page, M63 Receipt style (each light and dark) and K64b Long receipt · Statement; the "Receipt style" row is gone from K06 and M06 Settings (light and dark); the K62 and M62 share sheets now preview the Till roll summary (`design/receipts/till-roll-summary.png`, exported from K63 before it went) in place of the Statement. Then the website too (Bernard: "Yes, drop it"): the site's receipt printer prints only the Till roll; the Till roll / Statement switch, the Statement face and their CSS and JS are gone (`site/public/index.html`, `app.js`, `styles.css`), and "Print again" still replays. Deployed to subtrack.bernardyamoah.com (pages only; the APK and latest.json unchanged). The switch is gone from W01, W02, P01 and P02 in subtrack.pen.
+
+## Toast: Sileo, ported to the app (2026-11-28)
+
+Bernard: "the toast should feel and behave exactly as https://sileo.aaryan.design/". The old toast (a bottom drawer pill with a check or bin badge) is replaced by a React Native port of Sileo built from its source: same sizes, spring, timings, states, colours and swipe. Board "M61 Toast · Sileo · mobile" (`XD6XQ`) shows the collapsed pill, the open toast with Undo, each state, and light and dark; new variables `k-toast` (#1A1A1A / #F2F2F2) and `k-toast-soft`. It sits at the top centre now, not above the tab bar. Departures: concave fillets instead of Sileo's gooey SVG filter, and a crossfade instead of a blur when one toast replaces another. Rules: `app/DESIGN.md` › Toast.
+
+## M · Mobile redesign built into the app (2026-11-28)
+
+Bernard: "Build it". The mobile layout is in the app (not shipped yet; nothing committed).
+- **Shared:** large left titles through `ScreenHeader`, plain bar icons, the 17/15/13 type scale with 22 bold section headings, 16 gutters, ink cards radius 28 and padding 24, 36 chips and pills, 44 segmented, 56 pill buttons, 64 to 76 rows with 44 tiles and 48 logos, rounded groups. Every settings sub-screen gets it through `SettingsScreen`.
+- **Built to their frames:** M01 Home (week strip, Safe to spend and Could save tiles, review row), M03 Insights (scope pill beside the title, four tiles, tagged Worth a look rows), M05 Spending (month pulse on the card, category tiles, day headings), M04 Subscription (centred plan card, action rows, charges group, pill cancel), M25 Rescan (mascot stage with finds floating in, "Later" keeps them for Review), MO05b Gmail failed, M21 Pick service with the new search, M44 and MO03 Country with real flags.
+- **Pick service search** (`domain/service-search.ts`, tested): ranked whole name, start, alias, word start, inside, category word, one-letter typos; "Did you mean" by word when nothing matches; the search key takes the best match; results open Details directly.
+- **Kept from before, not in the frames:** Home's hide-amounts eye beside the bell (the only place it lives); "If you cancel" on the plan page has no chevron (it opens nothing).
+- **Dropped with the frames:** Home's Share pill and progress bar (share is on Spending and the plan page); the Insights card foot line on Subscriptions.
+- **Not yet checked:** on the phone, and the gate's break-ui, web-design-guidelines and design-critique passes. Onboarding steps, Review and Sort decks, and sheets keep their own headers.
+
+## Type back to the old sizes (2026-11-28)
+
+On the phone (1.0.29, 363 dp wide) Bernard: "the fonts seem larger in the new design". Asked: one step smaller, the old sizes, or keep. Bernard: "Old sizes". The layout stays new; the text goes back to body 15, captions 13, small labels 11, section headings 17 bold, titles 28 bold, figures 40. All 124 M frames were set the same way first (56/52/48 to 40, 40 to 32, 34 to 28, 24 to 20, 22 and 20 to 17, 17 and 16 to 15, 15 to 13, 13 and 12 to 11), then `Text`, `CountUp` and the screens' own sizes.
+
+## Receipts: paper only (2026-11-28)
+
+Bernard: "you didnt remove the paper selector on the share sheet". The Paper / Ink choice is gone from the share sheet and from Settings › Export, and the Ink look with it: every receipt is the till roll on white paper. Deleted the 18 "Paper row" nodes from the share sheet frames in subtrack.pen (K62, K65, P03, P04, P06, P07, I08, M62, light and dark); the Export frames never had it.
+
+## Home counts spending (2026-11-28)
+
+Bernard: "on the homepage it only show data on the subscriptions, and disregards the expenses". Drawn as M01s Home · with spending (`THzXK`, dark `hAoz5`), then built (Bernard: "Build it"): the ink card is "Spent this month", every payment in the log; plans become a pill ("GH₵ 1,719 on plans") beside the sun "to come" one; "Latest payments" (the last three, category and day, "See all" opens Spending) sits under Coming up. With nothing logged yet the card stays on the plans' month. Home's empty mascot now shows only when there are no plans and no payments; with payments and no plans the plans parts hide. Without a balance from texts, the Safe to spend tile shows "Spent today" instead.
+
+## Promos read as payments (2026-11-28)
+
+Bernard: "the parser picks up promotional message and thinks its a transaction". With his OK the phone's 7,710 texts were read over adb into the scratchpad (deleted after) and run through the parser: 1,030 payments, two of them ads, both Stanbic Visa World Cup texts ("spend GHS 6,000 … for a chance to win", "stand the chance to win"). The promo guard now also knows "win", "a chance to win" and "stand the chance"; a wallet text with an amount but no shop is named after the wallet only when it reads as a receipt (an ID, a balance, "successful"). All texts again: 1,028 payments, the two ads gone, nothing else lost. Spending store v4 reads the year once more so the two already saved drop out. Tests use the two ads with the name taken out.
+
+## Accounts in Safe to spend (2026-11-28)
+
+Bernard: "add a way to remove accounts to spend, or edit balance in accounts". Drawn as M30 (rows open their account; a left-out one stays, faded, "Left out", out of the total) and M30a Account (light `LmY91`/`wlXjM`, dark `wo1tk`/`iqdnw`), then built (Bernard: "Build it"). The Account sheet (`app/safe/account.tsx`, from a row on Safe to spend) holds the balance, which you can type over (kept as "Set by you" until a newer text from that account reports one), and "Count in Safe to spend". The last counted account can't be left out (a warning toast says one has to count). Left-out accounts live in the spending store (`leftOut`); typed balances are `manual` balances.
+
+## Toast: a bottom snackbar, not Sileo (2026-11-28)
+
+On the phone Bernard: "i dont think the sileo toast is not the right fit for this". Asked what should replace it (a bottom ink snackbar, a plain top pill, or no toasts); Bernard: "Bottom snackbar". Drawn as M61 Snackbar (Home above the tab bar `lwMHX`, Spending with a two-line message `IghqN`, Account sheet with the last account `KKOxp`; dark `P4KZx0`, `awaTD`), then built (Bernard: "Build it").
+- A dark ink pill along the bottom, the width of the tab bar row, 12 above the tab bar or the home bar; message on the left, Undo in sun on the right. No icon, no state colours, no morph.
+- Rises 16 px in over 300 ms, leaves in 200 ms; stays 4 s (6 s with Undo); a finger holds it; swipe down puts it away.
+- The Account sheet's "One account has to count" is a caption under its switch now: a snackbar there sat on the Save button and read as a second button.
+- `showToast(message, { tone, undo })` callers are unchanged; Sileo's `toast.success/error/...` API is gone. Pencil variable `k-snack` (#151517 / #2C2C31). The Sileo board `XD6XQ` and the older bottom pill `rNJNW` are marked "replaced".
+
+## MoMo "OVA" payments named (2026-11-28)
+
+Bernard: "check the OVA texts are they receipts?" Read over adb (copy deleted after): 106 MobileMoney texts say "OVA", MTN's word for the account on the other side. The 68 "Payment for GHS… to … OVA" are real payments (transaction id, fee, balance) and were already counted, under poor names; the 38 "Payment received … from … OVA" are money in and stay out. Bernard: "Fix it".
+- "to OVA for Payswitch instore service" (57): "Payswitch In-store" (the text hides the shop; a Payswitch receipt still names it when one comes).
+- "to TekPay OVA.Current Balance" (10): "Tekpay"; "to Broadband Bundle OVA.Current Balance" (1): "Broadband Bundle".
+- A name no longer runs into "Current Balance" when the text has no space after the full stop, which also fixed "Blupay Africa", "Quickpay Push" and "MTN Bundle".
+- Spending store v5 reads the year once more; a re-read now gives saved entries the better name, unless you edited the entry, it belongs to a plan, or the new name is a gateway's and the old one isn't (a shop's receipt named it). On all 7,778 texts: 1,028 payments before and after, only names changed.

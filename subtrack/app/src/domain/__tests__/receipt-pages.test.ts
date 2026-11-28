@@ -11,7 +11,7 @@ const till = (sections: SectionMeasure[]): ReceiptMeasure => {
   const head = 110;
   const cols = 26;
   const end = [120, 60, 120];
-  return { kind: 'tillroll', single: 48 + 8 + 38 + head + cols + body + 300, head, cols, sections, end, stub: 0 };
+  return { single: 48 + 8 + 38 + head + cols + body + 300, head, cols, sections, end };
 };
 
 test('a receipt that fits stays one image', () => {
@@ -62,18 +62,10 @@ test('a day too long for a page splits between rows and repeats its head', () =>
   }
 });
 
-test('Statement pages count the foot and the stub', () => {
-  const sections = Array.from({ length: 8 }, () => ({ head: 16, gap: 12, rows: [34, 34, 34] }));
-  const m: ReceiptMeasure = { kind: 'statement', single: 1800, head: 70, cols: 41, sections, end: [200, 100], stub: 230 };
-  const pages = paginate(m);
-  assert.ok(pages.length >= 3);
-  for (const p of pages) assert.ok(p.height <= PAGE_BUDGET);
-});
-
 test('a closing block too tall for the last page flows over at its pieces', () => {
   // By category and Paid from with many lines: 748 dp, more than a page can hold beside a row.
   const sections = [day(1), day(1), day(2), day(2), day(3), day(1), day(1), day(1), day(2), day(1), day(1), day(2), day(2), day(1), day(1), day(1), day(3), day(1), day(3), day(4)];
-  const m: ReceiptMeasure = { kind: 'tillroll', single: 2877, head: 131, cols: 26, sections, end: [420, 170, 158], stub: 0 };
+  const m: ReceiptMeasure = { single: 2877, head: 131, cols: 26, sections, end: [420, 170, 158] };
   const pages = paginate(m);
   assert.ok(pages.length > 1);
   for (const p of pages) assert.ok(p.height <= PAGE_BUDGET, `page ${p.index + 1} is ${p.height}`);

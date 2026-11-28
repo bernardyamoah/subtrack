@@ -3,9 +3,9 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { Button } from '@/components/button';
 import { DayReceipt } from '@/components/day-receipt';
-import { IconButton } from '@/components/icon-button';
 import type { ReceiptRef } from '@/components/receipt';
 import { useReceiptPages } from '@/components/receipt-pages';
 import { Screen } from '@/components/screen';
@@ -24,7 +24,7 @@ import { layout, space } from '@/theme/tokens';
 // The page behind the paper slip, fixed so the saved image never follows the app theme.
 const PAGE = '#F2F2F0';
 
-/** 33c Day slip (K55): one day's payments as a slip in the chosen receipt style, from Safe to spend or a day on Spending. */
+/** 33c Day slip (K55): one day's payments as a till roll slip, from Safe to spend or a day on Spending. */
 export default function DaySlip() {
   const { date: param } = useLocalSearchParams<{ date?: string }>();
   const today = useToday();
@@ -38,8 +38,7 @@ export default function DaySlip() {
   const list = expenses.filter((e) => e.date === date);
   const safeLine = date === today && safe ? { perDay: safe.perDay, left: safe.left } : undefined;
   // K64: a long day is measured from its real layout and saved as pages of at most 800 dp (shown stacked).
-  const style = usePrefs((p) => p.receiptStyle);
-  const { measure, cuts, onPageHeight } = useReceiptPages([date, style ?? '', list.length, today].join('|'));
+  const { measure, cuts, onPageHeight } = useReceiptPages([date, list.length, today].join('|'));
   // Follows the share sheet's Split / One image choice.
   const split = usePrefs((p) => p.receiptSplit !== false);
   const pages = split && cuts && cuts.length > 1 ? cuts : null;
@@ -64,20 +63,14 @@ export default function DaySlip() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Screen tabBar={false}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-          <Text variant="heading" accessibilityRole="header">
-            {title}
-          </Text>
-          <View style={{ width: 48 }} />
-        </View>
+        <ScreenHeader title={title} onBack={() => goBack()} />
         {list.length ? (
           // The slip is always paper here: it's what gets saved (receipts/SPEC.md).
           <View style={{ paddingBottom: 96 }}>
             {/* The whole slip: measured for pages, and the image itself when it fits on one. Off-screen when it
                 doesn't, so the pages below are what you see and what gets saved. */}
             <View pointerEvents={pages ? 'none' : 'auto'} style={pages ? { position: 'absolute', left: -10000, top: 0 } : null} accessibilityElementsHidden={!!pages} importantForAccessibility={pages ? 'no-hide-descendants' : 'auto'}>
-              <DayReceipt ref={ref} measure={measure} list={list} date={date} bg={PAGE} paper="paper" safe={safeLine} />
+              <DayReceipt ref={ref} measure={measure} list={list} date={date} bg={PAGE} safe={safeLine} />
             </View>
             {pages?.map((p, i) => (
               <DayReceipt
@@ -89,7 +82,7 @@ export default function DaySlip() {
                 onHeight={onPageHeight}
                 list={list}
                 date={date}
-                paper="paper"
+               
                 safe={safeLine}
               />
             ))}

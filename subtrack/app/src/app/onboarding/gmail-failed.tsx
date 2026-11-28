@@ -1,19 +1,25 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
-import { Mascot } from '@/components/mascot';
-import { OnboardingStep, QuietLink } from '@/components/onboarding';
-import { Text } from '@/components/text';
+import { FloatCard, MascotStage, StageBack, StageResult } from '@/components/mascot-stage';
+import { QuietLink } from '@/components/onboarding';
 import { connectGmail } from '@/data/gmail';
-import { isConnected, markConnected, nextAfter } from '@/data/onboarding';
+import { markConnected, nextAfter } from '@/data/onboarding';
+import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { fonts, radius } from '@/theme/tokens';
+import { radius, space } from '@/theme/tokens';
 
-/** K15 Gmail didn't connect (O05b): the sad mascot where the stack was (no ink card), try again or carry on without it. */
+/**
+ * MO05b Gmail didn't connect: the sad mascot with the Gmail account floating above it, tagged "Not connected",
+ * one line of why, then "Try again" or carry on without it. Same family as Rescan (M25).
+ */
 export default function GmailFailed() {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const retry = async () => {
     if (busy) return;
@@ -26,25 +32,32 @@ export default function GmailFailed() {
   };
 
   return (
-    <OnboardingStep
-      title="Gmail didn’t connect."
-      hero={
-        <View style={{ alignItems: 'center' }}>
-          <Mascot state="sad" size="xl" />
+    <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top + 4, paddingHorizontal: space.gutter, gap: 8 }}>
+      <StageBack onPress={() => goBack('/onboarding/gmail')} />
+      <MascotStage state="sad" top={100}>
+        <FloatCard
+          lead={
+            <View style={{ width: 36, height: 36, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon ios="envelope" android="mail" size={20} color={c.ink} />
+            </View>
+          }
+          name="Gmail"
+          line="Google account"
+          tag={{ text: 'Not connected', bg: c.dangerSoft, fg: c.danger }}
+          at={{ left: 8, right: 8, top: 28 }}
+          width="auto"
+          rotate="-3deg"
+          label="Gmail, not connected"
+        />
+      </MascotStage>
+      <StageResult title="Gmail didn’t connect" line="Google closed before it finished." />
+
+      <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 16, gap: 8, alignItems: 'center' }}>
+        <View style={{ alignSelf: 'stretch' }}>
+          <Button label={busy ? 'Connecting…' : 'Try again'} onPress={retry} disabled={busy} />
         </View>
-      }
-      action={busy ? 'Connecting…' : 'Try again'}
-      onAction={retry}
-      disabled={busy}
-      secondary={<QuietLink label="Skip Gmail" onPress={() => router.replace(nextAfter('gmail'))} />}>
-      {isConnected('sms') && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.successSoft }}>
-          <Icon ios="text.bubble" android="chat" size={16} color={c.success} />
-          <Text variant="body" color={c.success} style={{ fontFamily: fonts.bodySemi }}>
-            Payment texts are still on
-          </Text>
-        </View>
-      )}
-    </OnboardingStep>
+        <QuietLink label="Skip Gmail" onPress={() => router.replace(nextAfter('gmail'))} />
+      </View>
+    </View>
   );
 }

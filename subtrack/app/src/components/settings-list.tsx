@@ -11,15 +11,16 @@ import { haptic } from '@/lib/haptics';
 export const sentence = (s: string) => (s === s.toUpperCase() && /[A-Z]/.test(s) ? s.charAt(0) + s.slice(1).toLowerCase() : s);
 
 /**
- * A group of rows (DESIGN.md › Group): `surface`, radius 20. The label is optional, a `caption` in `inkSoft`
- * above it, sentence case; leave it off when the rows explain themselves (Settings groups have none).
+ * A group of rows (DESIGN.md › Mobile layout › Lists): `surface`, radius 20, 16 from the screen edge. The label is
+ * optional, a section heading (22 bold) 20 from the edge above it, sentence case; leave it off when the rows explain
+ * themselves (Settings groups have none).
  */
 export function Group({ title, children, note }: { title?: string; children: ReactNode; note?: string }) {
   const { c } = useTheme();
   return (
     <View style={{ gap: 8 }}>
       {title ? (
-        <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
+        <Text variant="section" accessibilityRole="header" style={{ paddingHorizontal: 4 }}>
           {sentence(title)}
         </Text>
       ) : null}
@@ -34,8 +35,9 @@ export function Group({ title, children, note }: { title?: string; children: Rea
 }
 
 /**
- * One row: icon or logo, label, then a value, a control, or a chevron when it opens something.
- * 14 / 16 padding; the hairline above it starts at the text, not the edge. Pressed: `fill`.
+ * One row (DESIGN.md › Mobile layout › Rows): a 44 glyph tile or logo, the label (17), then a value (15), a control,
+ * or a chevron when it opens something. 16 padding, 64 high (76 with a tile); the hairline above it starts at the
+ * text, not the edge. Pressed: `fill`.
  */
 export function Row({
   lead,
@@ -65,7 +67,7 @@ export function Row({
   const body = (
     <>
       {lead}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingVertical: 14, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: lead ? 76 : 64, paddingVertical: 16, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={{ flexShrink: 1, gap: 2 }}>
             <Text variant="body" color={labelColor ?? c.ink} numberOfLines={1}>
@@ -78,7 +80,7 @@ export function Row({
             )}
           </View>
           {tag && (
-            <View style={{ height: 22, justifyContent: 'center', paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: c.fill }}>
+            <View style={{ height: 24, justifyContent: 'center', paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: c.fill }}>
               <Text variant="micro">{tag}</Text>
             </View>
           )}
@@ -88,7 +90,7 @@ export function Row({
             {value}
           </Text>
         )}
-        {right ?? (onPress && <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />)}
+        {right ?? (onPress && <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkFaint} />)}
       </View>
     </>
   );
@@ -108,12 +110,12 @@ export function Row({
   );
 }
 
-/** A row's glyph: 20 px in a 32 px `fill` tile (radius 10), as on K06 Settings. `color` for a destructive row. */
+/** A row's glyph: 22 px in a 44 px `fill` tile (radius 12), as on M06 Settings. `color` for a destructive row. */
 export const RowIcon = ({ ios, android, color }: { ios: string; android: string; color?: string }) => {
   const { c } = useTheme();
   return (
-    <View style={{ width: 32, height: 32, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: color === c.danger ? c.dangerSoft : c.fill, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon ios={ios as never} android={android as never} size={18} color={color ?? c.ink} />
+    <View style={{ width: 44, height: 44, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: color === c.danger ? c.dangerSoft : c.fill, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon ios={ios as never} android={android as never} size={22} color={color ?? c.ink} />
     </View>
   );
 };

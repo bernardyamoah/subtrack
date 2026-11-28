@@ -14,10 +14,10 @@ export function InkCard({ children, onPress, style, label }: { children: ReactNo
   const { c, mode } = useTheme();
   const base: ViewStyle = {
     backgroundColor: c.hero,
-    borderRadius: radius.xl,
+    borderRadius: radius.card,
     borderCurve: 'continuous',
-    padding: 20,
-    gap: 16,
+    padding: 24,
+    gap: 20,
     borderWidth: mode === 'dark' ? 1 : 0,
     borderColor: c.heroLine,
   };
@@ -69,7 +69,7 @@ export function ProgressBar({ value, onInk = true, color, height = 6 }: { value:
 
 type ChipTone = 'sun' | 'hero' | 'fill' | 'ink' | 'danger' | 'success';
 
-/** Pill chip, 28 high. `sun` is the one attention chip on an ink card. */
+/** Pill chip, 36 high, 15 semibold (DESIGN.md › Mobile layout › Chips). `sun` is the one attention chip on an ink card. */
 export function Chip({ label, tone = 'fill', onPress }: { label: string; tone?: ChipTone; onPress?: () => void }) {
   const { c } = useTheme();
   const map: Record<ChipTone, [string, string]> = {
@@ -86,7 +86,7 @@ export function Chip({ label, tone = 'fill', onPress }: { label: string; tone?: 
       {label}
     </Text>
   );
-  const style: ViewStyle = { height: 28, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: bg, justifyContent: 'center', alignSelf: 'flex-start' };
+  const style: ViewStyle = { height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: bg, justifyContent: 'center', alignSelf: 'flex-start' };
   if (onPress)
     return (
       <PressCard onPress={onPress} fill={bg} style={style} accessibilityLabel={label}>
@@ -96,14 +96,14 @@ export function Chip({ label, tone = 'fill', onPress }: { label: string; tone?: 
   return <View style={style}>{body}</View>;
 }
 
-/** A section: a quiet caption label (optional right value) above its content. Sentence case, no eyebrows. */
+/** A section: its heading (22 bold, optional right value) above its content. Sentence case, no eyebrows. */
 export function Section({ title, right, children, gap = 8 }: { title?: string; right?: string; children: ReactNode; gap?: number }) {
   return (
     <View style={{ gap }}>
       {title || right ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
           {title ? (
-            <Text variant="caption" soft>
+            <Text variant="section" accessibilityRole="header">
               {title}
             </Text>
           ) : (

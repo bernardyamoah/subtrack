@@ -509,7 +509,7 @@ h1 { font-size: clamp(42px, 12vw, 60px); line-height: 1.04; letter-spacing: -0.0
 }
 /* Narrower than the slot (inset 20 px a side), so the slot shows either side of the paper */
 .receipt-box .faces { width: min(300px, 100% - 56px); grid-template-columns: minmax(0, 1fr); filter: drop-shadow(0 12px 18px rgba(17, 17, 19, 0.12)); }
-.receipt-box .till, .receipt-box .stmt { width: 100%; }
+.receipt-box .till { width: 100%; }
 /* Hanging from the slot: a straight top, torn teeth only at the foot */
 .receipt-box .till {
   -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x,
@@ -517,7 +517,6 @@ h1 { font-size: clamp(42px, 12vw, 60px); line-height: 1.04; letter-spacing: -0.0
           mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x,
                 linear-gradient(#000 0 0) top / 100% 51% no-repeat;
 }
-.receipt-box .stmt-page { border-radius: 0; }
 .faces { display: grid; }
 .face { grid-area: 1 / 1; align-self: start; transition: opacity 150ms ease; }
 /* Before the print, the paper waits inside the printer, fully above the slot (--h set by app.js) */
@@ -542,7 +541,7 @@ h1 { font-size: clamp(42px, 12vw, 60px); line-height: 1.04; letter-spacing: -0.0
 .till-logo img { width: 20px; height: 20px; }
 .till-brand b { font-family: var(--font); font-weight: 600; font-size: 15px; letter-spacing: -0.01em; margin-bottom: 8px; }
 .mono-lg { font-size: 13px; }
-.till small, .stmt small { color: var(--paper-soft); font-size: 11px; }
+.till small { color: var(--paper-soft); font-size: 11px; }
 .dash { border: 0; border-top: 1px dashed #C9C9C6; margin: 14px 0; }
 .solid { border: 0; border-top: 1px solid var(--paper-ink); margin: 14px 0 12px; }
 .tl { display: flex; align-items: baseline; gap: 4px; margin-top: 4px; font-variant-numeric: tabular-nums; }
@@ -563,51 +562,8 @@ h1 { font-size: clamp(42px, 12vw, 60px); line-height: 1.04; letter-spacing: -0.0
 .till-foot { display: flex; flex-direction: column; align-items: center; letter-spacing: 0.12em; color: var(--paper-soft); }
 .till-foot small { letter-spacing: 0; }
 
-.stmt { width: 300px; font-size: 13px; }
-.stmt-page { background: var(--paper); color: var(--paper-ink); border-radius: 18px 18px 0 0; padding: 20px 18px 18px; }
-.stmt-brand { display: flex; align-items: center; gap: 8px; }
-.stmt-brand .till-logo { margin: 0; }
-.stmt-brand b { font-weight: 600; font-size: 15px; margin-right: auto; }
-.stmt-brand small { font-size: 13px !important; }
-.stmt-month { display: block; margin-top: 18px; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
-.stmt-count { display: block; font-size: 13px !important; }
-.stmt-cols { display: flex; justify-content: space-between; margin-top: 16px; padding-bottom: 6px; border-bottom: 1px solid #E4E4E1; color: var(--paper-soft); font-size: 12px; }
-.st { display: flex; justify-content: space-between; align-items: flex-start; padding: 9px 0; }
-.st + .st { border-top: 1px solid #EFEFEC; }
-.st span { display: flex; flex-direction: column; line-height: 1.35; }
-.st span b { font-weight: 500; font-size: 14px; }
-.st span small { font-size: 12px !important; }
-.st > b { font-family: var(--mono); font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
-.stmt-stub {
-  position: relative; background: var(--hero); color: var(--hero-ink); border-radius: 0 0 18px 18px; padding: 18px 18px 16px;
-  box-shadow: inset 0 0 0 1px var(--hero-line);
-}
-.stmt-stub::before {
-  content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 8px;
-  background: radial-gradient(circle at 4px 4px, var(--hero) 2.5px, transparent 3px) 0 0 / 8px 8px repeat-x;
-}
-.stmt-stub small { color: var(--hero-soft) !important; font-size: 13px !important; }
-.stub-total { display: block; margin: 2px 0 2px; font-size: 38px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.stub-total small { font-size: 18px !important; font-weight: 500; margin-right: 6px; letter-spacing: 0; }
-.stub-total span { color: var(--hero-soft); }
-.stub-foot { display: flex; justify-content: space-between; margin-top: 14px; font-family: var(--mono); font-size: 11px; color: var(--hero-soft); }
 
-/* Segmented control: equal halves, the thumb slides between them */
-.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--fill) 70%, transparent); }
-.seg button {
-  position: relative; z-index: 1; min-height: 40px; padding: 0 18px; border: 0; background: none; border-radius: 999px;
-  font-size: 15px; font-weight: 500; color: var(--ink-soft); cursor: pointer; transition: color 150ms ease, transform 160ms var(--ease-out);
-  touch-action: manipulation;
-}
-.seg button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
-@media (hover: hover) and (pointer: fine) { .seg button:hover { color: var(--ink); } .faq summary:hover svg { color: var(--ink); } .logo:hover .mark { box-shadow: inset 0 0 0 1px var(--ink-faint); } }
-.seg button:active { transform: scale(0.97); }
-.seg-thumb {
-  position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px;
-  background: var(--surface); box-shadow: 0 1px 3px rgba(17, 17, 19, 0.1);
-  transition: transform 200ms var(--ease-in-out);
-}
-.seg[data-face="statement"] .seg-thumb { transform: translateX(100%); }
+@media (hover: hover) and (pointer: fine) { .faq summary:hover svg { color: var(--ink); } .logo:hover .mark { box-shadow: inset 0 0 0 1px var(--ink-faint); } }
 
 @media (min-width: 1024px) {
   .receipts { grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
@@ -813,9 +769,8 @@ h1 { font-size: clamp(42px, 12vw, 60px); line-height: 1.04; letter-spacing: -0.0
 
 /* Reduced motion: short fades, end states, nothing moves */
 @media (prefers-reduced-motion: reduce) {
-  .btn, .seg button { transition: background-color 150ms ease, color 150ms ease; }
-  .btn:active, .seg button:active { transform: none; }
-  .seg-thumb { transition: opacity 150ms ease; }
+  .btn { transition: background-color 150ms ease, color 150ms ease; }
+  .btn:active { transform: none; }
   .face, .face.is-active { transform: none !important; transition: opacity 150ms ease; }
   .faq summary svg { transition: none; }
   .roll-s { transition: none; }

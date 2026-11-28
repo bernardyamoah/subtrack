@@ -47,7 +47,8 @@ export function parseReceipt(text: string, known: string[]): ReceiptFields {
       if (p && !/total|amount|subtotal/i.test(l)) out.plan = { value: p[0].trim(), from: l };
     }
     if (!out.amount && /(total|amount|charged|price|paid)/i.test(l)) {
-      const a = l.match(/(GHS|GH₵|GHC|USD|\$)\s?([\d,]+(?:\.\d{1,2})?)/i);
+      // GH¢: OCR often reads the cedi sign ₵ as the cent sign ¢.
+      const a = l.match(/(GHS|GH₵|GH¢|GHC|USD|\$)\s?([\d,]+(?:\.\d{1,2})?)/i);
       if (a) {
         out.amount = { value: Number(a[2].replace(/,/g, '')), from: l };
         out.currency = /usd|\$/i.test(a[1]) ? 'USD' : 'GHS';
@@ -72,4 +73,26 @@ export function parseReceipt(text: string, known: string[]): ReceiptFields {
   // "Next billing" implies a renewing plan; default the cycle only when it's evidenced.
   if (!out.cycle && out.nextCharge) out.cycle = { value: 'monthly', from: out.nextCharge.from };
   return out;
+}
+
+/** One line of text read off a photo, with its box in image pixels (the shape ML Kit returns). */
+export type OcrLine = { text: string; boundingBox: { x?: number; y?: number; width?: number; height?: number } };
+
+const middle = (l: OcrLine) => (l.boundingBox.y ?? 0) + (l.boundingBox.height ?? 0) / 2;
+
+/**
+ * Puts OCR lines back into the receipt's rows. ML Kit reads a two-column receipt as two blocks
+ * ("Total charged" in one, "GHS 85.00" in the other), but the parser needs label and value on
+ * one line. Lines whose middles sit within half a line height of each other join one row, left to right.
+ */
+export function rowsFromLines(found: OcrLine[]): string {
+  // A line without a box can't be placed: keep ML Kit's own reading order.
+  if (found.some((l) => !l.boundingBox.height)) return found.map((l) => l.text).join('\n');
+  const rows: OcrLine[][] = [];
+  for (const l of [...found].sort((a, b) => middle(a) - middle(b))) {
+    const row = rows.at(-1);
+    if (row && Math.abs(middle(l) - middle(row[0])) <= row[0].boundingBox.height! / 2) row.push(l);
+    else rows.push([l]);
+  }
+  return rows.map((r) => r.sort((a, b) => a.boundingBox.x! - b.boundingBox.x!).map((l) => l.text).join(' ')).join('\n');
 }

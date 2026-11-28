@@ -4,15 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, type ButtonTone } from '@/components/button';
 import { Sheet } from '@/components/sheet';
-import { IconButton } from '@/components/icon-button';
-import { Text } from '@/components/text';
+import { ScreenHeader } from '@/components/header';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { layout, space } from '@/theme/tokens';
 
 /**
- * Settings sub-screen (K40-K47): a 40 px back button, the title centred in `heading`, then content (the
- * page's status ink card first), then one pinned primary action. The secondary is a full-width `danger`
+ * Settings sub-screen (M40-M47): a bar with the back icon, the large title under it, then content (the page's
+ * status ink card first), then one pinned primary action. The secondary is a full-width `danger`
  * button when destructive, a `ghost` one otherwise. One primary per screen. `primaryTone` for a page whose
  * main action belongs on the canvas in another tone.
  */
@@ -56,14 +55,8 @@ export function SettingsScreen({
   const pinned = primary || secondary;
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: space.gutter, paddingBottom: pinned ? 190 : 40, gap: space.section, flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack('/settings')} />
-          <Text variant="heading" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, textAlign: 'center' }}>
-            {title}
-          </Text>
-          <View style={{ width: 40 }} />
-        </View>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: pinned ? 190 : 40, gap: space.section, flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+        <ScreenHeader title={title} onBack={() => goBack('/settings')} />
         {children}
       </ScrollView>
       {pinned && (

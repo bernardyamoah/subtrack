@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/empty-state';
 import { BrandIcon } from '@/components/brand-icon';
 import { ExpenseRow, paidFrom, sourceLogo } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
+import { ScreenHeader } from '@/components/header';
 import { IconButton } from '@/components/icon-button';
 import { Chip, InkCard } from '@/components/ink';
 import { Screen } from '@/components/screen';
@@ -25,8 +26,6 @@ import { useTheme } from '@/theme/theme';
 import { accent, fonts, radius, space } from '@/theme/tokens';
 
 const MONTHS = 5;
-// Chart steps on the ink card (DESIGN.md › Charts): the biggest is sun, the rest heroInk at falling opacity.
-const STEPS = [0.7, 0.45, 0.28, 0.16];
 const monthName = (key: string, style: 'short' | 'long') => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: style, timeZone: 'UTC' });
 const dayLabel = (iso: string, today: string) =>
   iso === today ? 'Today' : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' });
@@ -37,7 +36,7 @@ const byTime = (a: Expense, b: Expense) => (b.at ?? '').localeCompare(a.at ?? ''
 /** Search shows at most this many payments; the line above still counts them all. */
 const SHOWN = 150;
 
-/** A link chip on the ink card ("GH₵ 38 fees ›"): heroFill, with a 48 hit area. */
+/** A link pill on the ink card ("GH₵ 38 fees ›"): heroFill, 36 high, a 48 hit area. */
 function CardLink({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
@@ -46,12 +45,35 @@ function CardLink({ label, a11y, onPress }: { label: string; a11y: string; onPre
       accessibilityRole="button"
       accessibilityLabel={a11y}
       hitSlop={10}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill, backgroundColor: c.heroFill, opacity: pressed ? 0.7 : 1 })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill, backgroundColor: c.heroFill, opacity: pressed ? 0.7 : 1 })}>
       <Text variant="label" color={c.heroInk}>
         {label}
       </Text>
-      <Icon ios="chevron.right" android="chevron_right" size={14} color={c.heroSoft} />
+      <Icon ios="chevron.right" android="chevron_right" size={16} color={c.heroSoft} />
     </Pressable>
+  );
+}
+
+/**
+ * The month pulse (M05): a bar per day of the month, as tall as what went out that day. Today is sun and the days
+ * still to come are faint; a past month has its biggest day in sun.
+ */
+function Pulse({ month, list, today }: { month: string; list: Expense[]; today: string }) {
+  const { c } = useTheme();
+  const [y, m] = month.split('-').map(Number);
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const perDay = Array.from({ length }, () => 0);
+  for (const e of list) perDay[Number(e.date.slice(8)) - 1] += e.amount;
+  const max = Math.max(...perDay, 1);
+  const now = month === monthOf(today) ? Number(today.slice(8)) - 1 : -1;
+  const sun = now >= 0 ? now : perDay.indexOf(Math.max(...perDay));
+  const top = perDay.indexOf(Math.max(...perDay));
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={`Spending by day${max > 1 ? `, most on day ${top + 1}` : ''}`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 64 }}>
+      {perDay.map((v, i) => (
+        <View key={i} style={{ flex: 1, height: Math.max(4, Math.round((v / max) * 64)), borderRadius: 2, backgroundColor: i === sun ? accent.sun : now >= 0 && i > now ? c.heroFill : `${c.heroInk}73` }} />
+      ))}
+    </View>
   );
 }
 
@@ -105,10 +127,6 @@ export default function Spending() {
   const sofar = month === monthOf(today);
   const days = [...new Set([...list, ...back].map((e) => e.date))].sort((a, b) => b.localeCompare(a));
 
-  // The split bar: the biggest five categories, then the rest as one.
-  const bar = split.slice(0, 5).map((s) => s.amount);
-  const rest = split.slice(5).reduce((n, s) => n + s.amount, 0);
-  if (rest > 0) bar.push(rest);
 
   return (
     <Screen tabBar={false}>
@@ -118,25 +136,17 @@ export default function Spending() {
           <SearchField value={query} onChange={setQuery} />
         </View>
       ) : (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          {/* Two buttons on the right, so a spacer on the left keeps the title centred. */}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
-            <View style={{ width: 40 }} />
-          </View>
-          <Text variant="heading" accessibilityRole="header">
-            Spending
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <IconButton ios="magnifyingglass" android="search" label="Search spending" onPress={() => setQuery('')} />
-            {/* Shares the month being viewed; with nothing spent there is nothing to share. */}
-            {list.length ? (
-              <IconButton ios="square.and.arrow.up" android="ios_share" label={`Share ${monthName(month, 'long')} spending`} onPress={() => router.push({ pathname: '/share', params: { kind: 'spending', month } })} />
-            ) : (
-              <View style={{ width: 40 }} />
-            )}
-          </View>
-        </View>
+        <ScreenHeader
+          title="Spending"
+          onBack={() => goBack()}
+          actions={
+            <>
+              <IconButton ios="magnifyingglass" android="search" label="Search spending" onPress={() => setQuery('')} />
+              {/* Shares the month being viewed; with nothing spent there is nothing to share. */}
+              {list.length > 0 && <IconButton ios="square.and.arrow.up" android="ios_share" label={`Share ${monthName(month, 'long')} spending`} onPress={() => router.push({ pathname: '/share', params: { kind: 'spending', month } })} />}
+            </>
+          }
+        />
       )}
 
       {searching ? (
@@ -183,18 +193,9 @@ export default function Spending() {
                   </View>
                   <CountUp value={sum} color={c.heroInk} />
                 </View>
-                <View
-                  accessibilityLabel={`Split: ${split
-                    .slice(0, 5)
-                    .map((s) => `${categoryOf(s.category, categories).label} ${cedi(s.amount)}`)
-                    .join(', ')}`}
-                  style={{ flexDirection: 'row', gap: 3, height: 6 }}>
-                  {bar.map((v, i) => (
-                    <View key={i} style={{ flex: v, borderRadius: 3, backgroundColor: i === 0 ? accent.sun : c.heroInk, opacity: i === 0 ? 1 : STEPS[Math.min(i - 1, STEPS.length - 1)] }} />
-                  ))}
-                </View>
+                <Pulse month={month} list={list} today={today} />
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  {subs > 0 && <CardLink label={`${cedi(subs)} subscriptions`} a11y={`${cedi(subs)} on subscriptions. See subscriptions`} onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: SUBSCRIPTIONS, month } })} />}
+                  {subs > 0 && <CardLink label={`${cedi(subs)} plans`} a11y={`${cedi(subs)} on subscriptions. See subscriptions`} onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: SUBSCRIPTIONS, month } })} />}
                   {fees > 0 ? (
                     // What the month cost in fees and E-levy (35 Fees).
                     <CardLink label={`${cedi(fees)} fees`} a11y={`${cedi(fees)} in fees. See fees`} onPress={() => router.push({ pathname: '/spend/fees', params: { month } })} />
@@ -215,11 +216,13 @@ export default function Spending() {
                       onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: s.category, month } })}
                       accessibilityRole="button"
                       accessibilityLabel={`${cat.label}, ${cedi(s.amount)}`}
-                      style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
-                      <Text variant="caption" soft numberOfLines={1}>
+                      style={({ pressed }) => ({ minHeight: 61, justifyContent: 'center', gap: 2, paddingVertical: 10, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
+                      <Text variant="micro" soft numberOfLines={1} style={{ fontFamily: fonts.regular }}>
                         {cat.label}
                       </Text>
-                      <Text variant="label">{cedi(s.amount)}</Text>
+                      <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
+                        {cedi(s.amount)}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -331,13 +334,13 @@ function Day({ day, label, list, back, month, flagOf }: { day: string; label: st
         accessibilityLabel={`${label}, ${cedi(total(list))}. See the day's slip`}
         hitSlop={12}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 })}>
-        <Text variant="caption" soft style={{ flex: 1 }}>
+        <Text variant="section" style={{ flex: 1 }}>
           {label}
         </Text>
-        <Text variant="caption" soft>
+        <Text variant="body" soft>
           {cedi(total(list))}
         </Text>
-        <Icon ios="chevron.right" android="chevron_right" size={12} color={c.inkSoft} />
+        <Icon ios="chevron.right" android="chevron_right" size={16} color={c.inkSoft} />
       </Pressable>
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
         {rows.map((e, i) => (
@@ -352,21 +355,24 @@ function Day({ day, label, list, back, month, flagOf }: { day: string; label: st
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 12,
+              gap: 14,
+              minHeight: 76,
               paddingVertical: 14,
               paddingHorizontal: 16,
               borderTopWidth: rows.length ? 1 : 0,
               borderTopColor: c.hairline,
               backgroundColor: pressed ? c.fill : 'transparent',
             })}>
-            {feeLogo ? <BrandIcon slug={feeLogo} size={36} /> : <CategoryIcon category={categoryOf(FEES, categories)} />}
+            {feeLogo ? <BrandIcon slug={feeLogo} size={48} /> : <CategoryIcon category={categoryOf(FEES, categories)} size={48} />}
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="body">Fees and E-levy</Text>
               <Text variant="caption" soft>
                 {fees.length} payment{fees.length === 1 ? '' : 's'}
               </Text>
             </View>
-            <Text variant="body">{cedi(feeTotal)}</Text>
+            <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
+              {cedi(feeTotal)}
+            </Text>
           </Pressable>
         )}
       </View>

@@ -27,11 +27,10 @@ import { useTheme } from '@/theme/theme';
 import { radius } from '@/theme/tokens';
 
 type Tab = 'Subscriptions' | 'Spending';
-type Paper = 'paper' | 'ink';
 type Pick = 'image' | 'each' | 'csv';
 const MONTHS = 6;
-// The page behind the receipt: fixed per paper, never the app theme (receipts/SPEC.md › Export).
-const PAGE: Record<Paper, string> = { paper: '#F2F2F0', ink: '#0E0E10' };
+// The page behind the receipt: fixed, never the app theme (receipts/SPEC.md › Export).
+const PAGE = '#F2F2F0';
 const monthName = (key: string, style: 'short' | 'long') => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: style, year: style === 'long' ? 'numeric' : undefined, timeZone: 'UTC' });
 const web = process.env.EXPO_OS === 'web';
 
@@ -77,15 +76,13 @@ export default function Export() {
   const expenses = useExpenses();
   const categories = useCategories();
   const [tab, setTab] = useState<Tab>('Subscriptions');
-  const [paper, setPaper] = useState<Paper>('paper');
-  const style = usePrefs((p) => p.receiptStyle);
   const [picks, setPicks] = useState<Set<Pick>>(new Set(['image']));
   const [busy, setBusy] = useState(false);
   const summary = useRef<ReceiptRef>(null);
   const spendRef = useRef<ReceiptRef>(null);
   const tickets = useRef<Record<string, ReceiptRef | null>>({});
   const subsTab = tab === 'Subscriptions';
-  const bg = PAGE[paper];
+  const bg = PAGE;
   // Each plan's own charges since it was first tracked.
   const history = Object.fromEntries(subs.map((s) => [s.id, chargeSummary(s, today).charges.map((ch) => ({ date: ch.date, amount: ch.amount }))]));
 
@@ -102,7 +99,7 @@ export default function Export() {
 
   // K64: a long month is measured from its real layout and saved as pages of at most 800 dp; the preview shows
   // the pages, and they are what gets captured. A month that fits stays one image.
-  const pagesKey = [month, style ?? '', list.length, today].join('|');
+  const pagesKey = [month, list.length, today].join('|');
   const { measure, cuts, onPageHeight } = useReceiptPages(pagesKey);
   // P07: or one long image, when the person picks that (the same choice as the share sheet's).
   const split = usePrefs((p) => p.receiptSplit !== false);
@@ -205,11 +202,11 @@ export default function Export() {
         <EmptyState state="sleepy" title={subsTab ? 'No subscriptions yet' : 'No spending yet'} />
       ) : (
         <>
-          {/* Paper or Ink, for the saved image only: Paper to start, and it never follows the app theme. */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-            <Segmented options={['Paper', 'Ink'] as const} value={paper === 'paper' ? 'Paper' : 'Ink'} small onChange={(v) => setPaper(v === 'Paper' ? 'paper' : 'ink')} />
-            {!subsTab && long && <Segmented options={['Split', 'One image'] as const} value={split ? 'Split' : 'One image'} small onChange={(v) => setPrefs({ receiptSplit: v === 'Split' })} />}
-          </View>
+          {!subsTab && long && (
+            <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
+              <Segmented options={['Split', 'One image'] as const} value={split ? 'Split' : 'One image'} small onChange={(v) => setPrefs({ receiptSplit: v === 'Split' })} />
+            </View>
+          )}
           {/* The preview is the image: what you see is exactly what gets saved. */}
           <View style={{ borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: bg, alignItems: 'center' }}>
             {!subsTab && spendPages ? (
@@ -224,16 +221,14 @@ export default function Export() {
                   list={list}
                   categories={categories}
                   month={monthName(month, 'long')}
-                  paper={paper}
-                  style={style}
                 />
               ))
             ) : !subsTab ? (
-              <ItemsReceipt ref={spendRef} list={list} categories={categories} month={monthName(month, 'long')} bg={bg} paper={paper} style={style} />
+              <ItemsReceipt ref={spendRef} list={list} categories={categories} month={monthName(month, 'long')} bg={bg} />
             ) : want('each') && !want('image') && subs[0] ? (
-              <SubReceipt sub={subs[0]} since={monthYear(chargeSummary(subs[0], today).since)} paid={chargeSummary(subs[0], today).paid} bg={bg} paper={paper} style={style} />
+              <SubReceipt sub={subs[0]} since={monthYear(chargeSummary(subs[0], today).since)} paid={chargeSummary(subs[0], today).paid} bg={bg} />
             ) : (
-              <StickerReceipt ref={summary} subs={subs} month={MONTH} paper={paper} style={style} />
+              <StickerReceipt ref={summary} subs={subs} month={MONTH} />
             )}
           </View>
 
@@ -248,7 +243,7 @@ export default function Export() {
       {/* Off-screen: the whole month, measured for pages. */}
       {!subsTab && !empty && (
         <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <ItemsReceipt key={pagesKey} measure={measure} list={list} categories={categories} month={monthName(month, 'long')} paper={paper} style={style} />
+          <ItemsReceipt key={pagesKey} measure={measure} list={list} categories={categories} month={monthName(month, 'long')} />
         </View>
       )}
 
@@ -265,8 +260,6 @@ export default function Export() {
               since={monthYear(chargeSummary(s, today).since)}
               paid={chargeSummary(s, today).paid}
               bg={bg}
-              paper={paper}
-              style={style}
             />
           ))}
         </View>

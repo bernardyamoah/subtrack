@@ -1,13 +1,13 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/components/header';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
 import { Dialog } from '@/components/dialog';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { InkCard } from '@/components/ink';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -29,13 +29,15 @@ const pretty = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString(
 export default function ReceiptCheck() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  // The text read off the photo by the scanner; the web preview has no OCR and shows the sample.
+  const { text } = useLocalSearchParams<{ text?: string }>();
   const r = useMemo(
     () =>
       parseReceipt(
-        SAMPLE_RECEIPT.text,
+        text ?? (process.env.EXPO_OS === 'web' ? SAMPLE_RECEIPT.text : ''),
         brands.map((b) => b.name),
       ),
-    [],
+    [text],
   );
   const brand = brands.find((b) => b.name === r.service?.value);
   const source: PaymentSource | undefined = r.card ? cardsByLast4[r.card.value] : undefined;
@@ -88,15 +90,8 @@ export default function ReceiptCheck() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: space.gutter, paddingBottom: 180, gap: 20 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 48 }}>
-          <Text variant="heading" accessibilityRole="header">
-            Check what we found
-          </Text>
-          <View style={{ position: 'absolute', right: 0 }}>
-            <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
-          </View>
-        </View>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: 180, gap: 20 }}>
+        <ScreenHeader title="Check what we found" onClose={() => goBack()} />
 
         {r.amount && brand && (
           <InkCard style={{ alignItems: 'center', gap: 12, paddingVertical: 20 }}>

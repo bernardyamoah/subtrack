@@ -1,10 +1,8 @@
 // K64 Long receipts split into pages (design/BRIEF.md › K64). Pure: no React, so it runs under `node --test`.
 //
 // A receipt is measured once from its real layout (the head, the column line, every section head, every row, the
-// closing block and the stub), then cut into pages of at most PAGE_BUDGET dp, each page image whole: margins,
+// closing block), then cut into pages of at most PAGE_BUDGET dp, each page image whole: margins,
 // edges and the page marker included. A receipt that fits stays one image, unchanged.
-
-export type ReceiptKind = 'tillroll' | 'statement';
 
 /** The tallest page image, in dp: 2800 px at 3.5x, so a 360 wide page stays sharp after WhatsApp's 1600 px cut. */
 export const PAGE_BUDGET = 800;
@@ -24,30 +22,17 @@ export const PAGE_GEOMETRY = {
     markerGap: 14, // roll to "1 / 3"
     markerLine: 14, // Geist Mono 11/14
   },
-  statement: {
-    margin: 24,
-    padTop: 20,
-    padBottom: 16,
-    colsTop: 18, // the column head's space above it, on page 1 only
-    groupTop: 12,
-    headGap: 10, // group head to its rows
-    groupBottom: 14,
-    hair: 1,
-    footTop: 14, // "1 of 4" sits 14 under the last hairline
-    footLine: 14,
-  },
 } as const;
 
 /** One section (a day, a part, a group): its head's height (0 when it has none), the gap between rows, each row. */
 export type SectionMeasure = { head: number; gap: number; rows: number[] };
 
 export type ReceiptMeasure = {
-  kind: ReceiptKind;
   /** The whole receipt as one image. */
   single: number;
-  /** Page 1 only: the mark, wordmark, title and caption, with the rule under them (Till roll). */
+  /** Page 1 only: the mark, wordmark, title and caption, with the rule under them. */
   head: number;
-  /** The column line, repeated on every page that has rows; Statement includes its 18 above, dropped after page 1. */
+  /** The column line, repeated on every page that has rows. */
   cols: number;
   sections: SectionMeasure[];
   /**
@@ -55,8 +40,6 @@ export type ReceiptMeasure = {
    * together on the last page when they can; a closing block too tall for one page flows over at piece boundaries.
    */
   end: number[];
-  /** Statement: the ink stub under the last page (0 for Till roll). */
-  stub: number;
 };
 
 /** Rows `from` to `to` (exclusive) of one section. */
@@ -83,12 +66,10 @@ function pageHeight(m: ReceiptMeasure, units: Unit[], a: number, b: number, coun
   // The sections this page touches, with how many of their rows; and the closing pieces it holds.
   const touched: { s: number; n: number; sum: number }[] = [];
   let end = 0;
-  let lastPiece = false;
   for (let i = a; i < b; i++) {
     const u = units[i];
     if (!isRow(u)) {
       end += m.end[u.e];
-      if (u.e === m.end.length - 1) lastPiece = true;
       continue;
     }
     const top = touched[touched.length - 1];
@@ -99,29 +80,16 @@ function pageHeight(m: ReceiptMeasure, units: Unit[], a: number, b: number, coun
     } else touched.push({ s: u.s, n: 1, sum: h });
   }
   const rows = touched.length > 0;
-  if (m.kind === 'tillroll') {
-    const g = PAGE_GEOMETRY.tillroll;
-    let h = g.margin * 2 + (first ? g.teeth : g.torn) + (last ? g.teeth : g.torn) + g.padTop + g.padBottom;
-    h += (first ? m.head : 0) + (rows ? m.cols : 0) + end;
-    if (count > 1) h += g.markerGap + g.markerLine;
-    touched.forEach((t, i) => {
-      const sec = m.sections[t.s];
-      // A part is a column with `gap` between its label and every line.
-      h += t.sum + (sec.head > 0 ? sec.head + sec.gap * t.n : sec.gap * (t.n - 1));
-      if (i > 0) h += g.sectionGap;
-    });
-    return h;
-  }
-  const g = PAGE_GEOMETRY.statement;
-  let h = g.margin * 2 + g.padTop + g.padBottom + (first ? m.head : 0) + (rows ? (first ? m.cols : m.cols - g.colsTop) : 0);
-  // Every page ends in the foot; the closing block's last group gets a bottom hairline before it.
-  h += g.footTop + g.footLine + end;
-  if (lastPiece) h += g.groupBottom + g.hair;
-  if (last) h += m.stub;
-  for (const t of touched) {
+  const g = PAGE_GEOMETRY.tillroll;
+  let h = g.margin * 2 + (first ? g.teeth : g.torn) + (last ? g.teeth : g.torn) + g.padTop + g.padBottom;
+  h += (first ? m.head : 0) + (rows ? m.cols : 0) + end;
+  if (count > 1) h += g.markerGap + g.markerLine;
+  touched.forEach((t, i) => {
     const sec = m.sections[t.s];
-    h += g.groupTop + (sec.head > 0 ? sec.head + g.headGap : 0) + t.sum + sec.gap * (t.n - 1) + g.groupBottom + g.hair;
-  }
+    // A part is a column with `gap` between its label and every line.
+    h += t.sum + (sec.head > 0 ? sec.head + sec.gap * t.n : sec.gap * (t.n - 1));
+    if (i > 0) h += g.sectionGap;
+  });
   return h;
 }
 

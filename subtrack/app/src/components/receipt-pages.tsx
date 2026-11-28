@@ -16,7 +16,7 @@ type Store = { sizes: Map<string, number>; shape: DocShape | null; timer: Return
  * with `measure`; it reports its shape and every piece's height as it lays out. `cuts` stays null until every piece
  * has reported, then holds the pages (one page when the receipt fits). Each drawn page reports its real height to
  * `onPageHeight`; one that comes out over the budget tightens the budget by the overflow and cuts again.
- * A new `resetKey` (another receipt, style or data) starts a fresh measurement; give the measuring copy the same key.
+ * A new `resetKey` (another receipt or its data) starts a fresh measurement; give the measuring copy the same key.
  */
 export function useReceiptPages(resetKey: string) {
   // One store per measurement, kept in a ref and only touched from layout callbacks.
@@ -49,8 +49,7 @@ export function useReceiptPages(resetKey: string) {
       const single = get('single');
       const head = get('head');
       const cols = get('cols');
-      const stub = shape.stub ? get('stub') : 0;
-      if (single == null || head == null || cols == null || stub == null) return;
+      if (single == null || head == null || cols == null) return;
       const end: number[] = [];
       for (let e = 0; e < shape.end; e++) {
         const eh = get(`e:${e}`);
@@ -70,7 +69,7 @@ export function useReceiptPages(resetKey: string) {
         }
         sections.push({ head: h, gap: sec.gap, rows });
       }
-      const m: ReceiptMeasure = { kind: shape.kind, single, head, cols, sections, end, stub };
+      const m: ReceiptMeasure = { single, head, cols, sections, end };
       const sig = JSON.stringify(m);
       // Back on a receipt measured before (Spending, then Subscriptions again): its sizes are unchanged, but it is
       // not the one on show, so it must still be set. The same measurement on show keeps its state.
