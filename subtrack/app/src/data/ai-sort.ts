@@ -7,7 +7,7 @@ import { categoryList, fileExpense, useSpending } from '@/data/spending';
 import { prunePending, useData, type Pending } from '@/data/store';
 import { band, hintFor, noteOf } from '@/domain/ai-hint';
 import { parseSms } from '@/domain/sms-parser';
-import { idFor, isGateway, TO_SORT, type Expense } from '@/domain/spending';
+import { idFor, isGateway, legacyId, TO_SORT, type Expense } from '@/domain/spending';
 
 // Asks the AI relay (subtrack/ai-relay, Cloudflare) for help, only after you said yes ("Use AI"
 // in Settings). What's sent: place names with a rough pattern and your payment notes, or an
@@ -66,7 +66,7 @@ const NOT_ASKED = new Set([TO_SORT, 'subscriptions', 'cash', 'fees']);
  */
 export async function autoSortWithAi(notes: Map<string, string | undefined> = new Map()) {
   if (!getSettings().aiSortOk) return 0;
-  const waiting = useSpending.getState().expenses.filter((e) => e.category === TO_SORT && !e.edited && e.merchant && !isGateway(e.merchant));
+  const waiting = useSpending.getState().expenses.filter((e) => e.category === TO_SORT && !e.edited && !e.refunded && e.merchant && !isGateway(e.merchant));
   const by = new Map<string, Expense[]>();
   for (const e of waiting) if (!ai().asked.includes(e.merchant!)) by.set(e.merchant!, [...(by.get(e.merchant!) ?? []), e]);
   if (!by.size) return 0;
@@ -100,7 +100,7 @@ export function notesFrom(messages: { sender: string; body: string; receivedAt: 
   const notes = new Map<string, string | undefined>();
   for (const m of messages) {
     const t = parseSms(m.sender, m.body, m.receivedAt);
-    if (t) notes.set(idFor(t), noteOf(m.body));
+    if (t) for (const k of [idFor(t), legacyId(idFor(t))]) if (!notes.has(k)) notes.set(k, noteOf(m.body));
   }
   return notes;
 }

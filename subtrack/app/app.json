@@ -2,18 +2,18 @@
   "expo": {
     "name": "subtrack",
     "slug": "subtrack",
-    "version": "1.0.22",
+    "version": "1.0.26",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "subtrack",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "app.pasqo.subtrack",
+      "bundleIdentifier": "app.subtrack.ben",
       "supportsTablet": false
     },
     "android": {
-      "versionCode": 23,
+      "versionCode": 27,
       "adaptiveIcon": {
         "backgroundColor": "#F2F2F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -27,5 +27,7 @@ export function scanInbox(messages: { sender: string; body: string; receivedAt: 
 
 /** The same for receipt emails. */
 export function scanMail(emails: Email[], active?: Active): ScanResult {
-  return sort(emails.length, emails.map(parseEmail).filter((t): t is Transaction => t !== null), active);
+  // As with texts: a known service always can be a plan; game top-ups, food, rides and the like can't.
+  const plan = (t: Transaction) => !!active?.known(t.merchant) || couldBePlan(t.merchant);
+  return sort(emails.length, emails.map(parseEmail).filter((t): t is Transaction => t !== null), active, plan);
 }

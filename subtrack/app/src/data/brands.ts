@@ -148,6 +148,27 @@ export const paymentSources = [
   { id: 'stanbic', label: 'Stanbic', full: 'Stanbic card' },
 ] as const;
 
+/** The payment texts the app reads in each country, in the order Settings lists them. */
+const SENDERS_BY_COUNTRY: Record<string, PaymentSource[]> = {
+  GH: ['mtnmomo', 'telecelcash', 'atmoney', 'ecobank', 'gcb', 'stanbic', 'absa', 'fidelity', 'calbank', 'stanchart'],
+  KE: ['mpesa', 'airtelmoney'],
+  TZ: ['mpesa', 'tigopesa', 'airtelmoney'],
+  UG: ['mtnmomo', 'airtelmoney'],
+  RW: ['mtnmomo', 'airtelmoney'],
+  ZM: ['airtelmoney', 'mtnmomo'],
+  NG: ['gtbank', 'accessbank', 'zenith', 'firstbank', 'uba', 'unionbank'],
+  CM: ['mtnmomo', 'orangemoney'],
+  CG: ['mtnmomo', 'airtelmoney'],
+  CI: ['orangemoney', 'mtnmomo', 'moovmoney'],
+  BF: ['orangemoney', 'moovmoney'],
+  TG: ['tigopesa', 'moovmoney'],
+  GN: ['orangemoney'],
+  IN: ['hdfc', 'icici', 'sbi', 'axis', 'kotak', 'bob', 'pnb', 'canara', 'idfc', 'yesbank', 'indusind', 'paytm', 'phonepe'],
+};
+
+/** The senders read where you are (none where the app reads no texts). */
+export const sendersFor = (country: string): PaymentSource[] => SENDERS_BY_COUNTRY[country] ?? [];
+
 /** How each payment source reads on a subscription ("MTN MoMo", "Ecobank card"). */
 export const sourceLabels: Record<PaymentSource, string> = {
   mtnmomo: 'MTN MoMo',
@@ -160,6 +181,30 @@ export const sourceLabels: Record<PaymentSource, string> = {
   fidelity: 'Fidelity card',
   calbank: 'CalBank card',
   stanchart: 'Standard Chartered',
+  mpesa: 'M-PESA',
+  airtelmoney: 'Airtel Money',
+  orangemoney: 'Orange Money',
+  moovmoney: 'Moov Money',
+  tigopesa: 'Mixx by Yas',
+  gtbank: 'GTBank card',
+  accessbank: 'Access Bank card',
+  zenith: 'Zenith card',
+  firstbank: 'First Bank card',
+  uba: 'UBA card',
+  unionbank: 'Union Bank card',
+  hdfc: 'HDFC Bank',
+  icici: 'ICICI Bank',
+  sbi: 'SBI',
+  axis: 'Axis Bank',
+  kotak: 'Kotak',
+  bob: 'Bank of Baroda',
+  pnb: 'PNB',
+  canara: 'Canara Bank',
+  idfc: 'IDFC FIRST',
+  yesbank: 'YES BANK',
+  indusind: 'IndusInd',
+  paytm: 'Paytm',
+  phonepe: 'PhonePe',
   gmail: 'Gmail receipt',
 };
 

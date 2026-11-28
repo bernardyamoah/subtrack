@@ -1,0 +1,46 @@
+<template>
+  <style>
+    @font-face { font-family: 'Nunito Black'; src: url('assets/fonts/Nunito_900Black.ttf'); font-weight: 900; }
+    @font-face { font-family: 'DM Sans'; src: url('assets/fonts/DMSans_500Medium.ttf'); font-weight: 500; }
+    @font-face { font-family: 'DM Sans'; src: url('assets/fonts/DMSans_800ExtraBold.ttf'); font-weight: 800; }
+
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: 'DM Sans', sans-serif; color: #1E1712; }
+    .ground { position: absolute; inset: 0; }
+    .disp { font-family: 'Nunito Black', 'Nunito', sans-serif; font-weight: 900; letter-spacing: -0.02em; }
+    .card { background: #FFFFFF; border: 4px solid #1E1712; border-radius: 30px; box-shadow: 0 10px 0 #1E1712; }
+    .logo { border-radius: 18px; border: 3px solid #1E1712; object-fit: cover; }
+    .phone { position: absolute; width: 410px; height: 880px; border: 10px solid #1E1712; border-radius: 64px; overflow: hidden; background: #FFF4E0; box-shadow: 0 18px 0 #1E1712; }
+    .phone img.screen { position: absolute; left: 0; top: 0; width: 100%; }
+
+    .ground { background: #FFD23F; }
+    #o-glow { position: absolute; left: 960px; top: 300px; width: 760px; height: 760px; margin: -380px 0 0 -380px; border-radius: 50%; background: radial-gradient(circle, rgba(255,244,224,0.85) 0%, rgba(255,244,224,0) 65%); }
+    #o-mascot { position: absolute; left: 50%; top: 60px; width: 420px; height: 420px; margin-left: -210px; }
+    #o-word { position: absolute; left: 0; right: 0; top: 470px; text-align: center; font-size: 150px; line-height: 1; }
+    #o-tag { position: absolute; left: 0; right: 0; top: 650px; text-align: center; font-size: 56px; line-height: 1.1; }
+    #o-small { position: absolute; left: 0; right: 0; top: 740px; text-align: center; font-size: 32px; font-weight: 800; color: #1E1712; opacity: 0.75; }
+    #o-cta { position: absolute; left: 50%; top: 830px; transform: translateX(-50%); }
+    #o-pill { display: flex; align-items: center; gap: 18px; padding: 22px 40px; border-radius: 999px; background: #1E1712; color: #FFF4E0; font-size: 36px; font-weight: 800; white-space: nowrap; box-shadow: 0 10px 0 rgba(30,23,18,0.35); }
+    #o-pill b { color: #FFD23F; font-weight: 800; }
+
+  </style>
+  <div id="root" data-composition-id="outro" data-width="1920" data-height="1080">
+    <div class="ground"></div>
+    <div id="o-glow" data-layout-allow-overflow data-layout-ignore></div>
+    <img id="o-mascot" src="assets/img/mascot-celebrating.png" alt="subtrack coin mascot celebrating" />
+    <h1 id="o-word" class="disp">subtrack</h1>
+    <h2 id="o-tag" class="disp">Every cedi that leaves, found for you.</h2>
+    <div id="o-small">On your phone. No bank login.</div>
+    <div id="o-cta"><div id="o-pill"><b>Free for Android</b><span>subtrack.bernardyamoah.com</span></div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // beat-locked: 18.52s absolute (local 0.02)
+    tl.fromTo("#o-glow", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.8, ease: "power2.out" }, 0.0);
+    tl.fromTo("#o-mascot", { opacity: 0, scale: 0.6, y: 60 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: "back.out(1.7)" }, 0.02);
+    tl.fromTo("#o-word", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.4);
+    tl.fromTo("#o-tag", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.7);
+    tl.fromTo("#o-small", { opacity: 0 }, { opacity: 0.75, duration: 0.25, ease: "power2.out" }, 1.05);
+    tl.fromTo("#o-pill", { opacity: 0, y: 30, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "back.out(1.6)" }, 1.3);
+    window.__timelines["outro"] = tl;
+  </script>
+</template>

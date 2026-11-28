@@ -1,0 +1,6 @@
+name = "subtrack-ai"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+# The TypeSafe key lives only here, as a secret:
+#   npx wrangler secret put TYPESAFE_API_KEY

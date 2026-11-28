@@ -1,0 +1,59 @@
+.strm {
+  .strm-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    padding: 0;
+  }
+
+  /* Three days: today, tomorrow, and the day it charges */
+  .strm-days { display: flex; gap: 10px; }
+  .strm-day {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    align-items: center;
+    box-sizing: border-box;
+    border: var(--bw) solid transparent;
+    border-radius: 14px;
+    background: var(--paper);
+    transition: border-color 300ms ease, box-shadow 300ms ease;
+  }
+  .strm-day__name { font: 800 13px/1 var(--body); color: var(--ink-soft); }
+  .strm-day__num { font: 900 17px/1 var(--display); }
+  .strm-day[data-today] { background: var(--solid); }
+  .strm-day[data-today] .strm-day__name, .strm-day[data-today] .strm-day__num { color: var(--sun); }
+  .strm-day[data-ring] { border-color: var(--tomato); box-shadow: 0 0 0 3px rgba(255, 90, 54, 0.18); }
+  .strm-day[data-ring] .strm-day__name { color: var(--tomato); }
+
+  /* subtrack's reminder, as subtrack.pen draws it: paper, ink edge, hard shadow */
+  .strm-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px 14px 12px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--paper);
+    box-shadow: var(--sh);
+  }
+  .strm-logo {
+    width: 46px;
+    height: 46px;
+    flex: none;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: var(--r-sm);
+  }
+  .strm-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+  .strm-head { display: flex; justify-content: space-between; font: 800 11px/14px var(--body); color: var(--ink-soft); }
+  .strm-title { font: 900 15px/20px var(--display); }
+  .strm-body { font: 500 13px/18px var(--body); }
+}

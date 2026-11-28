@@ -59,7 +59,8 @@ const monthEntering = (dir: number) => () => {
 function DayCell({ day, subs, spent, selected, isToday, onPress }: { day: number; subs: Subscription[]; spent: number; selected: boolean; isToday: boolean; onPress: () => void }) {
   const { c } = useTheme();
   useAmountsHidden(); // re-render when amounts are hidden or shown
-  const shown = subs.slice(0, 2);
+  // Logos at 22 so the brand reads (13 read as dots): two fit a cell, or one and "+N".
+  const shown = subs.slice(0, subs.length > 2 ? 1 : 2);
   const extra = subs.length - shown.length;
   const busy = subs.length > 0 || spent > 0;
 
@@ -69,7 +70,7 @@ function DayCell({ day, subs, spent, selected, isToday, onPress }: { day: number
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={`${day}${isToday ? ', today' : ''}${subs.length ? `, ${subs.length} charge${subs.length > 1 ? 's' : ''}` : ''}${spent ? `, ${cedi(spent)} spent` : ''}`}
-      style={{ flex: 1, height: 56, alignItems: 'center', paddingTop: 2, gap: 4 }}>
+      style={{ flex: 1, height: 60, alignItems: 'center', paddingTop: 2, gap: 4 }}>
       <View
         style={{
           width: 30,
@@ -86,13 +87,13 @@ function DayCell({ day, subs, spent, selected, isToday, onPress }: { day: number
       {shown.length > 0 ? (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {shown.map((s, i) => (
-            <View key={s.id} style={{ marginLeft: i ? -6 : 0, width: 16, height: 16, borderRadius: 6, borderWidth: 1.5, borderColor: LOGO_RING, overflow: 'hidden', backgroundColor: c.hero }}>
-              <BrandIcon slug={s.brand} label={s.name} size={13} outline="transparent" />
+            <View key={s.id} style={{ marginLeft: i ? -8 : 0, width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: LOGO_RING, overflow: 'hidden', backgroundColor: c.hero }}>
+              <BrandIcon slug={s.brand} label={s.name} size={19} outline="transparent" />
             </View>
           ))}
           {extra > 0 && (
-            <View style={{ marginLeft: -4, minWidth: 18, height: 16, paddingHorizontal: 3, borderRadius: 8, backgroundColor: c.heroFill, alignItems: 'center', justifyContent: 'center' }}>
-              <Text variant="micro" color={c.heroInk} style={{ fontSize: 9, lineHeight: 11 }}>
+            <View style={{ marginLeft: -4, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10, backgroundColor: c.heroFill, alignItems: 'center', justifyContent: 'center' }}>
+              <Text variant="micro" color={c.heroInk} style={{ fontSize: 10, lineHeight: 12 }}>
                 +{extra}
               </Text>
             </View>

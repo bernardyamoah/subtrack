@@ -1,0 +1,60 @@
+.strp {
+  .strp-name {
+    position: absolute;
+    top: 26px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    translate: -50% -8px;
+  }
+  .strp-name[data-on] { translate: -50% 0; }
+
+  .strp-lines { position: absolute; inset: 0; overflow: visible; }
+  .strp-base { stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+  .strp-arc {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 700ms var(--travel);
+  }
+  .strp-arc[data-on] { stroke-dashoffset: 0; }
+  .strp-arc--next { stroke: var(--ink-soft); stroke-dasharray: 0.02 0.03; stroke-dashoffset: 0; opacity: 0; transition: opacity 500ms ease 200ms; }
+  .strp-arc--next[data-on] { opacity: 1; }
+
+  /* Each column is centred on its x, the dot sitting on the line */
+  .strp-col {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    translate: -50% -18px;
+  }
+  .strp-dot {
+    width: 36px;
+    height: 36px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 50%;
+    background: var(--white);
+    box-shadow: var(--sh-sm);
+    opacity: 0;
+    scale: 0.6;
+    transition: opacity 300ms ease, scale 520ms var(--arrive);
+  }
+  .strp-dot[data-on] { opacity: 1; scale: 1; }
+  .strp-dot--next { border-style: dashed; border-color: var(--ink-soft); box-shadow: none; background: transparent; }
+  .strp-date {
+    font: 800 13px/1 var(--body);
+    color: var(--ink);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 360ms ease 120ms;
+  }
+  .strp-date[data-on] { opacity: 1; }
+  .strp-date--next { color: var(--ink-soft); }
+}

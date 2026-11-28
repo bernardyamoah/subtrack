@@ -4,8 +4,12 @@ import type { Email } from './email-parser';
 // can stop and resume; every later check asks Gmail only for mail since the last one. No
 // count cap, no time floor. Pure (tested in node); the fetching lives in data/gmail.ts.
 
-/** Receipts and renewals, and bank debit alerts ("Transaction Notification"); chats and marketing tabs are never opened. */
-const TERMS = '-category:social -category:promotions (receipt OR invoice OR payment OR renewal OR renewed OR subscription OR billing OR membership OR charged OR "your order" OR "transaction notification" OR "transaction alert" OR "debit alert")';
+/**
+ * Receipts, renewals, orders, refunds and free trials, and bank alerts ("Transaction Notification", Stanbic's "has been
+ * debited with", "A reserved purchase of"); chats and marketing tabs are never opened, except
+ * what Gmail itself files under Purchases.
+ */
+const TERMS = '(category:purchases OR (-category:social -category:promotions (receipt OR invoice OR payment OR renewal OR renewed OR subscription OR billing OR membership OR charged OR purchase OR debited OR "your order" OR "order confirmed" OR "order confirmation" OR "transaction notification" OR "transaction alert" OR "debit alert" OR refund OR refunded OR "free trial" OR "trial ends" OR "subscription confirmation")))';
 /** A check looks back two days past the last one: a receipt can be delivered late. */
 const OVERLAP_MS = 2 * 86_400_000;
 

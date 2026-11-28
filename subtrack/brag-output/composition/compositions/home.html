@@ -1,0 +1,47 @@
+<template>
+  <style>
+    @font-face { font-family: 'Nunito Black'; src: url('assets/fonts/Nunito_900Black.ttf'); font-weight: 900; }
+    @font-face { font-family: 'DM Sans'; src: url('assets/fonts/DMSans_500Medium.ttf'); font-weight: 500; }
+    @font-face { font-family: 'DM Sans'; src: url('assets/fonts/DMSans_800ExtraBold.ttf'); font-weight: 800; }
+
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: 'DM Sans', sans-serif; color: #1E1712; }
+    .ground { position: absolute; inset: 0; }
+    .disp { font-family: 'Nunito Black', 'Nunito', sans-serif; font-weight: 900; letter-spacing: -0.02em; }
+    .card { background: #FFFFFF; border: 4px solid #1E1712; border-radius: 30px; box-shadow: 0 10px 0 #1E1712; }
+    .logo { border-radius: 18px; border: 3px solid #1E1712; object-fit: cover; }
+    .phone { position: absolute; width: 410px; height: 880px; border: 10px solid #1E1712; border-radius: 64px; overflow: hidden; background: #FFF4E0; box-shadow: 0 18px 0 #1E1712; }
+    .phone img.screen { position: absolute; left: 0; top: 0; width: 100%; }
+
+    .ground { background: #FFF4E0; }
+    #m-title { position: absolute; left: 140px; top: 360px; width: 700px; font-size: 92px; line-height: 1.04; }
+    #m-title .w { display: inline-block; }
+    #m-phone { left: 1150px; top: 100px; }
+    #m-note { position: absolute; left: 700px; top: 640px; width: 640px; display: flex; gap: 22px; align-items: center; padding: 24px 28px; }
+    #m-note .logo { width: 82px; height: 82px; }
+    #m-note .t { font-family: 'Nunito Black', sans-serif; font-weight: 900; font-size: 32px; line-height: 1.15; }
+    #m-note .d { font-size: 28px; color: #6B5E52; font-weight: 500; margin-top: 4px; }
+    #m-note .tm { position: absolute; right: 26px; top: 22px; font-weight: 800; font-size: 20px; color: #6B5E52; }
+    #m-out { position: absolute; inset: 0; }
+
+  </style>
+  <div id="root" data-composition-id="home" data-width="1920" data-height="1080">
+    <div class="ground"></div>
+    <div id="m-out">
+    <h1 id="m-title" class="disp"><span class="w " id="m-t0">A</span> <span class="w " id="m-t1" style="color:#D9441F">nudge</span> <span class="w " id="m-t2">before</span> <span class="w " id="m-t3">every</span> <span class="w " id="m-t4">renewal.</span></h1>
+    <div class="phone" id="m-phone" data-layout-allow-overflow><img class="screen" src="assets/screens/home.jpg" alt="subtrack Home screen" /></div>
+    <div class="card" id="m-note"><img class="logo" src="assets/brands/telecel.png" alt="Telecel" /><div><div class="t">Telecel Broadband renews in 1 day</div><div class="d">GH₵ 250 from Telecel Cash</div></div></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#m-phone", { opacity: 0, y: 320 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 0.0);
+    tl.fromTo("#m-t0", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.350);
+    tl.fromTo("#m-t1", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.420);
+    tl.fromTo("#m-t2", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.490);
+    tl.fromTo("#m-t3", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.560);
+    tl.fromTo("#m-t4", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.630);
+    tl.fromTo("#m-note", { opacity: 0, y: -90, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "back.out(1.5)" }, 1.4);
+    tl.fromTo("#m-out", { x: 0, opacity: 1, filter: "blur(0px)" }, { x: -260, opacity: 0, filter: "blur(10px)", duration: 0.22, ease: "power3.in" }, 3.78);
+    window.__timelines["home"] = tl;
+  </script>
+</template>

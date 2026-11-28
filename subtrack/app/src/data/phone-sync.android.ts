@@ -1,4 +1,4 @@
-import { subscribeSettings } from '@/data/settings';
+import { getSettings, subscribeSettings } from '@/data/settings';
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
@@ -70,7 +70,7 @@ async function scheduleReminders() {
   if ((await Notifications.getPermissionsAsync()).status !== 'granted') return;
   const { subscriptions, reminders } = useData.getState();
   await Notifications.cancelAllScheduledNotificationsAsync();
-  for (const r of planReminders(subscriptions, (id) => reminderFor(reminders, id), new Date(), cedi)) {
+  for (const r of planReminders(subscriptions, (id) => reminderFor(reminders, id), new Date(), cedi, getSettings().trials)) {
     await Notifications.scheduleNotificationAsync({
       identifier: r.key,
       content: { title: r.title, body: r.body, data: { url: `/sub/${r.subId}` } },
@@ -95,7 +95,7 @@ export function startPhoneSync() {
   const offData = useData.subscribe(sync);
   const offPrefs = usePrefs.subscribe((p, prev) => p.hideAmounts !== prev.hideAmounts && sync());
   const offDay = useTodayStore.subscribe(sync); // a new day: the next charge may have moved on
-  const offMoney = subscribeSettings((s, prev) => s.showIn !== prev.showIn && sync()); // cedis ↔ dollars
+  const offMoney = subscribeSettings((s, prev) => (s.showIn !== prev.showIn || s.trials !== prev.trials) && sync()); // cedis ↔ dollars, trial reminders
   return () => {
     clearTimeout(timer);
     offData();

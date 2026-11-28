@@ -3,9 +3,11 @@ import type { Href } from 'expo-router';
 import { useToday } from '@/data/today';
 import { setPrefs, usePrefs } from '@/data/prefs';
 import { useData, usePending, usePriceChanges, useSubscriptions } from '@/data/store';
+import { chargedAs, timeOf, timesOf, useChargeGroups, useSpending } from '@/data/spending';
 import { cedi, daysUntil } from '@/domain/money';
+import { onTrial } from '@/domain/trials';
 
-export type Note = { id: string; when: 'today' | 'earlier'; time: string; title: string; detail: string; href: Href; brand?: string; brandName?: string; badge?: { ios: string; android: string; tone: 'sun' | 'tomato' | 'mint' } };
+export type Note = { id: string; when: 'today' | 'earlier'; time: string; title: string; detail: string; href: Href; brand?: string; brandName?: string; badge?: { ios: string; android: string; tone: 'sun' | 'tomato' | 'mint' | 'alert' } };
 
 // What has been read, saved by the prefs store.
 export const markRead = (ids: string[]) => setPrefs({ readNotes: [...new Set([...usePrefs.getState().readNotes, ...ids])] });
@@ -30,8 +32,9 @@ export function useNotifications() {
       id: `due-${s.id}-${s.nextCharge}`,
       when: 'today',
       time: '8:00',
-      title: d === 0 ? `${s.name} renews today` : `${s.name} renews in ${d} day${d > 1 ? 's' : ''}`,
-      detail: `${cedi(s.amount)} from ${s.sourceLabel}`,
+      // A free trial ending says so: the first charge is the one to catch.
+      title: onTrial(s, today) ? (d === 0 ? `${s.name} trial ends today` : `${s.name} trial ends ${d === 1 ? 'tomorrow' : `in ${d} days`}`) : d === 0 ? `${s.name} renews today` : `${s.name} renews in ${d} day${d > 1 ? 's' : ''}`,
+      detail: onTrial(s, today) && !(s.amount > 0) ? 'Free until then' : `${cedi(s.amount)} from ${s.sourceLabel}`,
       href: `/sub/${s.id}`,
       brand: s.brand,
       brandName: s.name,
@@ -61,6 +64,23 @@ export function useNotifications() {
       detail: `${cedi(p.from)} → ${cedi(p.to)} since ${new Date(p.sinceDate + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}`,
       href: `/sub/${s.id}`,
       badge: { ios: 'arrow.up.right', android: 'trending_up', tone: 'tomato' },
+    });
+  }
+  // Charged twice (or more) in the last week: one note per group, on its latest charge (K27t).
+  const groups = useChargeGroups();
+  const expenses = useSpending((x) => x.expenses);
+  const weekAgo = new Date(Date.parse(today) - 7 * 86_400_000).toISOString().slice(0, 10);
+  for (const e of expenses) {
+    const g = groups.get(e.id);
+    if (!g || e.date < weekAgo || g.at(-1)!.id !== e.id) continue;
+    notes.push({
+      id: `twice-${e.id}-${g.length}`,
+      when: e.date === today ? 'today' : 'earlier',
+      time: e.date === today ? timeOf(e.at!) : new Date(e.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+      title: `Charged ${g.length === 2 ? 'twice' : `${g.length} times`} at ${e.name}?`,
+      detail: `${chargedAs(e)} at ${timesOf(g)}`,
+      href: `/spend/${e.id}`,
+      badge: { ios: 'doc.on.doc', android: 'content_copy', tone: 'alert' },
     });
   }
   const lastScanAt = useData((d) => d.lastScanAt);

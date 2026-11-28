@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220" fill="none">
+  <!-- subtrack mascot "Stack" · sleepy (quiet: free day, no notifications). Light canvas; the dark canvas version is dark/sleepy.svg.
+       Ink card #151517, blanket and z marks #8F8F8E, card behind #CFCFCD, face #F5F5F2, bar track #4A4A4F, sun #FFD23F. -->
+  <path d="M176 18H194L176 40H194" stroke="#8F8F8E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M152 40H164L152 54H164" stroke="#8F8F8E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="42" y="60" width="136" height="96" rx="22" fill="#CFCFCD"/>
+  <rect x="30" y="76" width="160" height="106" rx="26" fill="#151517"/>
+  <path d="M73 106Q83 116 93 106" stroke="#F5F5F2" stroke-width="8" stroke-linecap="round"/>
+  <path d="M127 106Q137 116 147 106" stroke="#F5F5F2" stroke-width="8" stroke-linecap="round"/>
+  <path d="M94 131H126" stroke="#4A4A4F" stroke-width="12" stroke-linecap="round"/>
+  <path d="M94 131H98" stroke="#FFD23F" stroke-width="12" stroke-linecap="round"/>
+  <rect x="22" y="148" width="176" height="42" rx="18" fill="#8F8F8E"/>
+</svg>

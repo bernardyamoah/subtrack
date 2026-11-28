@@ -36,12 +36,14 @@ export function SafeCard() {
             {over ? 'Over today’s share' : 'Safe to spend today'}
           </Text>
           {safe ? (
+            // One line always: the figure never wraps ("GH₵" over "1,007"); the quiet "of …" gives way first.
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-              <Text variant="heading" color={over ? c.danger : c.ink}>
+              <Text variant="heading" color={over ? c.danger : c.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flexShrink: 0, maxWidth: '100%' }}>
                 {cedi(Math.abs(safe.left))}
               </Text>
-              {!over && (
-                <Text variant="caption" soft>
+              {/* Nothing spent yet: "of" would only repeat the figure. */}
+              {!over && safe.left !== safe.perDay && (
+                <Text variant="caption" soft numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flexShrink: 1 }}>
                   of {cedi(safe.perDay)}
                 </Text>
               )}

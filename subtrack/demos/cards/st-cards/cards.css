@@ -1,0 +1,84 @@
+/* The four "What it does" card pictures. One look for the set, from
+   subtrack.pen (Mood A, light and dark). Each picture sits on the card's own
+   white surface, so the stage is transparent. */
+.stc {
+  & .ss-stage {
+    --paper: #fff4e0;
+    --paper-2: #fbe7c6;
+    --white: #ffffff;
+    --ink: #1e1712;
+    --ink-soft: #6b5e52;
+    --line: #1e1712;
+    --shadow: #1e1712;
+    --solid: #1e1712;
+    --on-accent: #1e1712;
+    --sun: #ffd23f;
+    --tomato: #ff5a36;
+    --mint: #3ddc97;
+    --sky: #5bc0eb;
+    --bubble-in: #f1ece6;
+    --bw: 2px;
+    --sh: 0 4px 0 var(--shadow);
+    --sh-sm: 0 3px 0 var(--shadow);
+    --r-sm: 14px;
+    --r-md: 20px;
+    --display: 'Nunito', system-ui, sans-serif;
+    --body: 'DM Sans', system-ui, sans-serif;
+    --arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
+    --travel: cubic-bezier(0.45, 0, 0.1, 1);
+    overflow: hidden;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--body);
+  }
+
+  /* A small sticker: the chip every card uses for a result */
+  .stc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+    box-shadow: var(--sh-sm);
+    font: 800 14px/1 var(--body);
+    white-space: nowrap;
+    color: var(--ink);
+  }
+  .stc-chip[data-tone='sun'] { background: var(--sun); color: var(--on-accent); }
+
+  /* Things that arrive: hidden at rest, then in from just above, whole */
+  .stc-in {
+    opacity: 0;
+    translate: 0 -8px;
+    transition: opacity 420ms var(--arrive), translate 520ms var(--arrive);
+  }
+  .stc-in[data-on] { opacity: 1; translate: 0 0; }
+
+  .stc-logo {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 50%;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .stc .ss-stage {
+    --paper: #121214;
+    --paper-2: #26262b;
+    --white: #1c1c1f;
+    --ink: #f5f5f2;
+    --ink-soft: #c2c2ca;
+    --line: #3a3a40;
+    --shadow: #000000;
+    --solid: #0b0b0d;
+    --bubble-in: #2b2930;
+  }
+  .stc .stc-chip[data-tone='sun'] { border-color: #1e1712; }
+}

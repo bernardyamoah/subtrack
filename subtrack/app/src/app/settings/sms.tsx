@@ -11,8 +11,9 @@ import { SettingsScreen } from '@/components/settings-screen';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
-import { sourceLabels } from '@/data/brands';
+import { sendersFor, sourceLabels } from '@/data/brands';
 import { updateSettings, useSettings } from '@/data/settings';
+import { country } from '@/domain/currency';
 import { loadInbox } from '@/data/sms-inbox';
 import { sourceForSender } from '@/domain/sms-parser';
 import { agoLabel, sendTest, useShortcutLast, whenLabel } from '@/lib/shortcut';
@@ -21,18 +22,8 @@ import type { PaymentSource } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
 import { accent, radius } from '@/theme/tokens';
 
-const senders: { id: PaymentSource; name: string }[] = [
-  { id: 'mtnmomo', name: 'MTN MoMo' },
-  { id: 'telecelcash', name: 'Telecel Cash' },
-  { id: 'atmoney', name: 'AT Money' },
-  { id: 'ecobank', name: 'Ecobank' },
-  { id: 'gcb', name: 'GCB' },
-  { id: 'stanbic', name: 'Stanbic' },
-  { id: 'absa', name: 'Absa' },
-  { id: 'fidelity', name: 'Fidelity' },
-  { id: 'calbank', name: 'CalBank' },
-  { id: 'stanchart', name: 'Standard Chartered' },
-];
+/** The senders read where you are, by name ("MTN MoMo", "Ecobank"). */
+const sendersIn = (country: string) => sendersFor(country).map((id) => ({ id, name: sourceLabels[id].replace(/ card$/, '') }));
 
 /** The status card's one action (DESIGN.md › InkCard on a settings sub-page): a sun button inside the card. */
 function CardAction({ label, onPress }: { label: string; onPress: () => void }) {
@@ -111,7 +102,10 @@ function InboxSettings() {
   const { c } = useTheme();
   const s = useSettings();
   const [asking, setAsking] = useState(false);
-  const on = senders.filter((x) => s.senders[x.id]).length;
+  const senders = sendersIn(s.country);
+  // A sender added in an update isn't in your saved settings yet: it's read until you turn it off.
+  const reads = (id: PaymentSource) => s.senders[id] !== false;
+  const on = senders.filter((x) => reads(x.id)).length;
   const last = useData((d) => d.lastSyncAt ?? d.lastScanAt);
   const checked = last ? `Checked ${new Date(last).toLocaleString('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Not checked yet';
   const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
@@ -140,13 +134,15 @@ function InboxSettings() {
           </Text>
         </View>
       </InkCard>
-      <Section title="Senders we read">
-        <View style={group}>
-          {senders.map((x, i) => (
-            <Row key={x.id} first={!i} lead={<BrandIcon slug={x.id} size={36} />} label={x.name} right={<Toggle value={s.senders[x.id]} onChange={(v) => updateSettings({ senders: { ...s.senders, [x.id]: v } })} label={`Read ${x.name} alerts`} />} />
-          ))}
-        </View>
-      </Section>
+      {senders.length > 0 && (
+        <Section title={`Senders we read in ${country(s.country).name}`}>
+          <View style={group}>
+            {senders.map((x, i) => (
+              <Row key={x.id} first={!i} lead={<BrandIcon slug={x.id} size={36} />} label={x.name} right={<Toggle value={reads(x.id)} onChange={(v) => updateSettings({ senders: { ...s.senders, [x.id]: v } })} label={`Read ${x.name} alerts`} />} />
+            ))}
+          </View>
+        </Section>
+      )}
       {/* Some phones (OnePlus, Oppo, Xiaomi…) stop an app that's swiped away, and a stopped app hears no texts until it's opened again. */}
       <View style={group}>
         <Row first lead={null} label="Background activity" value="Phone settings" onPress={() => Linking.openSettings()} />

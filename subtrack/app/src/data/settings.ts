@@ -27,7 +27,7 @@ const useSettingsStore = create<Settings>()(
   persist(
     (): Settings => ({
       sms: true,
-      senders: { mtnmomo: true, telecelcash: true, atmoney: true, ecobank: true, gcb: true, stanbic: true, absa: true, fidelity: true, calbank: true, stanchart: true, gmail: true },
+      senders: { mtnmomo: true, telecelcash: true, atmoney: true, ecobank: true, gcb: true, stanbic: true, absa: true, fidelity: true, calbank: true, stanchart: true, mpesa: true, airtelmoney: true, orangemoney: true, moovmoney: true, tigopesa: true, gtbank: true, accessbank: true, zenith: true, firstbank: true, uba: true, unionbank: true, hdfc: true, icici: true, sbi: true, axis: true, kotak: true, bob: true, pnb: true, canara: true, idfc: true, yesbank: true, indusind: true, paytm: true, phonepe: true, gmail: true },
       // Not connected until the person connects it (onboarding or Settings).
       usdInCedis: true,
       trials: true,

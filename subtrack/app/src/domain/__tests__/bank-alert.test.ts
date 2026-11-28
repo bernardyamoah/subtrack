@@ -40,7 +40,7 @@ test('a credit alert is not a payment, and the balance is never the amount', () 
 });
 
 test('the payee is the words before the references', () => {
-  assert.equal(payeeOf('POS PURCHASE SHOPRITE ACCRA MALL/REF:12345'), 'POS PURCHASE SHOPRITE ACCRA MALL');
+  assert.equal(payeeOf('POS PURCHASE SHOPRITE ACCRA MALL/REF:12345'), 'SHOPRITE ACCRA MALL');
   assert.equal(payeeOf('NETFLIX.COM 4471 REF 99'), 'NETFLIX.COM');
   assert.equal(payeeOf('233200000000/123'), undefined);
 });

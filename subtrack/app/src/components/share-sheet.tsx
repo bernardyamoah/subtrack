@@ -4,9 +4,9 @@ import Animated from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { ItemsReceipt } from '@/components/items-receipt';
-import { SubReceipt, SummaryReceipt, type OnCanvas, type PaperTone, type Paging, type ReceiptRef } from '@/components/receipt';
+import { money, SubReceipt, SummaryReceipt, type OnCanvas, type PaperTone, type Paging, type ReceiptRef } from '@/components/receipt';
 import { PagePager, useReceiptPages } from '@/components/receipt-pages';
-import { Printer, usePrint } from '@/components/receipt-printer';
+import { Printer, PRINTER, SlotShade, usePrint } from '@/components/receipt-printer';
 import { Scaled } from '@/components/scaled';
 import { Segmented } from '@/components/segmented';
 import { Sheet } from '@/components/sheet';
@@ -17,9 +17,11 @@ import { useCategories, useExpenses } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { setPrefs, usePrefs } from '@/data/prefs';
 import { useToday } from '@/data/today';
-import { pageFile } from '@/domain/receipt-pages';
-import { inMonth, monthOf } from '@/domain/spending';
+import { isMasked, monthlyEquivalent, shownAs } from '@/domain/money';
+import { PAGE_GEOMETRY, pageFile } from '@/domain/receipt-pages';
+import { inMonth, monthOf, total } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
+import { printerSound } from '@/lib/printer-sound';
 import { saveReceipts, shareReceipts } from '@/lib/share-receipt';
 import { useTheme } from '@/theme/theme';
 import { layout, radius, space } from '@/theme/tokens';
@@ -32,6 +34,7 @@ const PAGE: Record<PaperTone, string> = { paper: '#F2F2F0', ink: '#0E0E10' };
 // K62/K65 panel height, kept within half the screen on a short phone.
 const PREVIEW_H = 426;
 const RECEIPT_W = 360;
+const PRINTER_TOP = 12;
 const web = process.env.EXPO_OS === 'web';
 
 const monthLabel = (key: string, o: Intl.DateTimeFormatOptions) => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
@@ -59,6 +62,8 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const expenses = useExpenses();
   const categories = useCategories();
   const [tab, setTab] = useState<Tab>(initial === 'spending' ? 'Spending' : 'Subscriptions');
+  // The receipt on show. A switch moves the control at once; the receipt follows when the old paper has faded out.
+  const [shown, setShown] = useState<Tab>(tab);
   const [paper, setPaper] = useState<PaperTone>('paper');
   const [busy, setBusy] = useState<'save' | 'share' | null>(null);
   const ref = useRef<ReceiptRef>(null);
@@ -68,14 +73,14 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const longMonth = monthLabel(key, { month: 'long', year: 'numeric' });
   const thisMonth = monthLabel(monthOf(today), { month: 'long', year: 'numeric' });
   const list = inMonth(expenses, key);
-  const spending = !sub && tab === 'Spending';
+  const spending = !sub && shown === 'Spending';
   const empty = sub ? false : spending ? !list.length : !subs.length;
   const heading = sub ? `Share ${sub.name}` : `Share ${monthLabel(key, { month: 'long' })}`;
   const file = sub ? `subtrack-${sub.brand}.png` : spending ? `subtrack-spending-${key}.png` : `subtrack-${thisMonth.replace(' ', '-').toLowerCase()}.png`;
 
   // K64: the receipt is measured from its real layout (the copy out of sight), then cut into pages of at most
   // 800 dp. A receipt that fits stays one image. Paper and Ink lay out the same, so only these start it over.
-  const pagesKey = [sub ? `sub:${sub.id}` : tab, style ?? '', key, list.length, subs.length, today].join('|');
+  const pagesKey = [sub ? `sub:${sub.id}` : shown, style ?? '', key, list.length, subs.length, today].join('|');
   const { measure, cuts, onPageHeight } = useReceiptPages(pagesKey);
   // P06/P07: a receipt longer than one page is saved as pages, or as one long image if the person picks that.
   const long = (cuts?.length ?? 1) > 1;
@@ -84,26 +89,56 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
 
   const panelW = Math.min(screenW, layout.maxWidth + 40) - space.gutter * 2;
   const panelH = Math.min(PREVIEW_H, Math.round(screenH * 0.5));
-  // One image: fits the panel's width and scrolls inside it when long. Pages: the tallest fits the panel's height
+  // One image: fits the panel's width and scrolls inside it when long. Pages: the tallest fits under the printer
   // with the dots under it, and every page shares that scale.
   const scale = Math.min(0.72, (panelW - 48) / RECEIPT_W);
+  // P printer (the site's): drawn at the receipt's scale, 12 from the panel's top, so the two read as one picture.
+  // The paper shows from the slot's top edge down; above it, it is inside the printer.
+  const printerLeft = (panelW - PRINTER.w * scale) / 2;
+  const slotTop = PRINTER_TOP + (PRINTER.h - PRINTER.lip) * scale;
+  const lip = PRINTER.lip * scale;
   const tallest = cuts ? Math.max(...cuts.map((p) => p.height)) : 1;
-  const pageScale = Math.min(0.72, (panelH - 24 - 18) / tallest);
+  const pageScale = Math.min(0.72, (panelH - slotTop - lip - 30) / tallest);
+  // The paper is 300 wide on a Till roll, 320 on a Statement; pages are drawn smaller, so their slot is narrower.
+  const paperW = (style === 'statement' ? 320 : 300) * ((multi ? pageScale : scale) / scale);
+  const slot = Math.min(PRINTER.slot, paperW + 20);
   // Dark: the preview drops the page colour, as on K63 dark; the saved images keep it.
   const dark = mode === 'dark';
   const panelBg = empty ? c.fill : dark ? c.canvas : PAGE[paper];
-  const onScreen: OnCanvas | undefined = dark ? { page: c.canvas, edge: c.heroLine } : undefined;
+  // On screen the page is clear, so the paper alone comes out of the slot; the panel is the page colour. The hanging
+  // page has a straight top. The saved images keep their page colour.
+  const onScreen: OnCanvas = { page: 'transparent', holes: panelBg, edge: dark ? c.heroLine : undefined };
+  const hung: OnCanvas = { ...onScreen, hang: true };
 
-  // P printer: the first page feeds up out of the panel's floor once per open. Pages hang 12 from the top; one image
-  // sits centred (8 in when it is taller than the panel). The printer is never in the captured views.
-  // One long image is taller than the panel, so it starts 8 in.
-  const singleH = !multi && cuts ? (long ? Infinity : cuts[0].height * scale) : 0;
-  const restTop = multi ? 12 : Math.max(8, (panelH - singleH) / 2);
-  const print = usePrint({ ready: !empty && cuts !== null, restTop, panelH });
+  // The paper's view starts its clear top margin above the slot, so the paper itself starts at the slot. Under the
+  // paper: the clear bottom margin and, on a Till roll page, its "1 / 2" (which fades in with the dots).
+  const hangScale = multi ? pageScale : scale;
+  const shift = PAGE_GEOMETRY.tillroll.margin * hangScale;
+  const g = PAGE_GEOMETRY.tillroll;
+  const tail = (style === 'statement' ? PAGE_GEOMETRY.statement.margin : g.margin + (multi ? g.markerGap + g.markerLine : 0)) * hangScale;
+  const print = usePrint({ ready: !empty && cuts !== null, layoutKey: `${pagesKey}|${multi ? count : 'one'}`, shift, tail });
   const pick = <T,>(set: (v: T) => void) => (v: T) => {
     print.finish();
     set(v);
   };
+  // Another receipt prints again, as the site's style switch does. Paper / Ink and Split only jump to the end.
+  const pickTab = (v: Tab) => {
+    setTab(v);
+    print.reprint(() => setShown(v));
+  };
+  // The printer's speaker, as on the site: off until turned on, remembered; turning it on prints again to be heard.
+  const [soundOn, setSoundOn] = useState(printerSound.on);
+  const toggleSound = () => {
+    const next = !printerSound.on;
+    printerSound.set(next);
+    setSoundOn(next);
+    if (next) print.replayIfDone();
+  };
+
+  // What the printer's screen says: the receipt's name and its figure.
+  const { mark, suffix } = shownAs();
+  const shownFigure = sub ? chargeSummary(sub, today).paid : spending ? total(list) : subs.reduce((n, s) => n + monthlyEquivalent(s), 0);
+  const screenTitle = sub ? sub.name : spending ? longMonth : thisMonth;
 
   const receipt = (r?: Ref<ReceiptRef>, paging?: Paging, onCanvas?: OnCanvas) => {
     if (sub) {
@@ -180,42 +215,71 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
         {heading}
       </Text>
 
-      {!sub && <Segmented options={TABS} value={tab} fill onChange={pick(setTab)} />}
+      {!sub && <Segmented options={TABS} value={tab} fill onChange={pickTab} />}
 
-      {/* The preview is the image: what you see is exactly what gets saved. */}
+      {/* The preview is the image: what you see is exactly what gets saved, apart from the printer on top. */}
       {/* Any touch on the preview (a tap, a swipe of the pager, a scroll) jumps the print to its end. */}
-      <View onTouchStart={print.showPrinter ? print.finish : undefined} style={{ height: panelH, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: panelBg }}>
+      <View onTouchStart={print.busy ? print.finish : undefined} style={{ height: panelH, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: panelBg }}>
         {empty ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
             <Text variant="body" soft style={{ textAlign: 'center' }}>
               {spending ? `Nothing spent in ${monthLabel(key, { month: 'long' })}` : 'No subscriptions yet'}
             </Text>
           </View>
-        ) : multi && cuts ? (
-          <PagePager
-            count={count}
-            width={panelW}
-            height={panelH}
-            pageWidth={RECEIPT_W}
-            scale={pageScale}
-            resetKey={`${pagesKey}:${count}`}
-            label={(i) => `${heading} preview, page ${i + 1} of ${count}`}
-            renderPage={(i) => receipt(undefined, { page: cuts[i] }, onScreen)}
-            onDark={dark || paper === 'ink'}
-            firstStyle={print.paper}
-            extrasStyle={print.extras}
-          />
         ) : (
-          // Hidden for the frame or two until the receipt is measured, so a long one never flashes whole.
-          <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={{ opacity: cuts ? 1 : 0 }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 }}>
-            <Animated.View accessible accessibilityRole="image" accessibilityLabel={`${heading} preview`} style={print.paper}>
-              <Scaled width={RECEIPT_W} scale={scale}>
-                {receipt(undefined, undefined, onScreen)}
-              </Scaled>
-            </Animated.View>
-          </ScrollView>
+          <>
+            <View style={{ position: 'absolute', top: PRINTER_TOP, left: printerLeft }}>
+              <Printer
+                scale={scale}
+                slot={slot}
+                stage={print.stage}
+                title={screenTitle}
+                mark={mark}
+                after={!!suffix}
+                figure={isMasked() ? '••••' : money(shownFigure)}
+                adding={sub ? 'Adding up your payments…' : undefined}
+                onReplay={print.replay ? () => print.reprint() : undefined}
+                sound={print.replay && printerSound.supported ? { on: soundOn, onToggle: toggleSound } : undefined}
+              />
+            </View>
+            {/* The window the paper comes out into: from the slot's top edge down, clipped above it. */}
+            <View style={{ position: 'absolute', top: slotTop, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
+              {multi && cuts ? (
+                <PagePager
+                  count={count}
+                  width={panelW}
+                  height={panelH - slotTop}
+                  pageWidth={RECEIPT_W}
+                  scale={pageScale}
+                  resetKey={`${pagesKey}:${count}`}
+                  label={(i) => `${heading} preview, page ${i + 1} of ${count}`}
+                  renderPage={(i) => receipt(undefined, { page: cuts[i] }, i === 0 ? { ...hung, markerStyle: print.extras } : onScreen)}
+                  onDark={dark || paper === 'ink'}
+                  firstStyle={print.paper}
+                  extrasStyle={print.extras}
+                  hang={{ first: shift, rest: lip }}
+                  onFirstLayout={print.onPaperLayout}
+                />
+              ) : (
+                // Hidden for the frame or two until the receipt is measured, so a long one never flashes whole.
+                <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={{ flex: 1, opacity: cuts ? 1 : 0 }} contentContainerStyle={{ alignItems: 'center', paddingBottom: 8 }}>
+                  <Animated.View
+                    key={`${pagesKey}|one`}
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel={`${heading} preview`}
+                    onLayout={print.onPaperLayout}
+                    style={[{ marginTop: -shift }, print.paper]}>
+                    <Scaled width={RECEIPT_W} scale={scale}>
+                      {receipt(undefined, undefined, hung)}
+                    </Scaled>
+                  </Animated.View>
+                </ScrollView>
+              )}
+              <SlotShade scale={scale} slot={slot} printerLeft={printerLeft} />
+            </View>
+          </>
         )}
-        {!empty && print.showPrinter && <Printer style={print.printer} floor={panelBg} />}
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>

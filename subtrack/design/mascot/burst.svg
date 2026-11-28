@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="64" height="64" fill="none">
+  <!-- NOT USED. Bernard chose the plain danger chip for price rises (21 Nov 2026); this seal is kept for reference only.
+       subtrack burst · the price-rise seal. Twelve soft scallops, flat, upright, no outline.
+       The label ("+17%") is set by the app on top: Geist 600, tabular numbers, 11 px at 48, 12 px at 56, 14 px at 64.
+       Smallest size is 48: below that the label drops under 11 px.
+       On canvas or surface, light: fill dangerSoft #FCE8E8, label danger #C3373B.
+       On canvas or surface, dark:  fill dangerSoft #3A1C1E, label danger #FF6369.
+       On the ink card: fill heroFill #26262A (dark #2C2C31), label heroDanger #FF7A7E. -->
+  <path d="M50 7A13 13 0 0 1 71.5 12.76A13 13 0 0 1 87.24 28.5A13 13 0 0 1 93 50A13 13 0 0 1 87.24 71.5A13 13 0 0 1 71.5 87.24A13 13 0 0 1 50 93A13 13 0 0 1 28.5 87.24A13 13 0 0 1 12.76 71.5A13 13 0 0 1 7 50A13 13 0 0 1 12.76 28.5A13 13 0 0 1 28.5 12.76A13 13 0 0 1 50 7Z" fill="#FCE8E8"/>
+</svg>

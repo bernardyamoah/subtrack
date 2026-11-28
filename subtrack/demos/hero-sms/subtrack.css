@@ -1,0 +1,330 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=DM+Sans:opsz,wght@9..40,500;9..40,800&family=Roboto:wght@400;500&display=swap');
+
+/* subtrack's brand, read from subtrack.pen (Mood A variables and 12 Home).
+   Everything is scoped here. */
+.st {
+  & .ss-stage {
+    --paper: #fff4e0;
+    --white: #ffffff;
+    --ink: #1e1712;
+    --ink-soft: #6b5e52;
+    --line: #1e1712;
+    --shadow: #1e1712;
+    --solid: #1e1712;
+    --on-accent: #1e1712;
+    --frame: #1e1712;
+    --sun: #ffd23f;
+    --tomato: #ff5a36;
+    --sky: #5bc0eb;
+    --grape: #8b5cf6;
+    --bubble: #ff9ec7;
+    --navy: #0e1b4d;
+    --bw: 2px;
+    --sh: 0 4px 0 var(--shadow);
+    --r-sm: 14px;
+    --r-md: 20px;
+    --r-lg: 26px;
+    --display: 'Nunito', system-ui, sans-serif;
+    --body: 'DM Sans', system-ui, sans-serif;
+    --ss-ink-3: rgba(30, 23, 18, 0.14);
+    --ss-ink-4: rgba(30, 23, 18, 0.2);
+    overflow: hidden;
+    background: transparent;
+    color: var(--ink);
+  }
+
+  /* The phone hangs from the top of the stage and runs off the bottom,
+     outlined and dropped on a hard shadow like every subtrack object */
+  .st-phone {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    translate: -50% 0;
+    background: var(--frame);
+    box-shadow: 0 8px 0 var(--shadow);
+  }
+  .st-phone .ss-phone__glass { background: var(--frame); }
+  .st-phone .ss-phone__screen { background: var(--paper); color: var(--ink); }
+  .st-phone .ss-phone__status { color: var(--ink); }
+
+  /* Drawn at subtrack.pen's 390pt and zoomed to the Pixel's 412pt */
+  .st-home {
+    zoom: 1.0564;
+    font-family: var(--body);
+  }
+
+  /* ---- Top: greeting and month, two round buttons ---- */
+  .st-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 68px;
+    padding: 0 20px;
+  }
+  .st-greeting { display: flex; flex-direction: column; gap: 9px; }
+  .st-month-name { font: 900 22px/30px var(--display); }
+  .st-actions { display: flex; gap: 8px; }
+  .st-round {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    flex: none;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 50%;
+    background: var(--white);
+  }
+  .st-round__dot {
+    position: absolute;
+    top: 8px;
+    right: 9px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--tomato);
+  }
+
+  .st-content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 6px 20px 0;
+  }
+
+  /* ---- This month: the one sun block, a sticker tilted 2° ---- */
+  .st-hero {
+    position: relative;
+    height: 178px;
+    margin-top: 4px;
+    overflow: hidden;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--sun);
+    box-shadow: var(--sh);
+    color: var(--on-accent);
+    rotate: 2deg;
+  }
+  .st-notes { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+  .st-note { position: absolute; height: auto; transform-origin: 0 0; pointer-events: none; }
+  .st-hero__copy {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .st-hero__label { font: 800 13px/17px var(--body); }
+  .st-hero__total { font: 900 38px/1.15 var(--display); font-variant-numeric: tabular-nums; }
+  .st-hero__pill {
+    margin-top: 4px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--solid);
+    color: var(--sun);
+    font: 800 12px/17px var(--body);
+
+  }
+
+  /* ---- Action tiles: icons real, labels as bars, running off the right ---- */
+  .st-tiles { display: flex; gap: 10px; margin-right: -60px; }
+  .st-tile {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 76px;
+    height: 76px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--white);
+    box-shadow: var(--sh);
+  }
+  .st-tile__chip {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 10px;
+    color: var(--on-accent);
+  }
+  .st-tile__chip[data-tone='sun'] { background: var(--sun); }
+  .st-tile__chip[data-tone='sky'] { background: var(--sky); }
+  .st-tile__chip[data-tone='bubble'] { background: var(--bubble); }
+  .st-tile__chip[data-tone='grape'] { background: var(--grape); }
+  .st-tile__count {
+    position: absolute;
+    top: -8px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 999px;
+    background: var(--tomato);
+    color: #fff;
+    font: 900 11px/1 var(--display);
+  }
+
+  /* ---- Coming up ---- */
+  .st-all { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+  .st-all__title { font: 900 20px/27px var(--display); }
+  .st-sort {
+    display: grid;
+    place-items: center;
+    height: 29px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+  }
+
+  .st-list { display: flex; flex-direction: column; gap: 10px; }
+  /* The new row brings its own gap, so the room it opens is row plus gap */
+  .st-list .ss-collapse { margin-top: -10px; }
+  .st-new { padding-top: 10px; }
+
+  .st-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 70px;
+    padding: 0 14px 0 12px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--white);
+    box-shadow: var(--sh);
+  }
+  .st-row { will-change: transform; }
+  .st-row[data-tone='navy'] { background: var(--navy); color: #fff; }
+  .st-row__logo {
+    width: 46px;
+    height: 46px;
+    flex: none;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: var(--r-sm);
+  }
+  .st-row__meta, .st-row__right { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .st-row__meta { flex: 1; }
+  .st-row__right { align-items: flex-end; }
+  .st-row__name, .st-row__amount { font: 900 17px/23px var(--display); white-space: nowrap; }
+  .st-row__detail { font: 500 13px/17px var(--body); color: var(--ink-soft); white-space: nowrap; }
+  .st-row__due { font: 800 12px/16px var(--body); color: var(--ink-soft); white-space: nowrap; }
+  .st-row[data-tone='navy'] .st-row__detail { color: rgba(255, 255, 255, 0.8); }
+  .st-row[data-tone='navy'] .st-row__due { color: #ffe27a; }
+  .st-row[data-tone='soon'] .st-row__due { color: var(--tomato); }
+  .st-row__amount[data-hide] { visibility: hidden; }
+
+  /* ---- The text: Android's own heads-up, not a subtrack object ---- */
+  .st-sms.ss-notification {
+    top: 52px;
+    margin: 0 12px;
+    padding: 16px 18px 16px 16px;
+    gap: 14px;
+    border-radius: 26px;
+    background: #f4f1ee;
+    backdrop-filter: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12), 0 10px 28px rgba(0, 0, 0, 0.16);
+    color: #1f1b16;
+    font-family: 'Roboto', system-ui, sans-serif;
+    transition: transform 520ms cubic-bezier(0.45, 0, 0.1, 1), opacity 260ms ease;
+    animation: none;
+  }
+  .st-sms .ss-notification__icon { width: 40px; height: 40px; border-radius: 50%; }
+  .st-sms .ss-notification__text { font-size: 15px; line-height: 20px; letter-spacing: 0.01em; }
+  .st-sms .ss-notification__title { font-weight: 500; }
+  .st-sms .ss-notification__time { color: #5f5b56; }
+  .st-sms .ss-notification__body { color: #4b4743; }
+  .st-sms__amount { color: #1f1b16; font-weight: 500; transition: opacity 200ms ease; }
+  .st-sms__amount[data-gone] { opacity: 0; }
+
+  /* Mounted throughout so it never pops: off above the screen, dropped in, then away */
+  .st-sms[data-state='off'], .st-sms[data-state='out'] { transform: translateY(-110px); opacity: 0; }
+  /* Waiting off screen it is not drawn at all */
+  .st-sms[data-state='off'] { visibility: hidden; }
+  /* Leaving, it lifts and fades as Android's heads-up does; it is gone before it would cross the screen's top */
+  .st-sms[data-state='out'] { visibility: hidden; transition: transform 420ms cubic-bezier(0.45, 0, 0.1, 1), opacity 220ms ease 80ms, visibility 0s 420ms; }
+  .st-sms[data-state='in'] { transform: translateY(0); }
+
+  /* ---- The amount in flight: a sun chip that settles into the row's figure ---- */
+  .st-fly { z-index: 3; }
+  .st-chip { display: block; position: relative; }
+  .st-chip__inner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    padding: 3px 10px;
+    translate: -50% -50%;
+    border: var(--bw) solid var(--line);
+    border-radius: 999px;
+    background: var(--sun);
+    box-shadow: 0 3px 0 var(--shadow);
+    font: 900 17px/23px var(--display);
+    white-space: nowrap;
+    color: var(--on-accent);
+    transition: background-color 280ms ease 480ms, border-color 280ms ease 480ms, box-shadow 280ms ease 480ms, padding 280ms ease 480ms;
+  }
+  .st-fly[data-go] .st-chip__inner {
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: 0 0 0 transparent;
+  }
+
+  /* ---- Sleep: the screen goes dark and wakes, the loop's only reset ---- */
+  .st-phone .ss-phone__screen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 340ms ease;
+  }
+  .st-phone[data-asleep] .ss-phone__screen::after { opacity: 1; }
+}
+
+/* The phone column draws the phone smaller, so its smallest type steps up to stay readable */
+.st .ss-stage[data-layout='compact'] {
+  & .st-row__due, & .st-row__detail { font-size: 14px; line-height: 18px; }
+  & .st-sms .ss-notification__time { font-size: 14px; }
+  & .st-hero__pill { font-size: 13px; }
+}
+
+/* Dark, from subtrack.pen's dark values. The sun card keeps ink text in both
+   modes; the phone's frame takes the dark line colour so it holds its edge. */
+@media (prefers-color-scheme: dark) {
+  .st .ss-stage {
+    --paper: #121214;
+    --white: #1c1c1f;
+    --ink: #f5f5f2;
+    --ink-soft: #c2c2ca;
+    --line: #3a3a40;
+    --shadow: #000000;
+    --solid: #0b0b0d;
+    --frame: #3a3a40;
+    --ss-ink-3: rgba(245, 245, 242, 0.14);
+    --ss-ink-4: rgba(245, 245, 242, 0.2);
+  }
+  .st .st-hero { border-color: #1e1712; }
+  .st .st-sms.ss-notification { background: #2b2930; color: #e6e1e5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.5); }
+  .st .st-sms .ss-notification__time, .st .st-sms .ss-notification__body { color: #cac4d0; }
+  .st .st-sms__amount { color: #e6e1e5; }
+  .st .st-tile__count { border-color: var(--paper); }
+}

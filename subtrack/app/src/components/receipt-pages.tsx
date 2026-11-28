@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Platform, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Platform, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { useReducedMotion, type useAnimatedStyle } from 'react-native-reanimated';
 
 import type { DocShape, Measure } from '@/components/receipt';
@@ -7,7 +7,7 @@ import { Scaled } from '@/components/scaled';
 import { PAGE_BUDGET, paginate, type ReceiptMeasure } from '@/domain/receipt-pages';
 import { useTheme } from '@/theme/theme';
 
-type Store = { sizes: Map<string, number>; shape: DocShape | null; last: string; timer: ReturnType<typeof setTimeout> | null };
+type Store = { sizes: Map<string, number>; shape: DocShape | null; timer: ReturnType<typeof setTimeout> | null };
 
 // K64 Long receipts split into pages: the measuring hook and the K65 preview pager.
 
@@ -35,7 +35,7 @@ export function useReceiptPages(resetKey: string) {
       if (!st) {
         // Keep a few: a copy still unmounting may report to its old key, and must not wipe the new one.
         if (stores.current.size >= 8) stores.current.delete(stores.current.keys().next().value as string);
-        st = { sizes: new Map(), shape: null, last: '', timer: null };
+        st = { sizes: new Map(), shape: null, timer: null };
         stores.current.set(resetKey, st);
       }
       return st;
@@ -72,9 +72,9 @@ export function useReceiptPages(resetKey: string) {
       }
       const m: ReceiptMeasure = { kind: shape.kind, single, head, cols, sections, end, stub };
       const sig = JSON.stringify(m);
-      if (sig === store.last) return;
-      store.last = sig;
-      setMeasured({ key: resetKey, m });
+      // Back on a receipt measured before (Spending, then Subscriptions again): its sizes are unchanged, but it is
+      // not the one on show, so it must still be set. The same measurement on show keeps its state.
+      setMeasured((prev) => (prev?.key === resetKey && JSON.stringify(prev.m) === sig ? prev : { key: resetKey, m }));
     };
     const schedule = () => {
       const st = storeOf();
@@ -129,11 +129,20 @@ export function PagePager({
   onDark,
   firstStyle,
   extrasStyle,
+  hang,
+  onFirstLayout,
 }: {
   count: number;
   /** P printer: the first page's feed, and the fade of what comes after it (the next page's peek and the dots). */
   firstStyle?: ReturnType<typeof useAnimatedStyle>;
   extrasStyle?: ReturnType<typeof useAnimatedStyle>;
+  /**
+   * P printer: the pager starts at the printer's slot. The first page hangs from it (`first` above the top: its clear
+   * margin) and the others sit `rest` lower, under the printer's foot.
+   */
+  hang?: { first: number; rest: number };
+  /** The first page's layout, for the print's feed distance. */
+  onFirstLayout?: (e: LayoutChangeEvent) => void;
   /** The panel behind the pages is dark (Ink paper, or the dark theme): the dots switch to light. */
   onDark?: boolean;
   /** The panel's width. */
@@ -183,7 +192,7 @@ export function PagePager({
 
   return (
     // Pages hang from the top, 12 in, so pages of different heights line up; the dots sit under the tallest.
-    <View style={{ height, paddingTop: 12 }}>
+    <View style={{ height, paddingTop: hang ? 0 : 12 }}>
       <ScrollView
         ref={scroller}
         horizontal
@@ -199,7 +208,13 @@ export function PagePager({
         style={[{ flexGrow: 0 }, webSnap]}
         contentContainerStyle={{ paddingHorizontal: side, gap, alignItems: 'flex-start' }}>
         {Array.from({ length: count }, (_, i) => (
-          <Animated.View key={i} accessible accessibilityRole="image" accessibilityLabel={label(i)} style={[{ width: w }, webItem, i === 0 ? firstStyle : extrasStyle]}>
+          <Animated.View
+            key={`${resetKey}:${i}`}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={label(i)}
+            onLayout={i === 0 ? onFirstLayout : undefined}
+            style={[{ width: w, marginTop: hang ? (i === 0 ? -hang.first : hang.rest) : 0 }, webItem, i === 0 ? firstStyle : extrasStyle]}>
             <Scaled width={pageWidth} scale={scale}>
               {renderPage(i)}
             </Scaled>

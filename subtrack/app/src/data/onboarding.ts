@@ -1,4 +1,5 @@
 import { brandForMerchant, isKnownService, sourceLabels } from '@/data/brands';
+import { homePer } from '@/data/fx';
 import { getToday } from '@/data/today';
 import type { Href } from 'expo-router';
 import { PermissionsAndroid } from 'react-native';
@@ -126,7 +127,7 @@ export function runScan({ withMail = true }: { withMail?: boolean } = {}): Findi
     const sub = brandFor(d);
     if (!sub) return void review.push(pendingFor(d, inbox()));
     // The charges it was found from become its history; the first one is when we first saw it.
-    add({ ...sub, since: d.charges[0]?.date, charges: d.charges }, 'sms');
+    add({ ...sub, since: d.charges[0]?.date }, 'sms');
   });
   const gmail = withMail && connected.has('gmail') ? scanMail(mail(), { known: isKnownService, today: getToday() }) : null;
   if (gmail) {
@@ -134,7 +135,7 @@ export function runScan({ withMail = true }: { withMail?: boolean } = {}): Findi
     onlyNew(gmail.detections, sms?.detections ?? [], []).forEach((d) => {
       const sub = brandFor(d);
       if (!sub) return void review.push(mailPending(d, mail()));
-      add({ ...sub, since: d.charges[0]?.date, charges: d.charges }, 'gmail');
+      add({ ...sub, since: d.charges[0]?.date }, 'gmail');
     });
   }
   last = {
@@ -238,9 +239,25 @@ function buildStream(found: Finding[], review: Pending[]): StreamRow[] {
 /**
  * Turns a detection into a subscription when its merchant is a brand we can name for sure.
  * Unknown or ambiguous merchants (e.g. APPLE.COM/BILL) return undefined and aren't listed.
+ * A plan billed in another currency (a dollar Notion receipt) is turned into the home one at today's rate, its
+ * charges too, as Review cards are (`pendingFor`): stored amounts are always in the home currency.
  */
 export function brandFor(d: Detection): Subscription | undefined {
   const b = brandForMerchant(d.merchant);
   if (!b) return undefined;
-  return { id: `${b.slug}-${d.source}`, brand: b.slug, name: b.name, amount: d.amount, cycle: d.cycle, nextCharge: d.nextCharge, source: d.source, sourceLabel: sourceLabels[d.source], category: b.category };
+  const rate = d.currency ? (homePer(d.currency) ?? 0) : 1;
+  const home = (n: number) => (rate ? Math.round(n * rate * 100) / 100 : n);
+  return {
+    id: `${b.slug}-${d.source}`,
+    brand: b.slug,
+    name: b.name,
+    amount: home(d.amount),
+    cycle: d.cycle,
+    nextCharge: d.nextCharge,
+    source: d.source,
+    sourceLabel: sourceLabels[d.source],
+    category: b.category,
+    // The charges it was found from become its history.
+    charges: d.charges.map((c) => ({ ...c, amount: home(c.amount) })),
+  };
 }

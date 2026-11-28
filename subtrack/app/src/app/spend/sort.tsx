@@ -22,7 +22,7 @@ import { categoryOf, fileExpense, fileMany, namePlace, restoreSpending, snapshot
 import { hintFor, noteOf, withNotes } from '@/domain/ai-hint';
 import { cedi } from '@/domain/money';
 import { parseSms } from '@/domain/sms-parser';
-import { idFor, isGateway, titleCase, TO_SORT, type Expense } from '@/domain/spending';
+import { idFor, isGateway, legacyId, titleCase, TO_SORT, type Expense } from '@/domain/spending';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
@@ -92,7 +92,7 @@ export default function ToSort() {
   const message = oneId
     ? inbox().find((m) => {
         const t = parseSms(m.sender, m.body, m.receivedAt);
-        return t && idFor(t) === oneId;
+        return t && (idFor(t) === oneId || legacyId(idFor(t)) === oneId);
       })
     : undefined;
 
@@ -149,7 +149,7 @@ export default function ToSort() {
     const notes = new Map<string, string | undefined>();
     for (const m of inbox()) {
       const t = parseSms(m.sender, m.body, m.receivedAt);
-      if (t) notes.set(idFor(t), noteOf(m.body));
+      if (t) for (const k of [idFor(t), legacyId(idFor(t))]) if (!notes.has(k)) notes.set(k, noteOf(m.body));
     }
     const picks = await askAi(
       askable.slice(0, 60).map((p) => ({

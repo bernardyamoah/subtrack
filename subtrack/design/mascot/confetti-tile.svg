@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10" fill="none">
+  <!-- subtrack confetti · tile, 10 x 10, radius 3. No outline.
+       Colours, picked per piece: sun #FFD23F, ink #151517 (dark #F5F5F2), inkFaint #A1A1A6 (dark #6E6E73). -->
+  <rect width="10" height="10" rx="3" fill="#FFD23F"/>
+</svg>

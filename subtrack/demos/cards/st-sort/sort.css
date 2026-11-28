@@ -1,0 +1,67 @@
+.sts {
+  .sts-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    padding: 0;
+  }
+  .sts-stat { display: flex; flex-direction: column; gap: 6px; }
+  .sts-total { font: 900 40px/1.1 var(--display); white-space: nowrap; }
+  .sts-label { font: 500 14px/1.3 var(--body); color: var(--ink-soft); }
+
+  /* One bar, split by where the money went; each part fills in turn */
+  .sts-bar {
+    display: flex;
+    gap: 3px;
+    height: 18px;
+    padding: 3px;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+  }
+  .sts-seg {
+    flex-basis: 0;
+    border-radius: 999px;
+    transform-origin: left center;
+    scale: 0 1;
+    transition: scale 420ms var(--travel);
+  }
+  .sts-seg[data-on] { scale: 1 1; }
+  .sts-seg[data-tone='mint'], .sts-icon[data-tone='mint'] { background: var(--mint); }
+  .sts-seg[data-tone='tomato'], .sts-icon[data-tone='tomato'] { background: var(--tomato); }
+  .sts-seg[data-tone='sky'], .sts-icon[data-tone='sky'] { background: var(--sky); }
+  .sts-seg[data-tone='sun'], .sts-icon[data-tone='sun'] { background: var(--sun); }
+
+  .sts-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+  .sts-cat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    opacity: 0.35;
+    transition: opacity 300ms ease;
+  }
+  .sts-cat[data-on] { opacity: 1; }
+  .sts-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--line);
+    border-radius: 8px;
+    color: var(--on-accent);
+  }
+  .sts-name { flex: 1; min-width: 0; font: 800 13px/1.3 var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sts-amount { font: 800 13px/1.3 var(--body); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+  .ss-stage[data-layout='compact'] {
+    & .sts-total { font-size: 34px; }
+    & .sts-legend { grid-template-columns: 1fr; gap: 6px; }
+  }
+}

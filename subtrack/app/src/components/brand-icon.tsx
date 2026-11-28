@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { brandImages, type BrandSlug } from '@/data/brand-images';
 import { Text } from '@/components/text';
+import { vendorFor } from '@/domain/vendors';
 import { useTheme } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
@@ -15,14 +16,23 @@ const placeholders = {
 
 /** 10 at the 36 px row size, scaled for other sizes; 5 at the calendar's 16 px. */
 // Names people type for a custom subscription that mean a brand we have art for.
-const aliases: Record<string, BrandSlug> = { mtn: 'mtnmomo', momo: 'mtnmomo', mtnmomo: 'mtnmomo', vodafone: 'telecel', vodafonecash: 'telecelcash' };
+const aliases: Record<string, BrandSlug> = { mtn: 'mtnmomo', momo: 'mtnmomo', mtnmomo: 'mtnmomo', vodafone: 'telecel', vodafonecash: 'telecelcash', tcash: 'telecelcash' };
 
-/** The artwork for a slug, or for a custom subscription whose name matches a brand ("Mtn" gets the MTN MoMo logo). */
+/**
+ * The artwork for a slug, or for a name: a custom subscription that matches a brand ("Mtn" gets
+ * the MTN MoMo logo), or a shop, bank or gateway in the vendor glossary ("Melcom Spintex").
+ */
 function resolve(slug: string, label?: string): string {
   if (slug in brandImages || slug in placeholders || !label) return slug;
   const key = label.toLowerCase().replace(/[^a-z0-9]/g, '');
   const first = label.toLowerCase().split(/\s+/)[0].replace(/[^a-z0-9]/g, '');
-  return aliases[key] ?? (key in brandImages ? key : aliases[first] ?? slug);
+  return aliases[key] ?? (key in brandImages ? key : (aliases[first] ?? vendorFor(label)?.slug ?? slug));
+}
+
+/** True when a slug, or the name beside it, has a logo to show (not just an initial). */
+export function hasLogo(slug: string | undefined, label?: string) {
+  const s = resolve(slug ?? '', label);
+  return s in brandImages || s in placeholders;
 }
 
 const cornerFor = (size: number) => (size <= 20 ? 5 : Math.round(size * 0.28));

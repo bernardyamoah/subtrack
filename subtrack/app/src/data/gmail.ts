@@ -8,12 +8,14 @@ import { accessToken, forgetToken, signIn, signOut, type SignInResult } from '@/
 import { identify, pendingFor } from '@/data/review-items';
 import { sampleMail } from '@/data/sample-email';
 import { captureFromMail } from '@/data/spending';
-import { addPending, mergeCharges, useData, type Pending } from '@/data/store';
+import { addPending, mergeCharges, prunePending, useData, type Pending } from '@/data/store';
 import { getToday } from '@/data/today';
-import { looksLikeReceipt, parseEmail, type Email } from '@/domain/email-parser';
+import { looksLikeReceipt, looksLikeRefund, looksLikeTrial, parseEmail, parseRefund, parseTrial, type Email } from '@/domain/email-parser';
 import { afterPage, mailQuery, mergeMail, type Pass } from '@/domain/mail-sync';
+import { base64UrlToBytes, bytesToText, charsetOf, pickBody } from '@/domain/mail-text';
 import { scanMail } from '@/domain/scan';
-import type { Detection, Subscription } from '@/domain/types';
+import { activeTrials, trialDetection } from '@/domain/trials';
+import type { Detection, Subscription, Trial } from '@/domain/types';
 
 // Gmail, read on the phone: receipt emails are fetched straight from Google to this device,
 // read for the amount, shop and date, and never stored or sent anywhere else.
@@ -30,8 +32,16 @@ export type MailAccount = { email: string; signedOut: boolean; lastCheckedAt: st
  * twice), when the newest message read arrived (the next check asks for mail after it), and
  * how far the first pass through the whole mailbox has got (it resumes where it stopped).
  */
-export type MailBox = { kept: Email[]; seen: Record<string, true>; readUpTo: string | null; pass: Pass };
-const freshBox = (): MailBox => ({ kept: [], seen: {}, readUpTo: null, pass: { backlog: null, done: false, estimate: 0, looked: 0 } });
+export type MailBox = { kept: Email[]; seen: Record<string, true>; readUpTo: string | null; pass: Pass; reader?: number };
+const freshPass = (): Pass => ({ backlog: null, done: false, estimate: 0, looked: 0 });
+const freshBox = (): MailBox => ({ kept: [], seen: {}, readUpTo: null, pass: freshPass(), reader: READER });
+
+/**
+ * Which reader a mailbox was read with. When the reader learns to see more (bank alerts, HTML-only
+ * receipts), this goes up and every mailbox is read again from the top: what it kept stays, the
+ * ids it had passed over are looked at afresh.
+ */
+const READER = 4;
 
 type GmailState = {
   accounts: MailAccount[];
@@ -54,7 +64,7 @@ export const useGmailStore = create<GmailState>()(
       const old = saved as Partial<GmailState> & { email?: string | null; signedOut?: boolean; lastCheckedAt?: string | null };
       if (version < 1) return { found: old.found ?? [], off: old.off ?? [], mail: {}, accounts: old.email ? [{ email: old.email, signedOut: !!old.signedOut, lastCheckedAt: old.lastCheckedAt ?? null }] : [] };
       // v2 kept mail by account; v3 added the first-pass position. Boxes without one start the pass again (seen ids keep it cheap).
-      const mail = Object.fromEntries(Object.entries(old.mail ?? {}).map(([k, b]) => [k, { ...freshBox(), ...(b as Partial<MailBox>), pass: (b as Partial<MailBox>).pass ?? { backlog: null, done: false, estimate: 0, looked: 0 } }]));
+      const mail = Object.fromEntries(Object.entries(old.mail ?? {}).map(([k, b]) => [k, { ...freshBox(), ...(b as Partial<MailBox>), pass: (b as Partial<MailBox>).pass ?? freshPass(), reader: (b as Partial<MailBox>).reader }]));
       return { ...old, mail } as GmailState;
     },
   }),
@@ -114,35 +124,20 @@ export const FOREGROUND_PAGES = 4;
 
 let cache: Email[] | null = null;
 
-type Part = { mimeType?: string; body?: { data?: string }; parts?: Part[] };
+type Part = { mimeType?: string; headers?: { name: string; value: string }[]; body?: { data?: string }; parts?: Part[] };
 type Message = { internalDate: string; payload: Part & { headers: { name: string; value: string }[] } };
 type Listing = { messages?: { id: string }[]; nextPageToken?: string; resultSizeEstimate?: number };
 
-/** Gmail's base64url text → a string, UTF-8 included. */
-function decode(data: string) {
-  const bin = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
-  const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
-  try {
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return bin;
-  }
+/** A part's text in its own charset (UTF-8 unless it says otherwise). */
+function decode(q: Part & { body: { data: string } }) {
+  const type = q.headers?.find((h) => h.name.toLowerCase() === 'content-type')?.value;
+  return bytesToText(base64UrlToBytes(q.body.data), charsetOf(type));
 }
 
-/** The plain text of a message: its text part, or its HTML with the tags taken out. */
+/** The text of a message: its text part, or its HTML's text when the text part is a stub (Paystack's says "none"). */
 function textOf(p: Part): string {
-  const find = (mime: string, q: Part): string | undefined => (q.mimeType === mime && q.body?.data ? decode(q.body.data) : q.parts?.map((x) => find(mime, x)).find(Boolean));
-  const plain = find('text/plain', p);
-  if (plain) return plain;
-  const html = find('text/html', p) ?? '';
-  return html
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(br|\/p|\/div|\/tr|\/h\d|\/li)[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/[ \t]+/g, ' ');
+  const find = (mime: string, q: Part): string | undefined => (q.mimeType === mime && q.body?.data ? decode(q as Part & { body: { data: string } }) : q.parts?.map((x) => find(mime, x)).find(Boolean));
+  return pickBody(find('text/plain', p), find('text/html', p));
 }
 
 /** GET with the account's token; a token Gmail turns down is dropped and a fresh one tried once. */
@@ -174,6 +169,8 @@ async function readAccount(email: string, progress?: (total: number, read: numbe
   if (typeof first !== 'object') return null;
   const token = { email, value: first.token };
   let box: MailBox = get().mail[email] ?? freshBox();
+  // Read with an older reader: start the pass again (kept receipts stay).
+  if (box.reader !== READER) box = { ...box, seen: {}, pass: freshPass(), reader: READER };
   const save = () => set({ mail: { ...get().mail, [email]: box } });
 
   let page: string | undefined = box.pass.done ? undefined : (box.pass.backlog ?? undefined);
@@ -201,11 +198,13 @@ async function readAccount(email: string, progress?: (total: number, read: numbe
         seen[id] = true;
         if (!newest || receivedAt > newest) newest = receivedAt;
         const subject = header('subject');
-        if (!looksLikeReceipt(subject)) continue;
+        if (!looksLikeReceipt(subject, header('from')) && !looksLikeRefund(subject, header('from')) && !looksLikeTrial(subject, header('from'))) continue;
         const m = await call<Message>(`${API}/${id}?format=full`, token);
         if (!m) continue;
         const e: Email = { from: header('from'), subject, body: textOf(m.payload).slice(0, KEEP_CHARS), receivedAt };
-        if (parseEmail(e)) {
+        // Refunds are kept too (they cancel the charge they give back), and trials (they go to Review).
+        if (parseRefund(e) || parseTrial(e)) fresh.push(e);
+        else if (parseEmail(e)) {
           fresh.push(e);
           // Only receipts show on the reading screen (never personal mail); a plan we can name, the moment it's found.
           peek = peekOf(e);
@@ -221,6 +220,7 @@ async function readAccount(email: string, progress?: (total: number, read: numbe
       seen,
       readUpTo: newest,
       pass: stillFirstPass ? afterPage(box.pass, list.nextPageToken, list.resultSizeEstimate, ids.length) : box.pass,
+      reader: READER,
     };
     save();
     page = list.nextPageToken;
@@ -231,7 +231,11 @@ async function readAccount(email: string, progress?: (total: number, read: numbe
 }
 
 /** True while any signed-in account's first pass through its mailbox is still going. */
-export const stillReading = () => get().accounts.some((a) => !a.signedOut && !(get().mail[a.email]?.pass.done ?? false));
+export const stillReading = () =>
+  get().accounts.some((a) => {
+    const box = get().mail[a.email];
+    return !a.signedOut && !(box?.pass.done && box.reader === READER);
+  });
 
 /**
  * Every receipt email found so far, from every signed-in account, oldest first: what this
@@ -325,6 +329,31 @@ export function noteFinds(detections: Detection[]) {
   set({ found: [...found.values()] });
 }
 
+/**
+ * Free trials the mail shows still running, as Review cards ("Calm · free until 4 Dec"), unless the
+ * plan is tracked or waiting already, or you switched the service off. `live`: the ids of every
+ * running trial's card, so cards for trials since cancelled or over can go.
+ */
+export function trialCards(emails: Email[], tracked: (Subscription | Pending)[], today = getToday()): { cards: Pending[]; live: Set<string> } {
+  const have = new Set(tracked.filter((s) => !('trial' in s && s.trial)).map((s) => keyOf(s.brand, s.name)));
+  const off = new Set(get().off);
+  const notes = emails.map((e) => ({ e, t: parseTrial(e) })).filter((x): x is { e: Email; t: Trial } => x.t !== null);
+  const cards: Pending[] = [];
+  const live = new Set<string>();
+  for (const t of activeTrials(notes.map((x) => x.t), today)) {
+    const d = trialDetection(t);
+    const w = identify(d);
+    const id = `t-${t.merchant.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${t.ends}`;
+    live.add(id);
+    const k = keyOf(w.brand, w.name);
+    if (have.has(k) || off.has(k)) continue;
+    const e = [...notes].reverse().find((x) => x.t.merchant === t.merchant)?.e;
+    const day = e ? new Date(e.receivedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+    cards.push({ ...pendingFor(d, []), id, trial: t.ends, evidence: { from: e ? `Gmail · ${day}` : 'Gmail', text: e?.subject ?? '' } });
+  }
+  return { cards, live };
+}
+
 const EVERY_MS = 6 * 3_600_000;
 
 /**
@@ -348,7 +377,8 @@ async function runSync(force: boolean, onProgress?: MailProgress, pages = Infini
   const emails = await loadMail(onProgress, pages);
   if (!emails) return get().accounts.every((a) => a.signedOut) ? null : 0;
   // Every receipt is a payment: the spending log gets them too, not only the repeats.
-  await captureFromMail(emails).catch(() => null);
+  // Every account read: entries from mail the reader no longer counts can go.
+  await captureFromMail(emails, get().accounts.every((a) => !a.signedOut)).catch(() => null);
   const all = scanMail(emails, { known: isKnownService, today: getToday() }).detections;
   noteFinds(all);
   const { subscriptions, pending } = useData.getState();
@@ -359,6 +389,10 @@ async function runSync(force: boolean, onProgress?: MailProgress, pages = Infini
     if (!mine) cards.push(mailPending(d, emails));
     else if (d.charges.some((c) => !mine.charges?.some((x) => x.date === c.date))) mergeCharges(mine.id, d.charges);
   }
+  // Trials still running wait in Review too; ones since cancelled or over leave it.
+  const trials = trialCards(emails, [...subscriptions, ...pending]);
+  prunePending((p) => !p.trial || trials.live.has(p.id));
+  cards.push(...trials.cards);
   const before = useData.getState().pending.length;
   addPending(cards);
   // With "Use AI" on, receipts from senders we don't know are checked before they wait in Review.

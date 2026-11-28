@@ -12,6 +12,8 @@ export function Screen({ children, tabBar = true, gap = 16 }: { children: ReactN
   return (
     <ScrollView
       style={{ backgroundColor: c.canvas }}
+      // A tap on a row or button while the keyboard is up acts at once (search), instead of only closing the keyboard.
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{
         paddingTop: insets.top + 10,
         paddingBottom: insets.bottom + (tabBar ? 120 : 32),

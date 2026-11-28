@@ -7,6 +7,8 @@ import { Segmented } from '@/components/segmented';
 import { SettingsScreen } from '@/components/settings-screen';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
+import { Toggle } from '@/components/toggle';
+import { updateSettings, useSettings } from '@/data/settings';
 import { defaultReminder, setDefaultReminder, useSubscriptions, type Reminder } from '@/data/store';
 import { hourLabel, remindLabel } from '@/domain/reminder';
 import { haptic } from '@/lib/haptics';
@@ -45,7 +47,7 @@ function Radio({ label, on, first, onPress }: { label: string; on: boolean; firs
   );
 }
 
-/** 19c Default reminder (K43): what new subscriptions start with; optionally apply to every current one. */
+/** 19c Default reminder (K43): what new subscriptions start with; optionally apply to every current one. Free trials get their own switch (K43t). */
 export default function DefaultReminder() {
   const { c } = useTheme();
   const subs = useSubscriptions();
@@ -57,6 +59,7 @@ export default function DefaultReminder() {
   const describe = (x: Reminder) => `${remindLabel(x)}, ${hourLabel(x.hour)}`;
   const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
   const hour = hours.find((h) => h.h === r.hour)?.label ?? hours[0].label;
+  const { trials } = useSettings();
 
   return (
     <SettingsScreen title="Default reminder" sheet closeRef={closeRef} primary={{ label: 'Save', onPress: () => setAsking(true) }}>
@@ -70,6 +73,15 @@ export default function DefaultReminder() {
         <View accessibilityRole="radiogroup" style={group}>
           <Radio first label="New subscriptions" on={!all} onPress={() => setAll(false)} />
           <Radio first={false} label={`All ${subs.length} subscriptions`} on={all} onPress={() => setAll(true)} />
+        </View>
+      </Section>
+      {/* Free trials (K43t): one nudge the day before a trial ends. A switch, so it applies at once; Save is for the reminder above. */}
+      <Section title="Free trials">
+        <View style={[group, { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 16 }]}>
+          <Text variant="body" style={{ flex: 1 }}>
+            Remind me the day before
+          </Text>
+          <Toggle value={trials} label="Remind me the day before a free trial ends" onChange={(v) => updateSettings({ trials: v })} />
         </View>
       </Section>
       <Dialog

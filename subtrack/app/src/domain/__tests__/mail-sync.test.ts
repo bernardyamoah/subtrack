@@ -13,6 +13,11 @@ test('the first pass asks for everything; later checks ask only for mail since t
   assert.equal(since, Math.floor(Date.parse('2026-10-31T10:00:00.000Z') / 1000));
 });
 
+test('the search takes in bank alerts, orders and what Gmail files under Purchases', () => {
+  const q = mailQuery(null);
+  for (const term of ['category:purchases', 'debited', 'purchase', '"order confirmation"']) assert.ok(q.includes(term), term);
+});
+
 test('no count cap and no time floor: merging keeps everything, once, oldest first', () => {
   const kept = Array.from({ length: 1200 }, (_, i) => mail(`Receipt ${i}`, new Date(Date.UTC(2021, 0, 1 + i, 9)).toISOString()));
   const fresh = [mail('Receipt 0', kept[0].receivedAt), mail('Renewal', '2026-11-01T08:00:00.000Z')];

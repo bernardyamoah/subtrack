@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220" fill="none">
+  <!-- subtrack mascot "Stack" · celebrate (good things: all caught up, cancelled). Light canvas; the dark canvas version is dark/celebrate.svg.
+       Ink card #151517, tossed cards #8F8F8E and #CFCFCD, face #F5F5F2, sun #FFD23F. The bar is full. -->
+  <rect x="70" y="202" width="80" height="8" rx="4" fill="#CFCFCD"/>
+  <rect x="20" y="15" width="68" height="46" rx="12" transform="rotate(-14 54 38)" fill="#8F8F8E"/>
+  <rect x="131" y="13" width="62" height="42" rx="11" transform="rotate(18 162 34)" fill="#CFCFCD"/>
+  <rect x="103" y="18" width="12" height="12" rx="3" transform="rotate(18 109 24)" fill="#FFD23F"/>
+  <rect x="101" y="46" width="6" height="16" rx="3" transform="rotate(-30 104 54)" fill="#151517"/>
+  <rect x="202" y="52" width="6" height="16" rx="3" transform="rotate(24 205 60)" fill="#FFD23F"/>
+  <circle cx="13" cy="80" r="5" fill="#FFD23F"/>
+  <circle cx="127" cy="62" r="4" fill="#8F8F8E"/>
+  <rect x="30" y="78" width="160" height="106" rx="26" fill="#151517"/>
+  <path d="M72 120Q83 100 94 120" stroke="#F5F5F2" stroke-width="8" stroke-linecap="round"/>
+  <path d="M126 120Q137 100 148 120" stroke="#F5F5F2" stroke-width="8" stroke-linecap="round"/>
+  <path d="M62 142Q110 174 158 142" stroke="#FFD23F" stroke-width="12" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,75 @@
+<template>
+  <style>
+    @font-face { font-family: 'Nunito Black'; src: url('assets/fonts/Nunito_900Black.ttf'); font-weight: 900; }
+    @font-face { font-family: 'DM Sans'; src: url('assets/fonts/DMSans_500Medium.ttf'); font-weight: 500; }
+    @font-face { font-family: 'DM Sans'; src: url('assets/fonts/DMSans_800ExtraBold.ttf'); font-weight: 800; }
+
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: 'DM Sans', sans-serif; color: #1E1712; }
+    .ground { position: absolute; inset: 0; }
+    .disp { font-family: 'Nunito Black', 'Nunito', sans-serif; font-weight: 900; letter-spacing: -0.02em; }
+    .card { background: #FFFFFF; border: 4px solid #1E1712; border-radius: 30px; box-shadow: 0 10px 0 #1E1712; }
+    .logo { border-radius: 18px; border: 3px solid #1E1712; object-fit: cover; }
+    .phone { position: absolute; width: 410px; height: 880px; border: 10px solid #1E1712; border-radius: 64px; overflow: hidden; background: #FFF4E0; box-shadow: 0 18px 0 #1E1712; }
+    .phone img.screen { position: absolute; left: 0; top: 0; width: 100%; }
+
+    .ground { background: #FFF4E0; }
+    #d-title { position: absolute; left: 140px; top: 330px; width: 640px; font-size: 92px; line-height: 1.04; }
+    #d-title .w { display: inline-block; }
+    #d-title .hl { color: #FF5A36; }
+    #d-col { position: absolute; left: 900px; top: 70px; width: 880px; }
+    .sms { background: #FFFFFF; border: 4px solid #1E1712; border-radius: 26px; padding: 22px 28px; box-shadow: 0 8px 0 #1E1712; transform: rotate(-1.5deg); }
+    .sms .from { font-weight: 800; font-size: 28px; color: #6B5E52; margin-bottom: 6px; }
+    .sms .msg { font-weight: 500; font-size: 30px; line-height: 1.32; }
+    #d-arrow { width: 72px; height: 72px; margin: 18px auto; border-radius: 50%; background: #FFD23F; border: 4px solid #1E1712; display: flex; align-items: center; justify-content: center; }
+    .row { display: flex; align-items: center; gap: 22px; padding: 18px 24px; margin-bottom: 18px; }
+    .row .logo { width: 84px; height: 84px; }
+    .row .meta { flex: 1; }
+    .row .nm { font-size: 38px; line-height: 1.1; }
+    .row .sb { font-size: 28px; color: #6B5E52; font-weight: 500; }
+    .row .rt { text-align: right; }
+    .row .amt { font-size: 38px; }
+    .row .when { font-size: 28px; font-weight: 800; color: #D9441F; }
+    .row.small { padding: 12px 22px; margin-bottom: 12px; border-radius: 24px; box-shadow: 0 7px 0 #1E1712; }
+    .row.small .logo { width: 58px; height: 58px; border-radius: 14px; }
+    .row.small .nm { font-size: 32px; }
+    .row.small .sb { display: none; }
+    .row.small .amt { font-size: 32px; }
+    .row.small .when { display: none; }
+    #d-out { position: absolute; inset: 0; }
+
+  </style>
+  <div id="root" data-composition-id="detect" data-width="1920" data-height="1080">
+    <div class="ground"></div>
+    <div id="d-out">
+    <h1 id="d-title" class="disp"><span class="w " id="d-t0">Reads</span> <span class="w " id="d-t1">your</span> <span class="w " id="d-t2" style="color:#D9441F">MoMo</span> <span class="w " id="d-t3">and</span> <span class="w " id="d-t4">bank</span> <span class="w " id="d-t5">texts.</span></h1>
+    <div id="d-col">
+      <div class="sms" id="d-sms"><div class="from">Ecobank · 5 Oct</div><div class="msg">Your card ending 4471 was debited GHS 140.00 at NETFLIX.COM.</div></div>
+      <div id="d-arrow"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1E1712" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M5 13l7 7 7-7"/></svg></div>
+      <div class="row card" id="d-net"><img class="logo" src="assets/brands/netflix.png" alt="Netflix"/><div class="meta"><div class="nm disp">Netflix</div><div class="sb">Monthly · Ecobank card</div></div><div class="rt"><div class="amt disp">GH₵ 140</div><div class="when">Thu · in 2 days</div></div></div>
+    <div class="row small card" id="d-r0"><img class="logo" src="assets/brands/spotify.png" alt="Spotify"/><div class="meta"><div class="nm disp">Spotify</div><div class="sb">Monthly · Ecobank card</div></div><div class="rt"><div class="amt disp">GH₵ 59</div><div class="when">Thu 12 Nov</div></div></div>
+    <div class="row small card" id="d-r1"><img class="logo" src="assets/brands/youtube.png" alt="YouTube Premium"/><div class="meta"><div class="nm disp">YouTube Premium</div><div class="sb">Monthly · GCB card</div></div><div class="rt"><div class="amt disp">GH₵ 75</div><div class="when">Today</div></div></div>
+    <div class="row small card" id="d-r2"><img class="logo" src="assets/brands/boomplay.png" alt="Boomplay"/><div class="meta"><div class="nm disp">Boomplay</div><div class="sb">Monthly · MTN MoMo</div></div><div class="rt"><div class="amt disp">GH₵ 25</div><div class="when">Tue 3 Nov</div></div></div>
+    <div class="row small card" id="d-r3"><img class="logo" src="assets/brands/dstv.png" alt="DStv"/><div class="meta"><div class="nm disp">DStv</div><div class="sb">Monthly · MTN MoMo</div></div><div class="rt"><div class="amt disp">GH₵ 420</div><div class="when">Sun 1 Nov</div></div></div>
+    </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#d-t0", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.150);
+    tl.fromTo("#d-t1", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.220);
+    tl.fromTo("#d-t2", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.290);
+    tl.fromTo("#d-t3", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.360);
+    tl.fromTo("#d-t4", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.430);
+    tl.fromTo("#d-t5", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out" }, 0.500);
+    tl.fromTo("#d-sms", { opacity: 0, x: 120 }, { opacity: 1, x: 0, duration: 0.5, ease: "expo.out" }, 0.35);
+    tl.fromTo("#d-arrow", { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.8)" }, 0.9);
+    tl.fromTo("#d-net", { opacity: 0, y: 50, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "expo.out" }, 1.2);
+    tl.fromTo("#d-r0", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 1.85);
+    tl.fromTo("#d-r1", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 2.07);
+    tl.fromTo("#d-r2", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 2.29);
+    tl.fromTo("#d-r3", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 2.51);
+    tl.fromTo("#d-out", { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in" }, 3.78);
+    window.__timelines["detect"] = tl;
+  </script>
+</template>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 64" width="160" height="64" fill="none">
+  <!-- subtrack confetti · still set: the five pieces shown in place of the burst under reduced motion.
+       Light: ink #151517, inkFaint #A1A1A6, sun #FFD23F. Dark: ink #F5F5F2, inkFaint #6E6E73, sun #FFD23F. -->
+  <rect x="12" y="30" width="14" height="10" rx="3" transform="rotate(-18 19 35)" fill="#FFD23F"/>
+  <rect x="46" y="8" width="5" height="16" rx="2.5" transform="rotate(28 48.5 16)" fill="#151517"/>
+  <rect x="75" y="38" width="10" height="10" rx="3" transform="rotate(14 80 43)" fill="#FFD23F"/>
+  <circle cx="112" cy="16" r="4" fill="#A1A1A6"/>
+  <rect x="136" y="28" width="14" height="10" rx="3" transform="rotate(22 143 33)" fill="#151517"/>
+</svg>

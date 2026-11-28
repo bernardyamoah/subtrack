@@ -15,7 +15,9 @@ import { MeshBackground } from '@/components/mesh';
 import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { addSubscription, removeSubscription, resolvePending, restorePending, usePending, type Pending } from '@/data/store';
+import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
+import { freeUntil } from '@/domain/trials';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
@@ -39,6 +41,7 @@ const seenTimes = (n: number) => (n === 1 ? 'seen once' : n === 2 ? 'seen twice'
 /** What's on the ink card: the plan, its amount, and the message it was found in. */
 function CardBody({ item }: { item: Pending }) {
   const { c } = useTheme();
+  const today = useToday();
   // "MobileMoney · 3 Nov": sender on the left, date on the right.
   const [from, when] = item.evidence.from.split(' · ');
   return (
@@ -50,13 +53,15 @@ function CardBody({ item }: { item: Pending }) {
             {item.name}
           </Text>
           <Text variant="caption" color={c.heroSoft} numberOfLines={1}>
-            {cycleWord[item.cycle]} · {seenTimes(item.seen)}
+            {item.trial ? cycleWord[item.cycle] : `${cycleWord[item.cycle]} · ${seenTimes(item.seen)}`}
           </Text>
         </View>
       </View>
+      {/* A free trial (K26t): the price after it, and the day it ends as the one sun chip. */}
       <Text variant="display" color={c.heroInk}>
-        {cedi(item.amount)}
+        {item.trial && !(item.amount > 0) ? 'Free' : cedi(item.amount)}
       </Text>
+      {item.trial ? <Chip tone="sun" label={freeUntil(item.trial, today, false, item.amount > 0)} /> : null}
       {item.evidence.text ? (
         <View style={{ padding: 14, gap: 6, backgroundColor: c.heroFill, borderRadius: radius.md, borderCurve: 'continuous' }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
@@ -148,6 +153,7 @@ export default function Review() {
           sourceLabel: current.sourceLabel,
           category: current.category,
           ...(current.charges?.length ? { charges: current.charges, since: current.charges[0].date } : {}),
+          ...(current.trial ? { trialEnds: current.trial } : {}),
         })
       : undefined;
     resolvePending(current.id, keep);
@@ -260,7 +266,11 @@ export default function Review() {
             <Choice label="Not a subscription" onPress={() => flyOut(-1)} />
             <Choice label="Keep" primary onPress={() => flyOut(1)} />
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit details" onPress={edit} style={({ pressed }) => ({ height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: pressed ? c.fill : 'transparent' })}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit details"
+            onPress={edit}
+            style={({ pressed }) => ({ height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: pressed ? c.fill : 'transparent' })}>
             <Text variant="body">Edit details</Text>
           </Pressable>
         </View>

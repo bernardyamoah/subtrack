@@ -4,9 +4,10 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandIcon } from '@/components/brand-icon';
+import { Button } from '@/components/button';
 import { CategoryPicker } from '@/components/category-picker';
 import { DateDrawer } from '@/components/date-drawer';
-import { paidFrom, timeOf } from '@/components/expense-row';
+import { logoFor, paidFrom, timeOf } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { InkCard } from '@/components/ink';
@@ -16,12 +17,12 @@ import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
 import { inbox } from '@/data/sms-inbox';
-import { categoryOf, fileExpense, forgetRule, removeExpense, restoreSpending, snapshot, updateExpense, useCategories, useSpending } from '@/data/spending';
+import { categoryOf, fileExpense, forgetRule, markNotRefunded, markTwiceOk, removeExpense, restoreSpending, snapshot, timesOf, updateExpense, useCategories, useChargeGroups, useSpending } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi, homeCurrency, original } from '@/domain/money';
 import { parseSms } from '@/domain/sms-parser';
-import { idFor, isGateway, SUBSCRIPTIONS, TO_SORT } from '@/domain/spending';
+import { idFor, isGateway, legacyId, SUBSCRIPTIONS, TO_SORT } from '@/domain/spending';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, radius, space } from '@/theme/tokens';
@@ -42,7 +43,8 @@ function Glyph({ ios, android }: { ios: string; android: string }) {
 /**
  * 33 Payment detail (K50): the ink card holds the payment (what, when, how much) and the text it
  * came from when that's still on the phone. Below: where it's filed, what paid, a note, "always
- * file here", and remove.
+ * file here", and remove. A refunded charge is crossed out with when it came back and "Not
+ * refunded" (K50r); a charge made twice minutes apart leads with the alert and "Both mine" (K50t).
  */
 export default function PaymentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,6 +57,7 @@ export default function PaymentDetail() {
   const subs = useSubscriptions();
   const [picking, setPicking] = useState<'category' | 'source' | 'date' | null>(null);
   const [note, setNote] = useState(e?.note ?? '');
+  const groups = useChargeGroups();
 
   // The message it came from, if it's still in the inbox we read (the text is never stored).
   const message = useMemo(() => {
@@ -62,18 +65,37 @@ export default function PaymentDetail() {
     const base = e.id.replace(/-fee$/, '');
     return inbox().find((m) => {
       const t = parseSms(m.sender, m.body, m.receivedAt);
-      return t && idFor(t) === base;
+      return t && (idFor(t) === base || legacyId(idFor(t)) === base);
     });
   }, [e]);
 
   if (!e) return <View style={{ flex: 1, backgroundColor: c.canvas }} />;
   const cat = categoryOf(e.category, categories);
   const plan = e.subId ? subs.find((s) => s.id === e.subId) : undefined;
+  const logo = logoFor(e, plan?.brand);
   const manual = e.origin === 'manual';
   // Not for gateways (Paystack, Blupay…): one name, many different shops.
   const canRule = !!e.merchant && !isGateway(e.merchant) && e.category !== SUBSCRIPTIONS && e.category !== TO_SORT;
   const always = !!e.merchant && rules[e.merchant] === e.category;
   const when = [e.date === today ? 'Today' : pretty(e.date), e.at ? timeOf(e.at) : null, manual ? 'logged by hand' : null].filter(Boolean).join(', ');
+
+  // Refunded (K50r): the figure is crossed out with when it came back; the day only when it isn't the charge's day.
+  const refundedOn = e.refundedAt ? (e.refundedAt.slice(0, 10) === e.date ? timeOf(e.refundedAt) : pretty(e.refundedAt.slice(0, 10)).replace(/^\w+ /, '')) : undefined;
+  // Charged twice (K50t): the same amount at the same place minutes apart. Its other charges, oldest first.
+  const twins = !e.refunded ? groups.get(e.id) : undefined;
+  const others = twins?.filter((x) => x.id !== e.id) ?? [];
+  const times = timesOf(others);
+
+  const notRefunded = () => {
+    const before = snapshot();
+    markNotRefunded(e.id);
+    showToast('Counted again', { undo: () => restoreSpending(before) });
+  };
+  const allMine = () => {
+    const before = snapshot();
+    markTwiceOk(e.id);
+    showToast('Kept both', { undo: () => restoreSpending(before) });
+  };
 
   const remove = () => {
     const before = snapshot();
@@ -100,15 +122,18 @@ export default function PaymentDetail() {
   const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
 
   return (
-    <ScrollView style={{ backgroundColor: c.canvas }} contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: 16 }} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={{ backgroundColor: c.canvas }}
+      contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: 16 }}
+      keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: 'row' }}>
         <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
       </View>
 
       <InkCard>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          {plan || e.brand ? (
-            <BrandIcon slug={plan?.brand ?? e.brand!} label={e.name} size={44} />
+          {logo ? (
+            <BrandIcon slug={logo} label={e.name} size={44} />
           ) : (
             <View style={{ width: 44, height: 44, borderRadius: radius.sm, backgroundColor: c.heroFill, alignItems: 'center', justifyContent: 'center' }}>
               <Icon ios={cat.ios as never} android={cat.android as never} size={22} color={c.heroInk} />
@@ -124,7 +149,7 @@ export default function PaymentDetail() {
           </View>
         </View>
         <View style={{ gap: 4 }}>
-          <Text variant="display" color={c.heroInk} selectable>
+          <Text variant="display" color={e.refunded ? c.heroSoft : c.heroInk} selectable style={e.refunded ? { textDecorationLine: 'line-through' } : undefined}>
             {e.usd || e.fx ? '≈ ' : ''}
             {cedi(e.amount)}
           </Text>
@@ -137,6 +162,14 @@ export default function PaymentDetail() {
             </Text>
           ) : null}
         </View>
+        {e.refunded && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', height: 28, paddingLeft: 10, paddingRight: 12, borderRadius: radius.pill, backgroundColor: c.heroFill }}>
+            <Icon ios="arrow.uturn.backward" android="undo" size={14} color={c.heroInk} />
+            <Text variant="label" color={c.heroInk}>
+              {refundedOn ? `Refunded ${refundedOn}` : 'Refunded'}
+            </Text>
+          </View>
+        )}
         {message && (
           <View style={{ padding: 14, gap: 6, borderRadius: radius.md, backgroundColor: c.heroFill }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
@@ -153,6 +186,35 @@ export default function PaymentDetail() {
           </View>
         )}
       </InkCard>
+
+      {others.length > 0 && (
+        <View style={group}>
+          <Pressable
+            onPress={() => router.push(`/spend/${others[0].id}`)}
+            accessibilityRole="button"
+            accessibilityLabel={`${others.length === 1 ? 'Charged twice' : `Charged ${others.length + 1} times`}. Same amount at ${times}. See the other charge`}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+            {/* The alert tile (DESIGN.md): danger-soft with a danger glyph; the title stays ink. */}
+            <View style={{ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.dangerSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon ios="doc.on.doc" android="content_copy" size={20} color={c.danger} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="body">{others.length === 1 ? 'Charged twice?' : `Charged ${others.length + 1} times?`}</Text>
+              <Text variant="caption" soft numberOfLines={2}>
+                Same amount at {times}
+              </Text>
+            </View>
+            <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
+          </Pressable>
+          <Pressable
+            onPress={allMine}
+            accessibilityRole="button"
+            accessibilityLabel={others.length === 1 ? 'Both mine' : 'All mine'}
+            style={({ pressed }) => ({ height: 52, alignItems: 'center', justifyContent: 'center', borderTopWidth: 1, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
+            <Text variant="body">{others.length === 1 ? 'Both mine' : 'All mine'}</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={group}>
         {row(<Glyph ios="tag" android="sell" />, 'Category', cat.label, e.category === SUBSCRIPTIONS ? undefined : () => setPicking('category'), true)}
@@ -188,6 +250,8 @@ export default function PaymentDetail() {
           )}
         </View>
       )}
+
+      {e.refunded && <Button label="Not refunded" tone="secondary" onPress={notRefunded} />}
 
       <PressCard onPress={remove} accessibilityLabel={manual ? 'Delete payment' : 'Remove from spending'} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
         <Text variant="body" color={c.danger}>

@@ -154,6 +154,13 @@ test('a rescan drops text entries no longer read as spending, inside the days it
   assert.deepEqual(left, ['kept', 'edited', 'old', 'manual-1']);
 });
 
+test('a read of the texts never drops mail entries, and a read of the mail never drops text entries', () => {
+  const e = (id: string, source: string, extra: Partial<Expense> = {}): Expense => ({ id, date: '2026-10-05', amount: 10, category: 'other', origin: 'sms', source, ...extra }) as Expense;
+  const current = [e('text', 'stanbic'), e('mail', 'gmail'), e('mail-edited', 'gmail', { edited: true }), e('mail-kept', 'gmail')];
+  assert.deepEqual(dropUnread(current, [], '2026-01-01').map((x) => x.id), ['mail', 'mail-edited', 'mail-kept']);
+  assert.deepEqual(dropUnread(current, [{ id: 'mail-kept' }], '2026-01-01', true).map((x) => x.id), ['text', 'mail-edited', 'mail-kept']);
+});
+
 test('money moved between your own accounts is not spending', () => {
   // Bank → own MoMo: the bank's debit and the wallet's credit, minutes apart.
   const outs = [

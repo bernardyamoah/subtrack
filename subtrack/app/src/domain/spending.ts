@@ -1,4 +1,5 @@
-import type { PaymentSource, Transaction } from './types';
+import type { PaymentSource, Refund, Transaction } from './types';
+import { vendorFor } from './vendors.ts';
 
 // The spending log: every debit we read, plus what you log by hand. Subscriptions stay the
 // headline; this is the wider picture around them. Pure functions only (tested in node).
@@ -33,6 +34,14 @@ export type Expense = {
   edited?: boolean;
   /** On a payment's fee entry: the E-levy part of it. */
   levy?: number;
+  /** Given back: the key of the refund that cancelled it. A refunded charge isn't counted. */
+  refunded?: string;
+  /** When that refund came (ISO datetime). */
+  refundedAt?: string;
+  /** You said a refund the app matched to this charge wasn't for it: that refund is used up, and it counts again. */
+  notRefunded?: string;
+  /** You said a second charge of the same amount at the same place minutes apart was meant (see chargedTwice). */
+  twiceOk?: boolean;
 };
 
 export const TO_SORT = 'to-sort';
@@ -57,6 +66,8 @@ const known: [RegExp, string][] = [
   [/\b(PHARMACY|CHEMIST|HOSPITAL|CLINIC|NHIS|LAB|DIAGNOSTIC)\b/, 'health'],
   [/\b(CHURCH|TITHE|OFFERING|MOSQUE|MINISTR(Y|IES)|FOUNDATION|CHARITY)\b/, 'giving'],
   [/\b(SALON|BARBER|SPA)\b/, 'personal'],
+  // In-game top-ups and game stores with no logo yet (the ones with one are in vendors.ts).
+  [/\b(FREE ?FIRE|BLOOD ?STRIKE|MIDAS ?BUY|CODA ?SHOP|GARENA|SEAGM|UNIPIN|NETEASE GAMES|PLAYSTATION STORE|XBOX STORE)\b/, 'games'],
   [/\bBANK FEE\b/, 'fees'],
   [/^CASH WITHDRAWAL$/, 'cash'],
   [/\b(PETRA|DATABANK|ACHIEVE|INVESTMENTS?|SECURITIES|PENSIONS?|SUSU)\b/, 'savings'],
@@ -80,10 +91,13 @@ export const isPerson = (merchant: string) => {
   return words.length >= 2 && words.length <= 5 && words.every((w) => /^[A-Z][A-Z'-]+$/.test(w)) && !BUSINESS.test(merchant) && !GATEWAYS.test(merchant);
 };
 
-/** The category a merchant files under: your rule first, then what we know, then people under Transfers, else To sort. */
+/**
+ * The category a merchant files under: your rule first, then the vendor glossary, then what we
+ * know by word, then people under Transfers, else To sort.
+ */
 export function categorise(merchant: string, rules: Record<string, string>): string {
   if (rules[merchant]) return rules[merchant];
-  return known.find(([re]) => re.test(merchant))?.[1] ?? (isPerson(merchant) || merchant === 'OTHER NETWORKS' ? 'transfers' : TO_SORT);
+  return vendorFor(merchant)?.category ?? known.find(([re]) => re.test(merchant))?.[1] ?? (isPerson(merchant) || merchant === 'OTHER NETWORKS' ? 'transfers' : TO_SORT);
 }
 
 /**
@@ -91,7 +105,7 @@ export function categorise(merchant: string, rules: Record<string, string>): str
  * gateway, your own transfer, a bank fee or cash, or a place already filed as everyday
  * spending (food, fuel, savings, giving…). Known services are let through before this.
  */
-const NOT_PLANS = new Set(['groceries', 'eating-out', 'transport', 'transfers', 'giving', 'fees', 'cash', 'savings', 'health', 'personal', 'bills']);
+const NOT_PLANS = new Set(['groceries', 'eating-out', 'transport', 'transfers', 'giving', 'fees', 'cash', 'savings', 'health', 'personal', 'bills', 'games']);
 export const couldBePlan = (merchant: string) => !isGateway(merchant) && !/\bBANK\b/.test(merchant) && !NOT_PLANS.has(categorise(merchant, {}));
 
 // Initialisms stay in capitals: "KFC Accra Mall", "ECG Prepaid", not "Kfc", "Ecg".
@@ -120,7 +134,18 @@ export const titleCase = (merchant: string) =>
     .join(' ');
 
 /** A stable id for a debit: its reference when the message had one, else what it was. */
-export const idFor = (t: Transaction) => (t.reference ? `sms-${t.source}-${t.reference}` : `sms-${t.source}-${t.date}-${t.merchant}-${t.amount}`.replace(/\s+/g, '_'));
+/**
+ * An entry's id: the wallet and transaction number; without one, the day, place and amount, plus
+ * the message's time for texts (two same charges minutes apart are two payments, not one).
+ * Receipts from mail keep no time: a shop can send two emails about one order.
+ */
+export const idFor = (t: Transaction) => {
+  if (t.reference) return `sms-${t.source}-${t.reference}`;
+  const base = `sms-${t.source}-${t.date}-${t.merchant}-${t.amount}`.replace(/\s+/g, '_');
+  return t.source !== 'gmail' && t.at ? `${base}@${t.at.slice(11, 19).replace(/:/g, '')}` : base;
+};
+/** The id older versions gave the same entry (without the message time): what saved entries and `removed` may hold. */
+export const legacyId = (id: string) => id.replace(/@\d{6}(?=(-fee)?$)/, '');
 
 /**
  * One payment, one entry. The same text can end up as two entries when the way entries are
@@ -128,7 +153,8 @@ export const idFor = (t: Transaction) => (t.reference ? `sms-${t.source}-${t.ref
  * transaction number), so this folds them together:
  * - entries from the same wallet with the same transaction number are one payment;
  * - on the same day, place and amount, an entry without a transaction number is the same
- *   payment as one with it (two different numbers are two real payments, and both stay).
+ *   payment as one with it from the same message time (two different numbers, or two texts at
+ *   different times, are two real payments, and both stay).
  * What you changed on a dropped copy (category, note, name) moves to the one that stays, and
  * a dropped payment's fee entry goes with it. Manual entries are never touched.
  */
@@ -168,11 +194,25 @@ export function dedupe(list: Expense[]): Expense[] {
       drop.add(e.id);
       carry.set(kept.id, pick(carry.get(kept.id) ?? kept, e));
     }
-    const keep = byRef.size ? [...byRef.values()][0] : g[0];
-    for (const e of g) {
-      if (txn(e.ref) || e === keep) continue;
+    // Without a transaction number: the same payment when the message time matches. Two texts at
+    // different times are two payments (charged twice). An entry with no time (saved before times
+    // were kept) or from mail folds into the first one, as before.
+    const keepers = [...byRef.values()];
+    const fold = (e: Expense, keep: Expense) => {
       drop.add(e.id);
       carry.set(keep.id, pick(carry.get(keep.id) ?? keep, e));
+    };
+    const timed = (e: Expense) => (e.source === 'gmail' || !e.at ? '' : e.at.slice(0, 19));
+    for (const e of g) {
+      if (txn(e.ref) || !timed(e)) continue;
+      const twin = keepers.find((k) => timed(k) === timed(e));
+      if (twin) fold(e, twin);
+      else keepers.push(e);
+    }
+    for (const e of g) {
+      if (txn(e.ref) || timed(e)) continue;
+      if (keepers.length) fold(e, keepers[0]);
+      else keepers.push(e);
     }
   }
   if (!drop.size) return list;
@@ -215,7 +255,154 @@ export function expensesFrom(txs: Transaction[], rules: Record<string, string>, 
  */
 export function notAlreadyLogged(txs: Transaction[], expenses: Expense[]): Transaction[] {
   const day = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z');
-  return txs.filter((t) => !expenses.some((e) => e.source !== t.source && Math.abs(e.amount - t.amount) < 0.01 && Math.abs(day(e.date) - day(t.date)) <= 86_400_000));
+  return txs.filter((t) => !expenses.some((e) => e.source !== t.source && costs(e, t.amount, t.currency) && Math.abs(day(e.date) - day(t.date)) <= 86_400_000));
+}
+
+/**
+ * Whether an entry cost this much: in dollars or another currency, the amount it was charged in
+ * (the entry's own amount is converted); otherwise the amount itself. A Stanbic card charge of
+ * USD 8.46 is logged as about GHS 131, and its email says USD 8.46: the same charge.
+ */
+function costs(e: Expense, amount: number, currency?: string): boolean {
+  const near = (x?: number) => x !== undefined && Math.abs(x - amount) < 0.01;
+  if (currency === 'USD' && e.usd !== undefined) return near(e.usd);
+  if (currency && e.fx) return e.fx.currency === currency && near(e.fx.amount);
+  return near(e.amount) || (!currency && (near(e.usd) || near(e.fx?.amount)));
+}
+
+const DAY_MS = 86_400_000;
+const squash = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Two names for one place: the same known vendor ("LP TOPUPLIVE C", "TOPUP LIVE"), or one name inside the other. */
+export function sameShop(a: string, b: string): boolean {
+  const va = vendorFor(a)?.slug;
+  const vb = vendorFor(b)?.slug;
+  if (va && vb) return va === vb;
+  const x = squash(a);
+  const y = squash(b);
+  return x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x));
+}
+
+/**
+ * Charges given back don't count. Each refund cancels one charge read from a text or email:
+ * - the one whose transaction a bank's reversal names, when it names one;
+ * - else the latest charge before it from the same place (a shop's refund email), of the same
+ *   amount when it says how much;
+ * - a bank's refund text, which may not name the place: the latest charge of that amount on that
+ *   account, from the place it names when one fits.
+ * Within two weeks of the charge (two months when the amount or transaction says which). Entries
+ * you logged and fees stay. Safe to run again: each refund is used once.
+ */
+export function applyRefunds(list: Expense[], refunds: Refund[]): Expense[] {
+  const used = new Set(list.flatMap((e) => [e.refunded, e.notRefunded]).filter(Boolean));
+  let out = list;
+  for (const r of [...refunds].sort((a, b) => a.at.localeCompare(b.at))) {
+    if (used.has(r.key)) continue;
+    const t = Date.parse(r.at);
+    const window = (r.amount !== undefined || r.ref ? 60 : 14) * DAY_MS;
+    const when = (e: Expense) => Date.parse(e.at ?? `${e.date}T00:00:00Z`);
+    const open = out.filter((e) => !e.refunded && e.origin === 'sms' && !e.id.endsWith('-fee') && e.category !== CASH && when(e) <= t && t - when(e) <= window && (!r.source || e.source === r.source));
+    const shop = (e: Expense) => !!r.merchant && !!e.merchant && sameShop(e.merchant, r.merchant);
+    const fits = open.filter((e) => (r.amount === undefined || costs(e, r.amount, r.currency)) && (r.source ? true : shop(e)));
+    const byRef = r.ref ? open.find((e) => e.ref === r.ref) : undefined;
+    const latest = (l: Expense[]) => l.reduce<Expense | undefined>((best, e) => (!best || when(e) > when(best) ? e : best), undefined);
+    const hit = byRef ?? latest(fits.filter(shop)) ?? (r.source ? latest(fits) : undefined);
+    if (!hit) continue;
+    used.add(r.key);
+    out = out.map((e) => (e.id === hit.id ? { ...e, refunded: r.key, refundedAt: r.at } : e));
+  }
+  return out;
+}
+
+const TWICE_MS = 10 * 60_000;
+
+/** Two charges for the same money: the same dollars, the same other currency, or the same home amount. */
+function sameCharge(a: Expense, b: Expense): boolean {
+  const near = (x?: number, y?: number) => x !== undefined && y !== undefined && Math.abs(x - y) < 0.01;
+  if (a.usd !== undefined || b.usd !== undefined) return near(a.usd, b.usd);
+  if (a.fx || b.fx) return !!a.fx && !!b.fx && a.fx.currency === b.fx.currency && near(a.fx.amount, b.fx.amount);
+  return near(a.amount, b.amount);
+}
+
+/**
+ * Charged twice: two payments of the same amount at the same place from the same account,
+ * within ten minutes of each other, read from bank or wallet texts (two receipt emails can be one
+ * order). Each maps to the other. Refunded charges, fees, cash and ones you said were meant
+ * (`twiceOk`) are left out; two entries with one transaction reference are one payment, not two.
+ */
+export function chargedTwice(list: Expense[]): Map<string, Expense> {
+  const when = (e: Expense) => Date.parse(e.at!);
+  const open = list
+    .filter((e) => e.origin === 'sms' && e.at && e.source !== 'gmail' && e.source !== 'cash' && !e.refunded && !e.twiceOk && !e.id.endsWith('-fee') && e.category !== FEES && e.category !== CASH)
+    .sort((a, b) => when(a) - when(b));
+  const out = new Map<string, Expense>();
+  for (let i = 0; i < open.length; i++) {
+    const a = open[i];
+    for (let j = i + 1; j < open.length && when(open[j]) - when(a) <= TWICE_MS; j++) {
+      const b = open[j];
+      if (out.has(b.id) || a.source !== b.source || (a.ref && a.ref === b.ref) || !sameCharge(a, b)) continue;
+      if (!sameShop(a.merchant ?? a.name, b.merchant ?? b.name)) continue;
+      if (!out.has(a.id)) out.set(a.id, b);
+      out.set(b.id, a);
+    }
+  }
+  return out;
+}
+
+/**
+ * Charges of one place, amount and account made minutes apart (see chargedTwice), gathered:
+ * each id maps to its whole group, oldest first. Two charges make a pair; three or more stay one group.
+ */
+export function chargeGroups(list: Expense[]): Map<string, Expense[]> {
+  const pairs = chargedTwice(list);
+  const byId = new Map(list.map((e) => [e.id, e]));
+  const out = new Map<string, Expense[]>();
+  for (const id of pairs.keys()) {
+    if (out.has(id)) continue;
+    // Walk the pairs from this charge to every charge linked to it.
+    const seen = new Set<string>([id]);
+    const todo = [id];
+    while (todo.length) {
+      const at = todo.pop()!;
+      for (const [a, b] of pairs) {
+        const next = a === at ? b.id : b.id === at ? a : undefined;
+        if (next && !seen.has(next)) {
+          seen.add(next);
+          todo.push(next);
+        }
+      }
+    }
+    const group = [...seen].map((x) => byId.get(x)!).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
+    for (const x of seen) out.set(x, group);
+  }
+  return out;
+}
+
+/** "Twice in 4 min", "3 times in 8 min": the group's size and how far apart its first and last charge are. */
+export function twiceLabel(group: Expense[]): string {
+  const min = Math.max(1, Math.round((Date.parse(group.at(-1)!.at!) - Date.parse(group[0].at!)) / 60_000));
+  return `${group.length === 2 ? 'Twice' : `${group.length} times`} in ${min} min`;
+}
+
+/**
+ * Whether a payment fits what you typed in the log's search: every word must match. A number
+ * matches the amount (in cedis, dollars or the charge's own currency): "8.46" exactly, "120" any
+ * amount from 120 to 120.99. Words match the name, the place, your note, and `labels` (its
+ * category and account).
+ */
+export function matchesSearch(e: Expense, query: string, labels: string[] = []): boolean {
+  const words = query.toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}.,'&-]/gu, '')).filter(Boolean);
+  if (!words.length) return false;
+  const text = [e.name, e.merchant, e.note, ...labels].filter(Boolean).join(' ').toLowerCase();
+  const amounts = [e.amount, e.usd, e.fx?.amount].filter((x): x is number => x !== undefined);
+  return words.every((w) => {
+    if (/^\d+([.,]\d{1,2})?$/.test(w)) {
+      const n = Number(w.replace(',', '.'));
+      const whole = !/[.,]/.test(w);
+      if (amounts.some((x) => Math.abs(x - n) < 0.005 || (whole && Math.trunc(x) === n))) return true;
+    }
+    return text.includes(w);
+  });
 }
 
 /** Bank "push" services move money between your own bank account and wallet. */
@@ -245,18 +432,20 @@ export function ownTransfers(outs: { id: string; amount: number; source: string;
 export function mergeExpenses(current: Expense[], incoming: Expense[], removed: string[]): Expense[] {
   const have = new Set(current.map((e) => e.id));
   const gone = new Set(removed);
-  const fresh = incoming.filter((e) => !have.has(e.id) && !gone.has(e.id));
+  // A payment you removed before ids carried the message time stays removed.
+  const fresh = incoming.filter((e) => !have.has(e.id) && !gone.has(e.id) && !gone.has(legacyId(e.id)));
   // Newest first: by day, then by the time of day where it's known (a dated-only entry sorts after the timed ones that day).
   return dedupe([...current, ...fresh]).sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? '').localeCompare(a.at ?? '') || a.id.localeCompare(b.id));
 }
 
 /**
  * Entries from texts the parser no longer counts (money coming in, once read as spending) go,
- * but only within the days `from` the read covers, and never ones you changed by hand.
+ * but only within the days `from` the read covers, and never ones you changed by hand. A read
+ * of the texts only touches entries from texts; a read of the mail (`mail`) only Gmail's.
  */
-export function dropUnread(current: Expense[], incoming: Expense[], from: string): Expense[] {
-  const read = new Set(incoming.map((e) => e.id));
-  return current.filter((e) => e.origin !== 'sms' || e.edited || e.date < from || read.has(e.id));
+export function dropUnread(current: Expense[], incoming: { id: string }[], from: string, mail = false): Expense[] {
+  const read = new Set(incoming.flatMap((e) => [e.id, legacyId(e.id)]));
+  return current.filter((e) => e.origin !== 'sms' || (e.source === 'gmail') !== mail || e.edited || e.date < from || read.has(e.id));
 }
 
 /**

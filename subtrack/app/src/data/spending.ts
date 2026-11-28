@@ -6,10 +6,31 @@ import { brandForMerchant } from '@/data/brands';
 import { identify } from '@/data/review-items';
 import type { Sms } from '@/data/sample-sms';
 import { useData } from '@/data/store';
-import { applyRule, categorise, titleCase, dedupe, dropUnread, expensesFrom, idFor, isOwnService, notAlreadyLogged, ownTransfers, mergeExpenses, nameFromReceipts, settleCash, SUBSCRIPTIONS, TO_SORT, type Expense } from '@/domain/spending';
-import { parseEmail, type Email } from '@/domain/email-parser';
-import { latestBalances, parseBalance, parseCashOut, parseCredit, parseSms, shopReceipt, type Balance } from '@/domain/sms-parser';
+import {
+  applyRefunds,
+  applyRule,
+  chargeGroups,
+  chargedTwice,
+  categorise,
+  titleCase,
+  dedupe,
+  dropUnread,
+  expensesFrom,
+  idFor,
+  isOwnService,
+  notAlreadyLogged,
+  ownTransfers,
+  mergeExpenses,
+  nameFromReceipts,
+  settleCash,
+  SUBSCRIPTIONS,
+  TO_SORT,
+  type Expense,
+} from '@/domain/spending';
+import { parseEmail, parseRefund, type Email } from '@/domain/email-parser';
+import { latestBalances, parseBalance, parseCashOut, parseCredit, parseRefundSms, parseSms, shopReceipt, type Balance } from '@/domain/sms-parser';
 import { refreshRate } from '@/data/fx';
+import { cedi, original } from '@/domain/money';
 import { getSettings } from '@/data/settings';
 import type { PaymentSource, Subscription, Transaction } from '@/domain/types';
 
@@ -33,6 +54,8 @@ export const defaultCategories: Category[] = [
   { id: 'health', label: 'Health', color: '#FF9EC7', ios: 'heart', android: 'favorite' },
   { id: 'personal', label: 'Personal', color: '#C9A7FF', ios: 'sparkles', android: 'auto_awesome' },
   { id: 'clothing', label: 'Clothing', color: '#7FD1C7', ios: 'tshirt', android: 'checkroom' },
+  // Game purchases and in-game top-ups (diamonds, UC, V-Bucks): spending, never a plan.
+  { id: 'games', label: 'Games', color: '#9DB4FF', ios: 'gamecontroller', android: 'sports_esports' },
   { id: 'family', label: 'Family & gifts', color: '#FF9EC7', ios: 'gift', android: 'redeem' },
   { id: 'giving', label: 'Giving', color: '#FFB27A', ios: 'hand.raised', android: 'volunteer_activism' },
   { id: 'cash', label: 'Cash', color: '#A8E6CF', ios: 'banknote', android: 'payments' },
@@ -81,12 +104,17 @@ const empty = (): Spending => ({ expenses: [], categories: defaultCategories, ru
 export const useSpending = create<Spending>()(
   persist(empty, {
     name: 'subtrack.spending',
-    version: 2,
+    version: 3,
     // v2 reads many more wordings and keys entries by the real transaction id, so entries read by
     // v1 are dropped and read again (hand-logged ones, rules and categories stay).
+    // v3 keeps two same charges on one day apart when the text has no transaction number (they
+    // were saved as one), so the year of texts is read once more to bring back the ones that
+    // were folded away. Everything saved stays; the read adds only what was missing, and
+    // posts no notifications.
     migrate: (saved, from) => {
       const s = saved as Spending;
-      return from < 2 ? { ...s, expenses: s.expenses.filter((e) => e.origin === 'manual'), capturedAt: null } : s;
+      if (from < 2) return { ...s, expenses: s.expenses.filter((e) => e.origin === 'manual'), capturedAt: null };
+      return from < 3 ? { ...s, capturedAt: null } : s;
     },
     storage: createJSONStorage(() => globalThis.localStorage),
     // Categories added in an update show up for people who already have a saved list.
@@ -102,12 +130,48 @@ const set = useSpending.setState;
 
 // --- Reading --------------------------------------------------------------------------------
 
-/** The log as it counts: cash you've logged comes off the withdrawals it came from (see settleCash). */
+/**
+ * The log as it counts: charges given back (refunded) are left out, and cash you've logged comes
+ * off the withdrawals it came from (see settleCash).
+ */
 export function useExpenses() {
   const expenses = useSpending((s) => s.expenses);
-  return useMemo(() => settleCash(expenses), [expenses]);
+  return useMemo(() => settleCash(expenses.filter((e) => !e.refunded)), [expenses]);
+}
+/** Charges given back, newest first: the log shows them crossed out, and they count for nothing. */
+export function useRefunded() {
+  const expenses = useSpending((s) => s.expenses);
+  return useMemo(() => expenses.filter((e) => !!e.refunded), [expenses]);
+}
+/** Payments charged twice (the same amount, place and account minutes apart): each id maps to the other one. */
+export function useChargedTwice() {
+  const expenses = useSpending((s) => s.expenses);
+  return useMemo(() => chargedTwice(expenses), [expenses]);
+}
+/** The same, gathered: each id maps to every charge in its group, oldest first (three or more stay one group). */
+export function useChargeGroups() {
+  const expenses = useSpending((s) => s.expenses);
+  return useMemo(() => chargeGroups(expenses), [expenses]);
+}
+/** The same, for code outside components (the payment notifications). */
+export const chargedTwiceNow = () => chargedTwice(get().expenses);
+export const chargeGroupsNow = () => chargeGroups(get().expenses);
+/** "2:20 and 2:24 pm", "2:20, 2:24 and 2:28 pm": the times of some payments, the am/pm said once when they share it. */
+export function timesOf(list: Expense[]): string {
+  const t = list.map((e) => (e.at ? timeOf(e.at) : ''));
+  const tail = t.at(-1)?.slice(-2);
+  const short = t.map((x, i) => (i < t.length - 1 && tail && x.endsWith(tail) ? x.slice(0, -3) : x));
+  return short.length > 1 ? `${short.slice(0, -1).join(', ')} and ${short.at(-1)}` : (short[0] ?? '');
 }
 export const useCategories = () => useSpending((s) => s.categories);
+/** What a payment cost as charged: dollars or the other currency when it was one, else the home amount. */
+export const chargedAs = (e: Expense) => (e.usd !== undefined ? original(e.usd, 'USD') : e.fx ? original(e.fx.amount, e.fx.currency as never) : cedi(e.amount));
+/** "4:12 pm" from an ISO datetime, in the phone's time zone. */
+export const timeOf = (iso: string) =>
+  new Date(iso)
+    .toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })
+    .replace(/\s?([ap])\.?m\.?/i, ' $1m')
+    .toLowerCase();
 /** The categories, for code outside components. */
 export const categoryList = () => useSpending.getState().categories;
 export const getExpense = (id: string) => get().expenses.find((e) => e.id === id);
@@ -163,7 +227,8 @@ export async function captureFromInbox(messages: Sms[]) {
   const rate = await refreshRate();
   const subs = useData.getState().subscriptions;
   const receipts = messages.map((m) => shopReceipt(m.sender, m.body)).filter((r) => r !== null);
-  const read = messages.map((m) => ({ t: parseSms(m.sender, m.body, m.receivedAt), at: m.receivedAt })).filter((x): x is { t: Transaction; at: string } => x.t !== null);
+  const { home } = getSettings();
+  const read = messages.map((m) => ({ t: parseSms(m.sender, m.body, m.receivedAt, home), at: m.receivedAt })).filter((x): x is { t: Transaction; at: string } => x.t !== null);
   const txs = nameFromReceipts(
     read.map((x) => x.t),
     receipts,
@@ -177,12 +242,14 @@ export async function captureFromInbox(messages: Sms[]) {
   );
   for (const t of txs) if (isOwnService(t.merchant)) own.add(idFor(t));
   // Cash taken out counts under Cash (and comes off as you log what you spent it on).
-  const cash = messages.map((m) => parseCashOut(m.sender, m.body, m.receivedAt)).filter((t): t is Transaction => t !== null);
+  const cash = messages.map((m) => parseCashOut(m.sender, m.body, m.receivedAt, home)).filter((t): t is Transaction => t !== null);
   const plans = new Map(txs.map((t) => [idFor(t), planFor(t, subs)]));
-  const incoming = expensesFrom([...txs, ...cash], get().rules, rate, getSettings().home).filter((e) => !own.has(e.id)).map((e) => {
-    const plan = plans.get(e.id); // fee entries have their own id, so they stay under Fees
-    return plan ? { ...e, category: SUBSCRIPTIONS, subId: plan.id, name: plan.name } : known(e);
-  });
+  const incoming = expensesFrom([...txs, ...cash], get().rules, rate, getSettings().home)
+    .filter((e) => !own.has(e.id))
+    .map((e) => {
+      const plan = plans.get(e.id); // fee entries have their own id, so they stay under Fees
+      return plan ? { ...e, category: SUBSCRIPTIONS, subId: plan.id, name: plan.name } : known(e);
+    });
   const from = messages.reduce((min, m) => (m.receivedAt < min ? m.receivedAt : min), '9999').slice(0, 10);
   const seen = messages.map((m) => parseBalance(m.sender, m.body, m.receivedAt)).filter((b) => b !== null);
   // Entries logged before payments kept their time, or before the E-levy was kept apart, get them
@@ -194,24 +261,42 @@ export async function captureFromInbox(messages: Sms[]) {
     return { ...e, ...(!e.at && f.at ? { at: f.at } : {}), ...(e.levy === undefined && f.levy ? { levy: f.levy } : {}) };
   };
   set((s) => ({ balances: latestBalances([...s.balances, ...seen]), expenses: fresh.size ? s.expenses.map(fill) : s.expenses }));
-  set((s) => ({ expenses: mergeExpenses(messages.length ? dropUnread(s.expenses, incoming, from) : s.expenses, incoming, s.removed).map((e) => (e.category === TO_SORT && !e.edited ? known(e.merchant ? { ...e, category: categorise(e.merchant, get().rules) } : e) : e)), capturedAt: new Date().toISOString() }));
+  // Refund and reversal texts cancel the charge they give back.
+  const refunds = messages.map((m) => parseRefundSms(m.sender, m.body, m.receivedAt, home)).filter((r) => r !== null);
+  set((s) => ({
+    expenses: applyRefunds(
+      mergeExpenses(messages.length ? dropUnread(s.expenses, incoming, from) : s.expenses, incoming, s.removed).map((e) => (e.category === TO_SORT && !e.edited ? known(e.merchant ? { ...e, category: categorise(e.merchant, get().rules) } : e) : e)),
+      refunds,
+    ),
+    capturedAt: new Date().toISOString(),
+  }));
 }
 
 /**
  * Reads Gmail receipts into the log too: a receipt is a payment whether or not it repeats. A
  * charge the texts already logged (same amount, within a day) isn't logged again; a plan you
  * track files under Subscriptions, a known shop under its brand, the rest waits in To sort.
+ * `complete`: these are all the mail every account has kept, so an entry from mail the reader no
+ * longer counts as a payment (a shipping notice, a policy email, a receipt now named by its shop)
+ * goes, unless you changed it by hand.
  */
-export async function captureFromMail(emails: Email[]) {
+export async function captureFromMail(emails: Email[], complete = false) {
   const rate = await refreshRate();
   const subs = useData.getState().subscriptions;
-  const txs = notAlreadyLogged(emails.map(parseEmail).filter((t): t is Transaction => t !== null), get().expenses);
+  const parsed = emails.map(parseEmail).filter((t): t is Transaction => t !== null);
+  const txs = notAlreadyLogged(parsed, get().expenses);
   const plans = new Map(txs.map((t) => [idFor(t), planFor(t, subs)]));
   const incoming = expensesFrom(txs, get().rules, rate, getSettings().home).map((e) => {
     const plan = plans.get(e.id);
     return plan ? { ...e, category: SUBSCRIPTIONS, subId: plan.id, name: plan.name } : known(e);
   });
-  if (incoming.length) set((s) => ({ expenses: mergeExpenses(s.expenses, incoming, s.removed) }));
+  const prune = complete && emails.length > 0;
+  // An entry from an email the texts also logged goes too (older versions kept both copies of a dollar charge).
+  const read = txs.flatMap((t) => [{ id: idFor(t) }, { id: `${idFor(t)}-fee` }]);
+  const from = emails.reduce((min, e) => (e.receivedAt < min ? e.receivedAt : min), '9999').slice(0, 10);
+  // A shop's refund email cancels the charge it gives back.
+  const refunds = emails.map(parseRefund).filter((r) => r !== null);
+  if (incoming.length || prune || refunds.length) set((s) => ({ expenses: applyRefunds(mergeExpenses(prune ? dropUnread(s.expenses, read, from, true) : s.expenses, incoming, s.removed), refunds) }));
 }
 
 /**
@@ -319,6 +404,17 @@ export const snapshot = () => {
   const { expenses, rules, removed } = get();
   return { expenses, rules, removed };
 };
+
+/** "Not refunded": the refund matched to this charge wasn't for it. It counts again, and that refund is used up. */
+export function markNotRefunded(id: string) {
+  set((s) => ({ expenses: s.expenses.map((e) => (e.id === id && e.refunded ? { ...e, refunded: undefined, refundedAt: undefined, notRefunded: e.refunded } : e)) }));
+}
+
+/** "Both mine": every charge in the group was meant, so none is flagged again. */
+export function markTwiceOk(id: string) {
+  const group = new Set((chargeGroups(get().expenses).get(id) ?? []).map((e) => e.id));
+  set((s) => ({ expenses: s.expenses.map((e) => (e.id === id || group.has(e.id) ? { ...e, twiceOk: true } : e)) }));
+}
 
 /** "Not spending? Remove it": gone from the log, and a later read won't bring it back. */
 export function removeExpense(id: string) {

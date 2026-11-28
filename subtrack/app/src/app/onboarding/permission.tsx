@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { PermissionsAndroid } from 'react-native';
 
-import { CardStack, KeepCard, LogoStrip, Message, OnboardingStep, QuietLink, useStackColors } from '@/components/onboarding';
+import { CardStack, KeepCard, LogoStrip, Mark, Message, OnboardingStep, QuietLink, useStackColors } from '@/components/onboarding';
 import { markConnected, nextAfter, stepLabel } from '@/data/onboarding';
 import { format } from '@/domain/currency';
 
@@ -9,6 +9,41 @@ import { format } from '@/domain/currency';
 const ghs = (n: number) => format(n, 'GHS');
 
 /** Who the texts come from: wallets first, then banks. Real logos. */
+// M2 (BRIEF.md › O, stack stories): the text is read. The three facts we keep are marked in reading order, each
+// landing on the ink card a beat later; then the rest of the text fades, because we leave it.
+const MARK = { amount: 280, shop: 400, time: 520, rest: 660 } as const;
+const KEEP_AT = { figure: 300, chips: [420, 540] };
+const SMS = 'Payment made for GHS 42.00 to BOLT. Current Balance: GHS 318.50. Fee charged: GHS 0.00.';
+
+function SmsRead({ fg }: { fg: string }) {
+  return (
+    <Message
+      brand="mtnmomo"
+      from="MTN MoMo"
+      when="08:10"
+      whenAt={MARK.time}
+      fg={fg}
+      text={SMS}
+      body={
+        <>
+          Payment made for{' '}
+          <Mark at={MARK.amount} fg={fg}>
+            GHS 42.00
+          </Mark>{' '}
+          to{' '}
+          <Mark at={MARK.shop} fg={fg}>
+            BOLT
+          </Mark>
+          .{' '}
+          <Mark at={MARK.rest} dim fg={fg}>
+            Current Balance: GHS 318.50. Fee charged: GHS 0.00.
+          </Mark>
+        </>
+      }
+    />
+  );
+}
+
 const senders = ['mtnmomo', 'telecelcash', 'atmoney', 'ecobank', 'gcb', 'stanbic', 'absa', 'fidelity', 'calbank'];
 
 /** Asks for READ_SMS on Android; elsewhere (web preview) it just continues with the sample inbox. */
@@ -41,16 +76,17 @@ function ShortcutIntro() {
       secondary={<QuietLink label="Skip for now" onPress={() => router.push(nextAfter('sms'))} />}
       hero={
         <CardStack
+          staged
           back={[
             { tone: 'far', inset: 50, radius: 18 },
             {
               tone: 'near',
               inset: 20,
               radius: 22,
-              content: <Message brand="mtnmomo" from="MTN MoMo" when="08:10" fg={colors.near.fg} text="Payment made for GHS 42.00 to BOLT. Current Balance: GHS 318.50. Fee charged: GHS 0.00." />,
+              content: <SmsRead fg={colors.near.fg} />,
             },
           ]}
-          front={<KeepCard label="Sent by your Shortcut" figure={ghs(42)} chips={['Bolt', 'Today 08:10']} a11y={`Sent by your Shortcut: ${ghs(42)} to Bolt, today 08:10`} />}
+          front={<KeepCard label="Sent by your Shortcut" figure={ghs(42)} chips={['Bolt', 'Today 08:10']} at={KEEP_AT} a11y={`Sent by your Shortcut: ${ghs(42)} to Bolt, today 08:10`} />}
         />
       }>
       <LogoStrip label="Works with" slugs={senders} />
@@ -79,16 +115,17 @@ function SmsPermission() {
       secondary={<QuietLink label="Not now" onPress={() => router.push(nextAfter('sms'))} />}
       hero={
         <CardStack
+          staged
           back={[
             { tone: 'far', inset: 50, radius: 18 },
             {
               tone: 'near',
               inset: 20,
               radius: 22,
-              content: <Message brand="mtnmomo" from="MTN MoMo" when="08:10" fg={colors.near.fg} text="Payment made for GHS 42.00 to BOLT. Current Balance: GHS 318.50. Fee charged: GHS 0.00." />,
+              content: <SmsRead fg={colors.near.fg} />,
             },
           ]}
-          front={<KeepCard figure={ghs(42)} chips={['Bolt', 'Today 08:10']} a11y={`All we keep: the amount, ${ghs(42)}, the shop, Bolt, and the time, today 08:10`} />}
+          front={<KeepCard figure={ghs(42)} chips={['Bolt', 'Today 08:10']} at={KEEP_AT} a11y={`All we keep: the amount, ${ghs(42)}, the shop, Bolt, and the time, today 08:10`} />}
         />
       }>
       <LogoStrip label="Senders we read" slugs={senders} />

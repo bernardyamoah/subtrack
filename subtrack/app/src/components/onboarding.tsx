@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
-import { Pressable, ScrollView, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Pressable, Text as Span, ScrollView, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandIcon } from '@/components/brand-icon';
@@ -15,6 +15,92 @@ import { accent, fonts, layout, motion, radius, space } from '@/theme/tokens';
 // read), the ink card in front (what we keep). The icon's yellow bar is the step progress in the nav.
 
 const out = Easing.bezier(...motion.easing.out);
+
+// ── Re-dealing the stack (BRIEF.md › O, step motion) ─────────────────────────────────────────────
+// Each step opens by re-dealing the stack: the ink card holds still (the steps crossfade over one mesh, so it never
+// seems to move), the grey cards behind rise out from under it, then the card's contents, the title, what belongs
+// to it and the button follow, 40 ms apart. Leaving a step (back) plays it the other way, faster. Transform and
+// opacity only, ease-out, each move under 300 ms. Reduced motion: opacity only, no stagger.
+// Only steps built on OnboardingStep deal; Welcome, Scanning and Results keep their own motion.
+const Deal = createContext(false);
+
+/** When each part of a step arrives, in ms after the step mounts. */
+const AT = { far: 0, near: 40, front: 80, title: 120, body: 160, action: 200 } as const;
+const RISE = { card: 20, content: 8 } as const;
+
+/** Where a part of the deal comes from: below (`y`), the side (`x`), smaller (`scale`). */
+type From = { y?: number; x?: number; scale?: number };
+
+/** One part of the deal: from `from` with opacity at `at` ms; leaves the way it came in 150 ms. */
+function dealt(at: number, from: From, reduce: boolean) {
+  const x = reduce ? 0 : (from.x ?? 0);
+  const y = reduce ? 0 : (from.y ?? 0);
+  const s = reduce ? 1 : (from.scale ?? 1);
+  const wait = reduce ? 0 : at;
+  const entering = () => {
+    'worklet';
+    return {
+      initialValues: { opacity: 0, transform: [{ translateX: x }, { translateY: y }, { scale: s }] },
+      animations: {
+        opacity: withDelay(wait, withTiming(1, { duration: motion.base, easing: out })),
+        transform: [
+          { translateX: withDelay(wait, withTiming(0, { duration: motion.move, easing: out })) },
+          { translateY: withDelay(wait, withTiming(0, { duration: motion.move, easing: out })) },
+          { scale: withDelay(wait, withTiming(1, { duration: motion.move, easing: out })) },
+        ],
+      },
+    };
+  };
+  const exiting = () => {
+    'worklet';
+    return {
+      initialValues: { opacity: 1, transform: [{ translateY: 0 }] },
+      animations: {
+        opacity: withTiming(0, { duration: motion.fast, easing: out }),
+        transform: [{ translateY: withTiming(y, { duration: motion.fast, easing: out }) }],
+      },
+    };
+  };
+  return { entering, exiting };
+}
+
+/**
+ * A part of a dealing step, arriving at `at` ms: up `by` px by default, or from the side (`x`) or smaller (`scale`).
+ * Anywhere else, a plain view. The steps' own stack stories (BRIEF.md › O, stack stories) are built from these.
+ */
+export function Dealt({ at, by = RISE.content, x, scale, children, style }: { at: number; by?: number; x?: number; scale?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const deal = useContext(Deal);
+  const reduce = useReducedMotion();
+  if (!deal) return <View style={style}>{children}</View>;
+  const { entering, exiting } = dealt(at, { y: by, x, scale }, reduce);
+  return (
+    <Animated.View entering={entering} exiting={exiting} style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** True from `at` ms after a dealing step mounts (at once elsewhere, or with reduced motion). */
+export function useBeat(at: number) {
+  const deal = useContext(Deal);
+  const reduce = useReducedMotion();
+  const [on, setOn] = useState(!deal || reduce);
+  useEffect(() => {
+    if (on) return;
+    const t = setTimeout(() => setOn(true), at);
+    return () => clearTimeout(t);
+  }, [on, at]);
+  return on;
+}
+
+/**
+ * A run of words inside a message, read at `at` ms: a sun marker behind what we keep, or, with `dim`, faded to 40%
+ * for what we leave. It switches in one step: a marker can't sweep through a line of text in React Native.
+ */
+export function Mark({ at, dim, fg, children }: { at: number; dim?: boolean; fg: string; children: ReactNode }) {
+  const on = useBeat(at);
+  return <Span style={on ? (dim ? { color: `${fg}66` } : { backgroundColor: `${accent.sun}D9` }) : undefined}>{children}</Span>;
+}
 
 /** Onboarding's title: 32 / 36 at -0.9, pushed past the system title (28) for these screens only. */
 export const titleStyle = { fontFamily: fonts.display, fontSize: 32, lineHeight: 36, letterSpacing: -0.9 } as const;
@@ -52,10 +138,7 @@ export function StepPill({ step, within }: { step: string; within?: number }) {
   }, [share, reduce, x]);
   const fill = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View
-      accessible
-      accessibilityLabel={step}
-      style={{ width: PILL_W, height: 16, borderRadius: 8, backgroundColor: c.hero, borderWidth: mode === 'dark' ? 1 : 0, borderColor: c.heroLine, justifyContent: 'center', alignItems: 'center' }}>
+    <View accessible accessibilityLabel={step} style={{ width: PILL_W, height: 16, borderRadius: 8, backgroundColor: c.hero, borderWidth: mode === 'dark' ? 1 : 0, borderColor: c.heroLine, justifyContent: 'center', alignItems: 'center' }}>
       <View style={{ width: TRACK_W, height: 6, borderRadius: 3, backgroundColor: c.heroFill, overflow: 'hidden' }}>
         <Animated.View style={[{ width: TRACK_W, height: 6, borderRadius: 3, backgroundColor: accent.sun }, fill]} />
       </View>
@@ -112,38 +195,42 @@ export function OnboardingStep({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, paddingTop: insets.top + 8 }}>
-      <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flex: 1 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, paddingHorizontal: space.gutter }}>
-          {back ? <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={onBack ?? (() => goBack('/onboarding'))} /> : <View />}
-          {step ? <StepPill step={step} within={within} /> : null}
+    <Deal.Provider value>
+      <View style={{ flex: 1, paddingTop: insets.top + 8 }}>
+        <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flex: 1 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, paddingHorizontal: space.gutter }}>
+            {back ? <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={onBack ?? (() => goBack('/onboarding'))} /> : <View />}
+            {step ? <StepPill step={step} within={within} /> : null}
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space.gutter }} showsVerticalScrollIndicator={false}>
+            <View style={{ flexGrow: 1, justifyContent: 'center', paddingVertical: 24 }}>{hero}</View>
+            <View style={{ gap: 24 }}>
+              <Dealt at={AT.title}>
+                <Text accessibilityRole="header" style={titleStyle}>
+                  {title}
+                </Text>
+              </Dealt>
+              {children ? <Dealt at={AT.body}>{children}</Dealt> : null}
+            </View>
+          </ScrollView>
+          {action || secondary ? (
+            <Dealt at={AT.action} style={{ paddingHorizontal: space.gutter, paddingTop: 24, paddingBottom: insets.bottom + (secondary ? 12 : 24), gap: 4, alignItems: 'center' }}>
+              {action && onAction ? (
+                <View style={{ alignSelf: 'stretch' }}>
+                  <Button label={action} onPress={onAction} disabled={disabled} tone={actionTone} icon={actionIcon} />
+                </View>
+              ) : null}
+              {secondary}
+            </Dealt>
+          ) : null}
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space.gutter }} showsVerticalScrollIndicator={false}>
-          <View style={{ flexGrow: 1, justifyContent: 'center', paddingVertical: 24 }}>{hero}</View>
-          <View style={{ gap: 24 }}>
-            <Text accessibilityRole="header" style={titleStyle}>
-              {title}
-            </Text>
-            {children}
-          </View>
-        </ScrollView>
-        {action || secondary ? (
-          <View style={{ paddingHorizontal: space.gutter, paddingTop: 24, paddingBottom: insets.bottom + (secondary ? 12 : 24), gap: 4, alignItems: 'center' }}>
-            {action && onAction ? (
-              <View style={{ alignSelf: 'stretch' }}>
-                <Button label={action} onPress={onAction} disabled={disabled} tone={actionTone} icon={actionIcon} />
-              </View>
-            ) : null}
-            {secondary}
-          </View>
-        ) : null}
       </View>
-    </View>
+    </Deal.Provider>
   );
 }
 
 /** A grey card behind the ink card. `near` is the icon's near grey (k-stack-1), `far` its far grey (k-stack-3). */
-export type BackCard = { tone: 'near' | 'far' | 'stack2' | 'stack4'; inset: number; radius: number; content?: ReactNode; tab?: number };
+export type BackCard = { tone: 'near' | 'far' | 'stack2' | 'stack4'; inset: number; radius: number; content?: ReactNode; tab?: number; /** On a dealing step: when (ms) and how far (px) it rises. */ at?: number; by?: number };
 
 /** How far each card runs on under the one in front of it, so no gap shows while it moves. */
 const UNDER = 24;
@@ -162,14 +249,18 @@ export function useStackColors() {
  * The stack: grey cards behind, farthest first, each running on under the next, then the ink card in front. A card
  * with no content shows a plain tab (`tab` high, 16 by default).
  */
-export function CardStack({ back, front, frontStyle }: { back: BackCard[]; front: ReactNode; frontStyle?: StyleProp<ViewStyle> }) {
+export function CardStack({ back, front, frontStyle, staged }: { back: BackCard[]; front: ReactNode; frontStyle?: StyleProp<ViewStyle>; /** The front stages its own parts (a step's stack story), so it isn't dealt as one. */ staged?: boolean }) {
   const { c, mode } = useTheme();
   const colors = useStackColors();
+  const deal = useContext(Deal);
   return (
     <View>
       {back.map((b, i) => (
-        <View
+        <Dealt
           key={i}
+          // The farthest card first, each from under the one in front of it.
+          at={b.at ?? (i === back.length - 1 ? AT.near : AT.far)}
+          by={b.by ?? RISE.card}
           style={{
             marginHorizontal: b.inset,
             backgroundColor: colors[b.tone].bg,
@@ -181,9 +272,18 @@ export function CardStack({ back, front, frontStyle }: { back: BackCard[]; front
             minHeight: b.content ? undefined : (b.tab ?? 16) + UNDER,
           }}>
           {b.content}
-        </View>
+        </Dealt>
       ))}
-      <View style={[{ backgroundColor: c.hero, borderRadius: radius.xl, borderCurve: 'continuous', padding: 20, gap: 16, borderWidth: mode === 'dark' ? 1 : 0, borderColor: c.heroLine }, frontStyle]}>{front}</View>
+      {/* The ink card holds still; on a dealing step only what it holds rises in. */}
+      <View style={[{ backgroundColor: c.hero, borderRadius: radius.xl, borderCurve: 'continuous', padding: 20, gap: 16, borderWidth: mode === 'dark' ? 1 : 0, borderColor: c.heroLine }, frontStyle]}>
+        {deal && !staged ? (
+          <Dealt at={AT.front} style={{ gap: 16 }}>
+            {front}
+          </Dealt>
+        ) : (
+          front
+        )}
+      </View>
     </View>
   );
 }
@@ -192,7 +292,29 @@ export function CardStack({ back, front, frontStyle }: { back: BackCard[]; front
  * The raw message or email on the near card: the sender's logo and name, the time, then the text as it came.
  * `subject` is an email's subject line.
  */
-export function Message({ brand, from, when, text, subject, fg, lines }: { brand?: string; from: string; when: string; text: string; subject?: string; fg: string; /** Clip long texts so the stack keeps its height while messages change. */ lines?: number }) {
+export function Message({
+  brand,
+  from,
+  when,
+  text,
+  subject,
+  fg,
+  lines,
+  body,
+  whenAt,
+}: {
+  brand?: string;
+  from: string;
+  when: string;
+  text: string;
+  /** The text with its marks (`Mark`), shown in place of `text`; `text` stays what's read out. */
+  body?: ReactNode;
+  /** Mark the time at this beat (ms), as one of the facts we keep. */
+  whenAt?: number;
+  subject?: string;
+  fg: string;
+  /** Clip long texts so the stack keeps its height while messages change. */ lines?: number;
+}) {
   return (
     <View style={{ paddingTop: 14, paddingHorizontal: 16, paddingBottom: 18, gap: 8 }} accessible accessibilityLabel={`${from}, ${when}. ${subject ? subject + '. ' : ''}${text}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -201,7 +323,13 @@ export function Message({ brand, from, when, text, subject, fg, lines }: { brand
           {from}
         </Text>
         <Text variant="body" color={fg}>
-          {when}
+          {whenAt === undefined ? (
+            when
+          ) : (
+            <Mark at={whenAt} fg={fg}>
+              {when}
+            </Mark>
+          )}
         </Text>
       </View>
       {subject ? (
@@ -210,7 +338,7 @@ export function Message({ brand, from, when, text, subject, fg, lines }: { brand
         </Text>
       ) : null}
       <Text variant="bodyRegular" color={fg} style={{ lineHeight: 20, minHeight: lines ? lines * 20 : undefined }} numberOfLines={lines}>
-        {text}
+        {body ?? text}
       </Text>
     </View>
   );
@@ -237,21 +365,40 @@ export function LogoStrip({ label, slugs }: { label: string; slugs: string[] }) 
 }
 
 /** The ink card's "what we keep" figure and its chips, shared by the SMS and Gmail steps. */
-export function KeepCard({ figure, chips, label = 'All we keep', a11y }: { figure: string; chips: string[]; label?: string; a11y: string }) {
+export function KeepCard({
+  figure,
+  chips,
+  label = 'All we keep',
+  a11y,
+  at,
+}: {
+  figure: string;
+  chips: string[];
+  label?: string;
+  a11y: string;
+  /** On a dealing step: when the figure and each chip land (ms), each just after its fact is marked. */ at?: { figure: number; chips: number[] };
+}) {
   const { c } = useTheme();
+  const when = at ?? { figure: AT.front, chips: chips.map(() => AT.front) };
   return (
     <View style={{ gap: 16 }} accessible accessibilityLabel={a11y}>
       <View style={{ gap: 4 }}>
-        <Text variant="caption" color={c.heroSoft}>
-          {label}
-        </Text>
-        <Text variant="display" color={c.heroInk}>
-          {figure}
-        </Text>
+        <Dealt at={Math.max(0, when.figure - 40)}>
+          <Text variant="caption" color={c.heroSoft}>
+            {label}
+          </Text>
+        </Dealt>
+        <Dealt at={when.figure}>
+          <Text variant="display" color={c.heroInk}>
+            {figure}
+          </Text>
+        </Dealt>
       </View>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        {chips.map((l) => (
-          <HeroChip key={l} label={l} />
+        {chips.map((l, i) => (
+          <Dealt key={l} at={when.chips[i] ?? when.figure} by={0} scale={0.96}>
+            <HeroChip label={l} />
+          </Dealt>
         ))}
       </View>
     </View>

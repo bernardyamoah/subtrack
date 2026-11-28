@@ -30,6 +30,8 @@ export type Pending = {
   evidence: { from: string; text: string };
   /** The charges it was found from, oldest first: kept with the plan if you say yes. */
   charges?: Payment[];
+  /** A free trial (from its email): the day it ends and the first charge comes. Kept as the plan's `trialEnds`. */
+  trial?: string;
 };
 
 // --- Reminders: one per subscription, default 2 days before at 8:00 ----------------------

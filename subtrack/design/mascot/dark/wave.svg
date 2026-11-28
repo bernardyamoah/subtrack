@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220" fill="none">
+  <!-- subtrack mascot "Stack" · wave, for the dark canvas #0E0E10. Same colours as the icon's splash-dark.svg:
+       dark ink card #1F1F23 with a #2E2E33 edge, cards behind #B0B0AE and #4F4F4F, face #F5F5F2, bar track #4A4A4F, sun #FFD23F. -->
+  <rect x="42" y="60" width="136" height="96" rx="22" fill="#4F4F4F"/>
+  <rect x="110" y="36" width="80" height="56" rx="14" transform="rotate(-24 150 64)" fill="#B0B0AE"/>
+  <path d="M194.4 26.7A58 58 0 0 1 206.7 51.9" stroke="#B0B0AE" stroke-width="6" stroke-linecap="round"/>
+  <path d="M206.4 26A68 68 0 0 1 214.7 43" stroke="#B0B0AE" stroke-width="6" stroke-linecap="round"/>
+  <rect x="31" y="77" width="158" height="104" rx="25" fill="#1F1F23" stroke="#2E2E33" stroke-width="2"/>
+  <rect x="74" y="96" width="18" height="28" rx="9" fill="#F5F5F2"/>
+  <rect x="128" y="96" width="18" height="28" rx="9" fill="#F5F5F2"/>
+  <path d="M62 144Q110 166 158 144" stroke="#4A4A4F" stroke-width="12" stroke-linecap="round"/>
+  <path d="M62 144Q91.76 157.64 121.52 154.37" stroke="#FFD23F" stroke-width="12" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5 16" width="5" height="16" fill="none">
+  <!-- subtrack confetti · bar, 5 x 16, pill. No outline.
+       Colours, picked per piece: sun #FFD23F, ink #151517 (dark #F5F5F2), inkFaint #A1A1A6 (dark #6E6E73). -->
+  <rect width="5" height="16" rx="2.5" fill="#151517"/>
+</svg>

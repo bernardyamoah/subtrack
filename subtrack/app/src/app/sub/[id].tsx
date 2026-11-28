@@ -14,10 +14,12 @@ import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { categoryLabels } from '@/data/categories';
 import { chargeSummary, monthYear } from '@/data/charges';
+import { useSettings } from '@/data/settings';
 import { reminderFor, removeSubscription, restoreSubscription, usePriceChanges, useReminders, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi, cediShort, dueLabel } from '@/domain/money';
 import { remindLabel } from '@/domain/reminder';
+import { freeUntil, onTrial } from '@/domain/trials';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { layout, radius, space } from '@/theme/tokens';
@@ -37,6 +39,7 @@ export default function SubscriptionDetail() {
   const r = reminderFor(useReminders(), id);
   const reminder = remindLabel(r);
   const reminderOn = r.on;
+  const { trials } = useSettings();
 
   if (!sub) {
     // Deleted, cancelled, or an old link: say so kindly and offer the way back.
@@ -52,11 +55,13 @@ export default function SubscriptionDetail() {
   const charges = summary.charges.slice(0, 6);
   const change = priceChanges.find((p) => p.id === sub.id);
   const up = change ? Math.round(((change.to - change.from) / change.from) * 100) : 0;
+  // On a free trial (K04t): the chip says when it ends, there are no charges yet, and the nudge
+  // comes the day before it ends (Settings › Default reminder › Free trials), not the plan's own.
+  const trial = onTrial(sub, today);
+  const trialNudge = trial && trials;
 
   return (
-    <ScrollView
-      style={{ backgroundColor: c.canvas }}
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: space.gutter, gap: 24, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+    <ScrollView style={{ backgroundColor: c.canvas }} contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32, paddingHorizontal: space.gutter, gap: 24, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <IconButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -73,7 +78,7 @@ export default function SubscriptionDetail() {
               {sub.name}
             </Text>
             <Text variant="caption" color={c.heroSoft} numberOfLines={1}>
-              {categoryLabels[sub.category].label} · {sub.sourceLabel}
+              {trial ? categoryLabels[sub.category].label : `${categoryLabels[sub.category].label} · ${sub.sourceLabel}`}
             </Text>
           </View>
         </View>
@@ -94,55 +99,57 @@ export default function SubscriptionDetail() {
             </View>
           )}
         </View>
-        <Chip tone="sun" label={`Next: ${dueLabel(sub.nextCharge, today)}`} />
+        <Chip tone="sun" label={trial ? freeUntil(sub.trialEnds!, today, true) : `Next: ${dueLabel(sub.nextCharge, today)}`} />
       </InkCard>
 
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 }}>
-          <Text variant="caption" soft>
-            Charges
-          </Text>
-          {summary.charges.length > 0 && (
-            <Text variant="label" soft>
-              {cedi(summary.paid)} since {monthYear(summary.since)}
+      {!(trial && !summary.charges.length) && (
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 }}>
+            <Text variant="caption" soft>
+              Charges
+            </Text>
+            {summary.charges.length > 0 && (
+              <Text variant="label" soft>
+                {cedi(summary.paid)} since {monthYear(summary.since)}
+              </Text>
+            )}
+          </View>
+          {charges.length > 0 ? (
+            <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+              {charges.map((h, i) => {
+                const before = charges[i + 1];
+                const rise = before && h.amount > before.amount ? h.amount - before.amount : 0;
+                return (
+                  <Fragment key={h.date}>
+                    {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 12, paddingHorizontal: 16 }}>
+                      <Text variant="body">{new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
+                      {rise > 0 && <Chip tone="danger" label={`+${cediShort(rise)}`} />}
+                      <View style={{ flex: 1 }} />
+                      <Text variant="body">{cedi(h.amount)}</Text>
+                    </View>
+                  </Fragment>
+                );
+              })}
+            </View>
+          ) : (
+            <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
+              None yet
             </Text>
           )}
         </View>
-        {charges.length > 0 ? (
-          <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-            {charges.map((h, i) => {
-              const before = charges[i + 1];
-              const rise = before && h.amount > before.amount ? h.amount - before.amount : 0;
-              return (
-                <Fragment key={h.date}>
-                  {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 12, paddingHorizontal: 16 }}>
-                    <Text variant="body">{new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
-                    {rise > 0 && <Chip tone="danger" label={`+${cediShort(rise)}`} />}
-                    <View style={{ flex: 1 }} />
-                    <Text variant="body">{cedi(h.amount)}</Text>
-                  </View>
-                </Fragment>
-              );
-            })}
-          </View>
-        ) : (
-          <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
-            None yet
-          </Text>
-        )}
-      </View>
+      )}
 
       <Pressable
-        onPress={() => router.push(`/reminder/${sub.id}`)}
+        onPress={() => router.push(trialNudge ? '/settings/reminder' : `/reminder/${sub.id}`)}
         accessibilityRole="button"
-        accessibilityLabel={`Reminder: ${reminderOn ? reminder : 'off'}`}
+        accessibilityLabel={`Reminder: ${trialNudge ? 'the day before the trial ends' : reminderOn ? reminder : 'off'}`}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
         <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
           <Icon ios="bell" android="notifications" size={18} color={c.ink} />
         </View>
         <Text variant="body" style={{ flex: 1 }}>
-          {reminderOn ? `Remind me ${reminder.toLowerCase()}` : 'Reminder off'}
+          {trialNudge ? 'Remind me the day before' : reminderOn ? `Remind me ${reminder.toLowerCase()}` : 'Reminder off'}
         </Text>
         <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
       </Pressable>

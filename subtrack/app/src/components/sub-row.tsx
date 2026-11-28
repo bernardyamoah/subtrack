@@ -4,6 +4,7 @@ import { BrandIcon } from '@/components/brand-icon';
 import { Text } from '@/components/text';
 import { useToday } from '@/data/today';
 import { cedi, daysUntil, dueLabel } from '@/domain/money';
+import { onTrial } from '@/domain/trials';
 import type { Subscription } from '@/domain/types';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
@@ -22,8 +23,10 @@ export function SubRow({ sub, onPress, first }: { sub: Subscription; onPress?: (
   const today = useToday();
   const { c } = useTheme();
   const days = daysUntil(sub.nextCharge, today);
-  const due = dueLabel(sub.nextCharge, today);
-  const line = [sub.cycle !== 'monthly' ? cycleLabel[sub.cycle] : null, sub.sourceLabel].filter(Boolean).join(' · ');
+  // A free trial (K01t) says so under the name, and its due label says when it ends.
+  const trial = onTrial(sub, today);
+  const due = trial ? (days === 0 ? 'Ends today' : days === 1 ? 'Ends tomorrow' : `Ends ${dueLabel(sub.nextCharge, today)}`) : dueLabel(sub.nextCharge, today);
+  const line = trial ? 'Free trial' : [sub.cycle !== 'monthly' ? cycleLabel[sub.cycle] : null, sub.sourceLabel].filter(Boolean).join(' · ');
   // `first` undefined: a standalone row with no divider (the Mood A use).
   const divider = first === false;
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- Android adaptive foreground, 108 dp canvas, transparent. Content sits inside the 66 dp safe circle (centre 54 54, r 33). -->
+  <rect x="38.88" y="31.32" width="30.24" height="14.4" rx="4.32" fill="#CFCFCD"/>
+  <rect x="35.28" y="37.44" width="37.44" height="14.4" rx="5.4" fill="#8F8F8E"/>
+  <rect x="30.96" y="44.64" width="46.08" height="28.8" rx="6.48" fill="#151517"/>
+  <rect x="38.16" y="61.2" width="31.68" height="5.04" rx="2.52" fill="#2C2C31"/>
+  <rect x="38.16" y="61.2" width="20.88" height="5.04" rx="2.52" fill="#FFD23F"/>
+</svg>

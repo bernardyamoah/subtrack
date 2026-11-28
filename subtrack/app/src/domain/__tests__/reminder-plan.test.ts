@@ -28,3 +28,15 @@ test('reminder off, or a time already passed: nothing scheduled', () => {
   assert.equal(planReminders([netflix], () => ({ on: false, daysBefore: 2, hour: 8, onTheDay: false }), now, money).length, 0);
   assert.equal(planReminders([netflix], () => ({ on: true, daysBefore: 7, hour: 8, onTheDay: false }), now, money).length, 0);
 });
+
+test('a free trial gets one nudge the day before it ends, even with the plan reminder off', () => {
+  const trial = { ...(netflix as object), trialEnds: '2026-11-05' } as never;
+  const [r, ...rest] = planReminders([trial], () => ({ on: false, daysBefore: 2, hour: 8, onTheDay: true }), now, money);
+  assert.equal(rest.length, 0);
+  assert.equal(r.title, 'Netflix trial ends tomorrow');
+  assert.match(r.body, /^Then .+ a month from /);
+  // Trial reminders off in Settings: the plan's own reminder applies.
+  assert.equal(planReminders([trial], () => ({ on: false, daysBefore: 2, hour: 8, onTheDay: false }), now, money, false).length, 0);
+  // Once the trial is over (the next charge moved on), it's an ordinary plan again.
+  assert.match(planReminders([{ ...(trial as object), trialEnds: '2000-01-01' } as never], () => ({ on: true, daysBefore: 2, hour: 8, onTheDay: false }), now, money)[0].title, /charges in 2 days/);
+});

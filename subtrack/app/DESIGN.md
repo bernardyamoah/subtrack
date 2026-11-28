@@ -30,6 +30,7 @@ Ask "what's the one thing?" before adding colour, a border or a card.
 | `heroInk` | `#F5F5F2` | `#F5F5F2` | Text on the ink card |
 | `heroSoft` | `#A1A1A6` | `#A1A1A6` | Secondary text on the ink card |
 | `heroFill` | `#26262A` | `#2C2C31` | Chips and tracks inside the ink card |
+| `mouth` | `#0A0A0B` | `#050506` | The receipt printer's screen and paper slot, a step below `hero` |
 | `logoLine` | `#1111131F` | `#FFFFFF2E` | 1 px inner outline on every brand logo, so dark logos hold on dark surfaces. On the ink card (calendar) logos take a 1.5 px `#F5F5F247` outer ring instead |
 | `heroDanger` | `#FF7A7E` | `#FF7A7E` | Price-rise text on the ink card |
 | `sun` | `#FFD23F` | `#FFD23F` | The accent |
@@ -119,7 +120,8 @@ anywhere. The only shadow is on floating layers (sheet, tab bar, toast):
 **InkCard.** Every screen that has a figure or object gets one; Settings has none. `hero` fill, `radius.xl`, 20 padding. Holds: a `caption` label in
 `heroSoft`, the `display` figure in `heroInk`, then at most one row of support
 (a chip, a bar or two small stats). One per screen. Never nest a card inside it.
-Drop the label when the nav title or the figure already says it. On a settings
+Drop the label when the nav title or the figure already says it. A passing state
+of a screen (Spending while you search) has no card: its one figure is a `caption` line. On a settings
 sub-page the card is the status: a `heading` and one caption line, no label and
 no status chip, and its one action is an `accent` button inside the card.
 Only one chip on the card is `sun`; the rest are `heroFill`.
@@ -134,6 +136,10 @@ Pressed: background `fill`. Urgency is a small `danger` caption ("Tomorrow"),
 not a coloured row. The subtitle says one thing (the source, the category or
 the date); the cycle shows only when it is not monthly. A list that mixes brand
 logos and glyph tiles uses 36 px for both so the titles line up.
+
+**Alert tile.** A row that is itself a warning (a payment charged twice) leads with a
+36 px `dangerSoft` tile holding a `danger` glyph, in place of the brand logo or category
+glyph. The title stays `ink`; the tile is the urgency. Used on Payment and Notifications.
 
 **Button.**
 - `primary`: `ink` fill, `canvas` text, height 52, `radius.md`.

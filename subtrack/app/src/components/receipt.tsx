@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Text as RNText, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
+import Animated, { type useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Line as SvgLine, Path, Rect } from 'react-native-svg';
 
 import { BrandIcon } from '@/components/brand-icon';
@@ -25,8 +26,11 @@ export type ReceiptRef = ComponentRef<typeof View>;
 /**
  * Drawn straight on the app canvas (the Receipt style page), never saved: `page` replaces the page colour behind
  * the receipt and fills the perforation; `edge` outlines the Statement stub so it holds on a dark canvas.
+ * `holes` fills the perforation instead of `page` (for a clear page). `hang`: the paper hangs from the share sheet's
+ * printer (BRIEF.md › P), so its top is straight: no teeth on a Till roll, square top corners on a Statement.
+ * `markerStyle`: an animated style on a Till roll page's "1 / 2", so it can wait until the paper is out.
  */
-export type OnCanvas = { page: string; edge?: string };
+export type OnCanvas = { page: string; edge?: string; holes?: string; hang?: boolean; markerStyle?: ReturnType<typeof useAnimatedStyle> };
 
 /** The style a receipt draws in: the one asked for, else the one picked in Settings. */
 export function useReceiptStyle(style?: ReceiptStyle): ReceiptStyle {
@@ -367,8 +371,8 @@ export function Ticket({
         <View
           style={{
             backgroundColor: look.paper,
-            borderTopLeftRadius: 20,
-            borderTopRightRadius: 20,
+            borderTopLeftRadius: onCanvas?.hang ? 0 : 20,
+            borderTopRightRadius: onCanvas?.hang ? 0 : 20,
             borderBottomLeftRadius: stub ? 14 : 20,
             borderBottomRightRadius: stub ? 14 : 20,
             paddingTop: 20 - pe,
@@ -396,7 +400,7 @@ export function Ticket({
               borderColor: stubEdge ?? 'transparent',
             }}>
             {stub}
-            <Perforation bg={page} edge={se} />
+            <Perforation bg={onCanvas?.holes ?? page} edge={se} />
           </View>
         ) : null}
       </View>
@@ -491,10 +495,16 @@ export function Roll({
   return (
     <TillContext value={look}>
       <View ref={ref} collapsable={false} onLayout={onLayout} style={{ width: 360, paddingVertical: g.margin, paddingHorizontal: 30, backgroundColor: onCanvas?.page ?? look.page, alignSelf: 'center' }}>
-        <Teeth torn={tornTop} />
+        {onCanvas?.hang && !tornTop ? null : <Teeth torn={tornTop} />}
         <View style={{ backgroundColor: look.roll, borderLeftWidth: 1, borderRightWidth: 1, borderColor: look.edge, paddingTop: g.padTop, paddingHorizontal: 19, paddingBottom: g.padBottom }}>{children}</View>
         <Teeth flip torn={tornBottom} />
-        {marker ? (
+        {marker && onCanvas?.markerStyle ? (
+          <Animated.View style={onCanvas.markerStyle}>
+            <M s="caption" soft style={{ paddingTop: g.markerGap, lineHeight: g.markerLine, letterSpacing: 1, textAlign: 'center' }}>
+              {marker}
+            </M>
+          </Animated.View>
+        ) : marker ? (
           <M s="caption" soft style={{ paddingTop: g.markerGap, lineHeight: g.markerLine, letterSpacing: 1, textAlign: 'center' }}>
             {marker}
           </M>

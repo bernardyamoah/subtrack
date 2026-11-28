@@ -8,8 +8,9 @@ Plain HTML, CSS and a little JavaScript. No framework, no build dependencies. Ho
 site/
   public/            the site as served
     index.html
-    styles.css       Mood A tokens, light and dark via prefers-color-scheme
-    app.js           reads downloads/latest.json and fills in version and size
+    styles.css       Ink tokens and @font-face, light and dark via prefers-color-scheme
+    app.js           reads downloads/latest.json, plays the hero and tile demos, the receipt switch
+    fonts/           Geist (variable woff2) and Geist Mono, self-hosted
     _headers         content types and caching
     img/             screens exported from design/subtrack.pen, brand icons, mark, mascot
     downloads/       latest.json (committed) and the APK (never committed)
@@ -106,4 +107,6 @@ curl -sI https://subtrack.bernardyamoah.com/downloads/subtrack-1.0.0.apk | head 
 
 ## Design
 
-The page is designed first in `design/subtrack.pen` (frames **W1 Website · Desktop** and **W1 Website · Phone**, light and dark). Decisions are logged in `design/BRIEF.md` under "W1 Website". Screens in `public/img/screens/` are exports of the Home, Insights and Calendar frames; re-export them when those screens change.
+The page is designed first in `design/subtrack.pen` (frames **W01 to W04 Website · Ink**). Decisions are logged in `design/BRIEF.md` under "W · Website redesign: Ink". Screens in `public/img/screens/` are 2x exports of the K01 Home, K03 Insights and K02 Calendar frames, light and dark; re-export them when those screens change, under a new file name, because `/img/*` is served `immutable` for a year.
+
+The "A quick look" phones (`px7b-*.png`) are captures of the running app (web build, 390 x 805 at 2x, with the status bar strip from the K01 export on top) composited into a Google Pixel 7 Obsidian frame from [MockUPhone](https://mockuphone.com/) (frame art by BRIX Templates), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). To rebuild one: scale the screenshot to the frame's screen opening (1034 x 2253 at x 36, y 47 on the 1118 x 2361 frame) (72 px status strip plus the 1610 px capture, padded to 1700), lay it under the frame and save at 600 wide under a new name.

@@ -14,6 +14,8 @@ const light = {
   heroInk: '#F5F5F2',
   heroSoft: '#A1A1A6',
   heroFill: '#26262A',
+  // The receipt printer's screen and paper slot (BRIEF.md › P): a step darker than `hero`.
+  mouth: '#0A0A0B',
   heroDanger: '#FF7A7E',
   danger: '#C3373B',
   dangerSoft: '#FCE8E8',
@@ -47,6 +49,7 @@ const dark: typeof light = {
   heroInk: '#F5F5F2',
   heroSoft: '#A1A1A6',
   heroFill: '#2C2C31',
+  mouth: '#050506',
   heroDanger: '#FF7A7E',
   danger: '#FF6369',
   dangerSoft: '#3A1C1E',

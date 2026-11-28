@@ -3,194 +3,428 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>subtrack · Every cedi that leaves, found for you</title>
-  <meta name="description" content="subtrack reads your MoMo and bank texts on your Android phone, finds what repeats, sorts the rest into spending and reminds you before renewals. Nothing leaves the phone.">
+  <title>subtrack · Every payment that leaves, found for you</title>
+  <meta name="description" content="See every subscription you pay for, straight from your MoMo and bank texts. Free for Android. Nothing leaves your phone.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#FFF4E0" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F2F2F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0E0E10" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="subtrack for Android">
-  <meta property="og:description" content="Every cedi that leaves, found for you. Reads your MoMo and bank texts on the phone. Nothing is uploaded.">
-  <meta property="og:image" content="https://subtrack.bernardyamoah.com/img/og.png">
+  <meta property="og:description" content="Every payment that leaves, found for you. Free for Android.">
+  <meta property="og:image" content="https://subtrack.bernardyamoah.com/img/og-ink.png">
   <meta property="og:url" content="https://subtrack.bernardyamoah.com/">
   <link rel="icon" href="/favicon.png">
-  <link rel="apple-touch-icon" href="/img/mark.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;800&family=Nunito:wght@900&display=swap" rel="stylesheet">
+  <link rel="apple-touch-icon" href="/img/mark-ink.png">
+  <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
+  <script>
+    // Motion is opt-in: the page's plain HTML is the end state of every demo. This class turns on the
+    // pre-animation states, and only when the visitor allows motion and the browser can observe scrolling.
+    // If app.js never starts, the class comes off again so nothing stays hidden.
+    (function () {
+      // Reduced motion keeps only the section fades ("reveal"); the demos then show their end states.
+      var d = document.documentElement;
+      if (!('IntersectionObserver' in window)) return;
+      d.classList.add('reveal');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) d.classList.add('motion');
+      setTimeout(function () { if (!d.classList.contains('motion-ready')) d.classList.remove('motion', 'reveal'); }, 4000);
+    })();
+  </script>
 </head>
 <body>
   <a class="skip" href="#download">Skip to download</a>
 
-  <header class="nav">
-    <a class="logo" href="/" aria-label="subtrack home">
-      <picture>
-        <source srcset="/img/mark-dark.png" media="(prefers-color-scheme: dark)">
-        <img src="/img/mark.png" width="40" height="40" alt="">
-      </picture>
-      <span>subtrack</span>
-    </a>
-    <nav class="nav-right" aria-label="Page">
-      <span class="chip chip-android"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>Android only</span>
-      <a href="#what">What it does</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#faq">Questions</a>
-    </nav>
-  </header>
+  <div class="top">
+    <header class="nav wrap">
+      <a class="logo" href="/" aria-label="subtrack home">
+        <span class="mark">
+          <picture>
+            <source srcset="/img/mark-glyph-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="/img/mark-glyph.png" width="22" height="22" alt="">
+          </picture>
+        </span>
+        <span translate="no">subtrack</span>
+      </a>
+      <nav class="nav-right" aria-label="Page">
+        <a href="#what">What it does</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#faq">Questions</a>
+      </nav>
+    </header>
 
-  <main>
-    <section class="hero" id="download">
-      <div class="hero-copy">
-        <h1>Every cedi that leaves, found for&nbsp;you.</h1>
-        <p class="lede">subtrack reads your MoMo and bank texts on this phone, spots what repeats, sorts the rest into spending and tells you before the next charge.</p>
-        <div class="cta">
-          <a class="btn btn-sun" id="download-btn" href="/downloads/subtrack-1.0.0.apk" download>
+    <section class="hero wrap" id="download">
+      <div class="hero-copy" data-reveal>
+        <h1 data-split>Every payment that leaves, found for&nbsp;you.</h1>
+        <p class="lede">subtrack reads your MoMo and bank texts, finds every subscription you pay for, and reminds you before each one charges.</p>
+        <div class="cta" data-install-host>
+          <a class="btn" id="download-btn" href="/downloads/subtrack-1.0.20.apk" download data-download>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Download for Android
           </a>
-          <p class="small" id="version-line">Free · APK · Android 7 and up</p>
+          <p class="small" id="version-line">Free · Android phones</p>
+          <div class="install" aria-live="polite"></div>
         </div>
       </div>
-      <div class="hero-phone">
-        <picture>
-          <source srcset="/img/screens/home-dark.png" media="(prefers-color-scheme: dark)">
-          <img class="shot" src="/img/screens/home-light.png" width="390" height="844" alt="subtrack Home: this month GH₵ 1,863, Boomplay due today, Netflix in 2 days">
-        </picture>
-        <div class="sticker" aria-hidden="true">
-          <img src="/img/brands/netflix.png" width="40" height="40" alt="">
-          <div><strong>Netflix · GH₵ 140</strong><span>Renews Thu · in 2 days</span></div>
+
+      <!-- The demo's resting HTML is its last frame: Netflix found, the total at 1,859. app.js plays it once. -->
+      <div class="hero-visual s-from" id="hero-demo" role="button" tabindex="0" aria-label="Replay the demo: an Ecobank text for GHS 140 at Netflix arrives, and subtrack adds Netflix to Coming up and this month's total">
+        <div class="sms-stack" aria-hidden="true">
+          <div class="sms-tab">
+            <img src="/img/brands/mtnmomo.png" width="20" height="20" alt="">
+            <span>MTN MoMo</span><time>08:10</time>
+          </div>
+          <div class="sms-card">
+            <div class="sms-head">
+              <img src="/img/brands/ecobank.png" width="22" height="22" alt="">
+              <strong>Ecobank</strong><time>26 Oct</time>
+            </div>
+            <p>Card ending 4471 debited<br><mark class="hl" data-mark="amount">GHS 140.00</mark> at <mark class="hl" data-mark="shop">NETFLIX.COM</mark></p>
+          </div>
+        </div>
+        <span class="fly-chip" aria-hidden="true">GH₵ 140</span>
+
+        <div class="device device-hero" aria-hidden="true">
+          <div class="screen">
+            <div class="status">
+              <span>9:41</span>
+              <span class="status-icons">
+                <svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                <svg viewBox="0 0 16 12"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.2 6.6a6.8 6.8 0 0 1 9.6 0l-1.4 1.4a4.8 4.8 0 0 0-6.8 0zM.7 4.1a10.3 10.3 0 0 1 14.6 0l-1.4 1.4a8.3 8.3 0 0 0-11.8 0z"/></svg>
+                <svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="currentColor"/><rect x="2.5" y="2.5" width="18" height="7" rx="2"/><rect x="24" y="4" width="1.6" height="4" rx=".8"/></svg>
+              </span>
+            </div>
+            <div class="app-head">
+              <span class="app-title">November</span>
+              <span class="round"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+              <span class="round has-dot"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+            </div>
+            <div class="ink-card">
+              <div class="ink-top"><span>This month</span><span class="pill-share"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share</span></div>
+              <div class="ink-total">GH₵ <span class="roll" data-from="1,719" data-to="1,859">1,859</span></div>
+              <div class="track"><span class="track-fill"></span></div>
+              <span class="sun-chip">GH₵ <span class="roll" data-from="340" data-to="480">480</span> still to come</span>
+            </div>
+            <div class="list-head"><span>Coming up</span><span>History</span></div>
+            <div class="rows">
+              <div class="row"><img src="/img/brands/enterpriselife.png" width="36" height="36" alt=""><span class="row-l"><b>Enterprise Life</b><small>CalBank card</small></span><span class="row-r"><b>GH₵ 120</b><small>Wed · in 4 days</small></span></div>
+              <div class="row row-new"><img src="/img/brands/netflix.png" width="36" height="36" alt=""><span class="row-l"><b>Netflix</b><small>Ecobank card</small></span><span class="row-r"><b data-target="amount">GH₵ 140</b><small>Thu · in 5 days</small></span></div>
+              <div class="row row-after"><img src="/img/brands/primevideo.png" width="36" height="36" alt=""><span class="row-l"><b>Prime Video</b><small>Fidelity card</small></span><span class="row-r"><b>GH₵ 70</b><small>Fri · in 6 days</small></span></div>
+              <div class="row row-after"><span class="sq"></span><span class="row-l"><b>Bodyworx Gym</b><small>AT Money</small></span><span class="row-r"><b>GH₵ 150</b><small>Sat 28 Nov</small></span></div>
+              <div class="row row-after"><img src="/img/brands/dstv.png" width="36" height="36" alt=""><span class="row-l"><b>DStv</b><small>MTN MoMo</small></span><span class="row-r"><b>GH₵ 420</b><small>Tue 1 Dec</small></span></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
+  </div>
 
-    <section class="section" id="what">
-      <h2>What it does</h2>
-      <div class="features">
-        <article class="card" data-reveal style="--i:0">
-          <span class="icon-chip" style="--chip:#FFD23F"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span>
+  <main>
+    <section class="section wrap" id="what">
+      <h2 data-reveal data-split>What it does</h2>
+      <div class="tiles">
+        <article class="tile tile-wide" data-reveal data-demo style="--i:0">
           <h3>Reads your texts</h3>
-          <p>MTN MoMo, Telecel Cash, AT Money and your bank alerts. Read on the phone, nowhere else.</p>
+          <p>Your MoMo and bank alerts, read right on your phone.</p>
+          <div class="demo demo-read" role="img" aria-label="An Ecobank text: the amount, the shop and the date are marked, then pulled out as GH₵ 89, Shoprite and 2 Nov">
+            <div class="sms" aria-hidden="true">
+              <div class="sms-head"><img loading="lazy" src="/img/brands/ecobank.png" width="22" height="22" alt=""><strong>Ecobank</strong><time>2 Nov, 18:40</time></div>
+              <p>Your account was debited <mark class="hl" style="--d:0ms">GHS 89.00</mark> at <mark class="hl" style="--d:70ms">SHOPRITE</mark> ACHIMOTA on <mark class="hl" style="--d:130ms">02/11</mark>. Bal GHS 1,204.17.</p>
+            </div>
+            <ul class="pulled" aria-hidden="true">
+              <li class="pull pull-ink" style="--d:0ms">GH₵ 89</li>
+              <li class="pull" style="--d:50ms">Shoprite</li>
+              <li class="pull" style="--d:100ms">2 Nov</li>
+            </ul>
+          </div>
         </article>
-        <article class="card" data-reveal style="--i:1">
-          <span class="icon-chip" style="--chip:#3DDC97"><svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span>
+
+        <article class="tile tile-narrow tile-ink" data-reveal data-demo style="--i:1">
           <h3>Finds what repeats</h3>
-          <p>Netflix, DStv, Spotify, data bundles. Every plan on one list with its next charge date.</p>
+          <p>Netflix, DStv, data bundles. All on one list, with the next charge date.</p>
+          <div class="demo demo-repeat" role="img" aria-label="DStv charged GH₵ 365 on 14 September, October and November; subtrack marks it as repeating monthly, next on Monday 14 December">
+            <div class="rep-head" aria-hidden="true">
+              <img loading="lazy" src="/img/brands/dstv.png" width="40" height="40" alt="">
+              <span><b>DStv</b><small>Monthly</small></span>
+              <b class="rep-amt">GH₵ 365</b>
+            </div>
+            <ol class="ticks" aria-hidden="true">
+              <li><i></i>14 Sep</li><li><i></i>14 Oct</li><li><i></i>14 Nov</li><li class="tick-next"><i></i>14 Dec</li>
+            </ol>
+            <span class="next-chip" aria-hidden="true">Next: Mon 14 Dec</span>
+          </div>
         </article>
-        <article class="card" data-reveal style="--i:2">
-          <span class="icon-chip" style="--chip:#5BC0EB"><svg viewBox="0 0 24 24"><path d="m5 11 4-7"/><path d="m19 11-4-7"/><path d="M2 11h20"/><path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4"/><path d="m9 11 1 9"/><path d="M4.5 15.5h15"/><path d="m15 11-1 9"/></svg></span>
+
+        <article class="tile tile-narrow" data-reveal data-demo style="--i:2">
           <h3>Sorts the rest</h3>
-          <p>Groceries, transport, airtime. Every payment that isn't a plan gets a category.</p>
+          <p>Food, transport, airtime. See where the rest of your money goes.</p>
+          <div class="demo demo-sort" role="img" aria-label="GH₵ 1,240 on everything else in November: Groceries 470, Eating out 300, Transport 275, Data and airtime 195">
+            <div aria-hidden="true">
+              <b class="sort-total">GH₵ 1,240</b>
+              <small class="sort-sub">Everything else in November</small>
+              <div class="seg-bar">
+                <i style="--w:470;--d:0ms" class="c1"></i><i style="--w:300;--d:60ms" class="c2"></i><i style="--w:275;--d:120ms" class="c3"></i><i style="--w:195;--d:180ms" class="c4"></i>
+              </div>
+              <ul class="legend">
+                <li><i class="c1"></i>Groceries<b>470</b></li>
+                <li><i class="c2"></i>Eating out<b>300</b></li>
+                <li><i class="c3"></i>Transport<b>275</b></li>
+                <li><i class="c4"></i>Data and airtime<b>195</b></li>
+              </ul>
+            </div>
+          </div>
         </article>
-        <article class="card" data-reveal style="--i:3">
-          <span class="icon-chip" style="--chip:#FF9EC7"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/><path d="M22 8c0-2.3-.8-4.3-2-6"/></svg></span>
+
+        <article class="tile tile-wide" data-reveal data-demo style="--i:3">
           <h3>Reminds you first</h3>
-          <p>A nudge two days before a renewal, so nothing surprises you.</p>
+          <p>A heads-up two days before anything charges.</p>
+          <div class="demo demo-remind" role="img" aria-label="On Tuesday, subtrack reminds you that Prime Video renews Thursday: GH₵ 75 from your GCB card">
+            <ol class="week" aria-hidden="true">
+              <li><small>Mon</small>23</li>
+              <li class="day-today"><small>Tue</small>24</li>
+              <li><small>Wed</small>25</li>
+              <li class="day-due"><small>Thu</small>26</li>
+              <li><small>Fri</small>27</li>
+              <li><small>Sat</small>28</li>
+              <li><small>Sun</small>29</li>
+            </ol>
+            <div class="notif" aria-hidden="true">
+              <span class="notif-icon"><img loading="lazy" src="/img/mark-glyph.png" width="24" height="24" alt=""></span>
+              <span class="notif-text"><b>Prime Video renews Thursday</b><small>GH₵ 75 from your GCB card</small></span>
+              <time>Tue 09:00</time>
+            </div>
+          </div>
         </article>
       </div>
     </section>
 
-    <section class="section" id="privacy">
-      <div class="poster" data-reveal>
-        <div class="poster-copy">
-          <h2>Nothing leaves your phone.</h2>
-          <p>No server. No account. No bank login.</p>
+    <section class="section wrap privacy" id="privacy">
+      <div class="privacy-copy" data-reveal>
+        <h2 class="h-xl" data-split>Nothing leaves your phone.</h2>
+        <p class="sub">No account. No bank login.</p>
+      </div>
+      <ul class="group" data-reveal style="--i:1">
+        <li><span class="glyph"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></span><span>Your texts are read on your phone and never uploaded.</span></li>
+        <li><span class="glyph"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span>It never asks for your PIN or bank password.</span></li>
+        <li><span class="glyph"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></svg></span><span>Delete everything in one tap.</span></li>
+      </ul>
+    </section>
+
+    <section class="section wrap receipts" aria-labelledby="receipts-title">
+      <div class="receipt-copy" data-reveal>
+        <h2 class="h-xl" id="receipts-title" data-split>Your month, on a receipt.</h2>
+        <p class="sub">Save it, or share it in one tap.</p>
+      </div>
+      <div class="receipt-stage" data-reveal style="--i:1">
+        <div class="receipt-box" data-receipt data-stage="done">
+          <!-- The printer sits on top and the receipt hangs from its slot. The resting markup is the printed pose (app.js plays the print). -->
+          <div class="printer">
+            <div class="printer-head">
+              <span class="printer-mark"><img src="/img/mark-glyph-dark.png" width="18" height="18" alt=""></span>
+              <!-- Sound starts off; the muted speaker says the printer has a sound to turn on (app.js shows both buttons) -->
+              <div class="printer-tools">
+                <button type="button" class="printer-sound" aria-label="Printer sound" aria-pressed="false" title="Sound off" hidden>
+                  <svg class="snd-off" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
+                  <svg class="snd-on" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+                </button>
+                <button type="button" class="printer-replay" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/></svg>Print again</button>
+              </div>
+            </div>
+            <div class="printer-screen">
+              <div class="ps-top"><b>November 2026</b><span class="ps-total"><small>GH₵</small> 915.00</span></div>
+              <div class="ps-status">
+                <span class="ps-icon" aria-hidden="true">
+                  <svg class="ps-spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
+                  <svg class="ps-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+                </span>
+                <span class="ps-label" aria-live="polite">Ready to share</span>
+              </div>
+            </div>
+            <span class="printer-slot" aria-hidden="true"></span>
+          </div>
+          <div class="print-window">
+          <div class="faces">
+            <!-- Till roll: the default style -->
+            <div class="face face-till is-active" id="face-till" role="img" aria-label="Till roll receipt for November 2026: five subscriptions, GH₵ 915.00 every month, 10,980.00 a year">
+              <div class="till" aria-hidden="true">
+                <div class="till-brand">
+                  <span class="till-logo"><img loading="lazy" src="/img/mark-glyph.png" width="22" height="22" alt=""></span>
+                  <b>subtrack</b>
+                  <span class="mono-lg">November 2026</span>
+                  <small>5 subscriptions</small>
+                </div>
+                <hr class="dash">
+                <div class="tl tl-head"><span>Plan</span><span>GH₵ a month</span></div>
+                <div class="tl tl-group"><b>Billed monthly</b><span>860.00</span></div>
+                <div class="tl"><span>DStv</span><i></i><b>420.00</b></div>
+                <div class="tl"><span>Bodyworx Gym</span><i></i><b>150.00</b></div>
+                <div class="tl"><span>MTN Data</span><i></i><b>150.00</b></div>
+                <div class="tl"><span>Netflix</span><i></i><b>140.00</b></div>
+                <div class="tl tl-group tl-gap"><b>Billed yearly</b><span>55.00</span></div>
+                <div class="tl"><span>Canva Pro</span><i></i><b>55.00</b></div>
+                <div class="tl-meta">660.00 a year, next 14 Mar</div>
+                <hr class="solid">
+                <div class="tl-total"><b>Every month</b><span class="tot"><small>GH₵</small> 915.00</span></div>
+                <div class="tl-year">10,980.00 a year</div>
+                <hr class="dash">
+                <svg class="barcode" viewBox="0 0 240 50" preserveAspectRatio="none"><path d="M0 0h1v50h-1zM3 0h2v50h-2zM8 0h1v50h-1zM11 0h2v50h-2zM16 0h3v50h-3zM20 0h2v50h-2zM24 0h2v50h-2zM29 0h1v50h-1zM32 0h4v50h-4zM38 0h1v50h-1zM41 0h1v50h-1zM43 0h4v50h-4zM49 0h4v50h-4zM54 0h2v50h-2zM57 0h2v50h-2zM61 0h4v50h-4zM66 0h3v50h-3zM70 0h1v50h-1zM74 0h1v50h-1zM76 0h1v50h-1zM79 0h1v50h-1zM83 0h1v50h-1zM87 0h2v50h-2zM91 0h1v50h-1zM94 0h3v50h-3zM99 0h1v50h-1zM102 0h3v50h-3zM107 0h2v50h-2zM112 0h2v50h-2zM115 0h4v50h-4zM120 0h2v50h-2zM124 0h1v50h-1zM128 0h1v50h-1zM132 0h4v50h-4zM138 0h1v50h-1zM141 0h2v50h-2zM145 0h3v50h-3zM150 0h4v50h-4zM156 0h2v50h-2zM159 0h2v50h-2zM164 0h2v50h-2zM168 0h1v50h-1zM171 0h1v50h-1zM174 0h2v50h-2zM177 0h1v50h-1zM180 0h2v50h-2zM184 0h1v50h-1zM188 0h2v50h-2zM192 0h3v50h-3zM198 0h2v50h-2zM202 0h2v50h-2zM205 0h3v50h-3zM210 0h1v50h-1zM214 0h1v50h-1zM217 0h1v50h-1zM220 0h1v50h-1zM222 0h4v50h-4zM228 0h1v50h-1zM232 0h3v50h-3zM237 0h2v50h-2z"/></svg>
+                <div class="till-foot"><span>ST-NOV-0915</span><small>Printed 21 Nov 2026, 21:58</small></div>
+              </div>
+            </div>
+            <!-- Statement: white paper holds the quiet list, one ink stub holds the figure -->
+            <div class="face face-statement" id="face-statement" role="img" aria-label="Statement for November 2026: five subscriptions, GH₵ 915.00 every month, 10,980.00 a year" inert>
+              <div class="stmt" aria-hidden="true">
+                <div class="stmt-page">
+                  <div class="stmt-brand"><span class="till-logo"><img loading="lazy" src="/img/mark-glyph.png" width="22" height="22" alt=""></span><b>subtrack</b><small>Subscriptions</small></div>
+                  <b class="stmt-month">November 2026</b>
+                  <small class="stmt-count">5 subscriptions</small>
+                  <div class="stmt-cols"><span>Plan</span><span>GH₵ a month</span></div>
+                  <div class="st"><span><b>DStv</b><small>Monthly · next 1 Dec</small></span><b>420.00</b></div>
+                  <div class="st"><span><b>Bodyworx Gym</b><small>Monthly · next 28 Nov</small></span><b>150.00</b></div>
+                  <div class="st"><span><b>MTN Data</b><small>Monthly · next 1 Dec</small></span><b>150.00</b></div>
+                  <div class="st"><span><b>Netflix</b><small>Monthly · next 26 Nov</small></span><b>140.00</b></div>
+                  <div class="st"><span><b>Canva Pro</b><small>660.00 a year · next 14 Mar</small></span><b>55.00</b></div>
+                </div>
+                <div class="stmt-stub">
+                  <small>Every month</small>
+                  <b class="stub-total"><small>GH₵</small>915<span>.00</span></b>
+                  <small class="stub-year">10,980.00 a year</small>
+                  <div class="stub-foot"><span>ST-NOV-0915</span><span>Printed 21 Nov 2026</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          </div>
         </div>
-        <ul class="poster-list">
-          <li><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Texts are read on this phone. subtrack has no server and nothing is uploaded.</span></li>
-          <li><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>It never asks for a bank password or a MoMo PIN. It only reads the alerts you already get.</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></svg><span>Delete everything with one tap in Settings. Gone is gone.</span></li>
-        </ul>
+        <div class="seg" role="group" aria-label="Receipt style">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button type="button" aria-pressed="true" aria-controls="face-till" data-face="till">Till roll</button>
+          <button type="button" aria-pressed="false" aria-controls="face-statement" data-face="statement">Statement</button>
+        </div>
       </div>
     </section>
 
-    <section class="section screens-section">
-      <div class="section-head">
-        <h2>Three screens, one glance</h2>
-        <p>Light and dark, following your phone.</p>
-      </div>
-      <div class="screens">
-        <figure data-reveal style="--i:0">
-          <picture>
-            <source srcset="/img/screens/home-dark.png" media="(prefers-color-scheme: dark)">
-            <img class="shot" src="/img/screens/home-light.png" width="390" height="844" loading="lazy" alt="Home screen">
-          </picture>
-          <figcaption><strong>Home</strong><span>This month's total and what's coming up.</span></figcaption>
-        </figure>
+    <section class="section wrap looks" aria-labelledby="look-title">
+      <h2 id="look-title" data-reveal data-split>A quick look</h2>
+      <div class="phones" role="region" aria-label="App screens" tabindex="0">
         <figure data-reveal style="--i:1">
-          <picture>
-            <source srcset="/img/screens/insights-dark.png" media="(prefers-color-scheme: dark)">
-            <img class="shot" src="/img/screens/insights-light.png" width="390" height="844" loading="lazy" alt="Insights screen">
-          </picture>
-          <figcaption><strong>Insights</strong><span>Where the money goes, by category.</span></figcaption>
+          <div class="shot">
+              <picture>
+                <source srcset="/img/screens/px7b-home-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="/img/screens/px7b-home-light.png" width="600" height="1267" loading="lazy" alt="Home screen: GH₵ 1,719 this month, GH₵ 340 still to come, 5 payments to review">
+              </picture>
+          </div>
+          <figcaption><strong>Home</strong><span>Your month and what’s next.</span></figcaption>
+        </figure>
+        <figure class="lead" data-reveal style="--i:0">
+          <div class="shot">
+              <picture>
+                <source srcset="/img/screens/px7b-insights-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="/img/screens/px7b-insights-light.png" width="600" height="1267" loading="lazy" alt="Insights screen: GH₵ 23,676 this year, 21% more than 2025, streaming the largest share">
+              </picture>
+          </div>
+          <figcaption><strong>Insights</strong><span>Where your money goes.</span></figcaption>
         </figure>
         <figure data-reveal style="--i:2">
-          <picture>
-            <source srcset="/img/screens/calendar-dark.png" media="(prefers-color-scheme: dark)">
-            <img class="shot shot-tall" src="/img/screens/calendar-light.png" width="390" height="1160" loading="lazy" alt="Calendar screen">
-          </picture>
+          <div class="shot">
+              <picture>
+                <source srcset="/img/screens/px7b-calendar-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="/img/screens/px7b-calendar-light.png" width="600" height="1267" loading="lazy" alt="Calendar screen: November with each charge on its day, GH₵ 1,379 paid and GH₵ 340 to come">
+              </picture>
+          </div>
           <figcaption><strong>Calendar</strong><span>Every charge on the day it lands.</span></figcaption>
         </figure>
       </div>
     </section>
 
-    <section class="section senders">
-      <h2 class="h3">Works with the texts you already get</h2>
-      <ul class="chips" data-reveal>
-        <li class="chip"><img src="/img/brands/mtnmomo.png" alt="">MTN MoMo</li>
-        <li class="chip"><img src="/img/brands/telecelcash.png" alt="">Telecel Cash</li>
-        <li class="chip"><img src="/img/brands/atmoney.png" alt="">AT Money</li>
-        <li class="chip"><img src="/img/brands/ecobank.png" alt="">Ecobank</li>
-        <li class="chip"><img src="/img/brands/gcb.png" alt="">GCB</li>
-        <li class="chip"><img src="/img/brands/stanbic.png" alt="">Stanbic</li>
-        <li class="chip"><img src="/img/brands/absa.png" alt="">Absa</li>
-        <li class="chip"><img src="/img/brands/fidelity.png" alt="">Fidelity</li>
-        <li class="chip"><img src="/img/brands/calbank.png" alt="">CalBank</li>
-        <li class="chip"><span class="dot"><svg viewBox="0 0 24 24"><path d="M3 22h18"/><path d="M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="m12 2 9 5H3z"/></svg></span>Standard Chartered</li>
-        <li class="chip chip-opt"><span class="dot dot-mail"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span>Gmail receipts · optional</li>
+    <section class="section wrap senders" aria-labelledby="senders-title">
+      <h2 class="h-sm" id="senders-title" data-reveal>Works with the texts you already get</h2>
+      <ul class="chips" data-reveal style="--i:1">
+        <li><img loading="lazy" src="/img/brands/mtnmomo.png" width="32" height="32" alt="">MTN MoMo</li>
+        <li><img loading="lazy" src="/img/brands/telecelcash.png" width="32" height="32" alt="">Telecel Cash</li>
+        <li><img loading="lazy" src="/img/brands/atmoney.png" width="32" height="32" alt="">AT Money</li>
+        <li><img loading="lazy" src="/img/brands/ecobank.png" width="32" height="32" alt="">Ecobank</li>
+        <li><img loading="lazy" src="/img/brands/gcb.png" width="32" height="32" alt="">GCB</li>
+        <li><img loading="lazy" src="/img/brands/stanbic.png" width="32" height="32" alt="">Stanbic</li>
+        <li><img loading="lazy" src="/img/brands/absa.png" width="32" height="32" alt="">Absa</li>
+        <li><img loading="lazy" src="/img/brands/fidelity.png" width="32" height="32" alt="">Fidelity</li>
+        <li><img loading="lazy" src="/img/brands/calbank.png" width="32" height="32" alt="">CalBank</li>
+        <li><img loading="lazy" src="/img/brands/stanchart.png" width="32" height="32" alt="">Standard Chartered</li>
+        <li><span class="mail"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m21 7-9 6-9-6"/></svg></span>Gmail receipts <span class="opt">optional</span></li>
       </ul>
     </section>
 
-    <section class="section" id="faq">
-      <h2>Questions</h2>
-      <div class="faq" data-reveal>
+    <section class="section wrap faq-section" id="faq">
+      <h2 class="h-xl" data-reveal data-split>Questions</h2>
+      <div class="faq" data-reveal style="--i:1">
         <details open>
-          <summary>Why isn't it on the Play Store?</summary>
-          <p>Not yet. The app reads text messages, and Google reviews that permission slowly for new apps. Until it's listed, the APK comes from this page, signed by me.</p>
+          <summary>Why isn’t it on the Play Store?<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <p>Not yet. For now, download it here.</p>
         </details>
         <details open>
-          <summary>How do I install an APK?</summary>
-          <p>Tap Download. Open the file from your notifications. Android asks once to allow installs from your browser. Tap Install, then Open.</p>
+          <summary>How do I install it?<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <p>Tap Download and open the file. If your phone asks, allow installs from your browser, then tap Install.</p>
         </details>
         <details>
-          <summary>Which texts does it read?</summary>
-          <p>Only alerts from money senders: MTN MoMo, Telecel Cash, AT Money, Ecobank, GCB, Stanbic, Absa, Fidelity, CalBank and Standard Chartered. Login codes and chats are skipped.</p>
+          <summary>Which texts does it read?<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <p>Only payment alerts from MoMo and your bank. Never your chats or login codes.</p>
         </details>
         <details>
-          <summary>Does it work on iPhone?</summary>
-          <p>No. subtrack is Android only. iPhones don't let apps read texts, so there is no honest way to build it there.</p>
+          <summary>Does it work on iPhone?<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <p>No. iPhones don’t let apps read texts.</p>
         </details>
         <details>
-          <summary>What about Gmail receipts?</summary>
-          <p>Optional. Sign in with Google in Settings and subtrack reads receipts too. Remove the account any time.</p>
+          <summary>What about Gmail receipts?<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <p>Optional. Connect it in Settings to catch email receipts too.</p>
         </details>
         <details>
-          <summary>Does it cost anything?</summary>
-          <p>No. It's free, and there is nothing to subscribe to. That would be a bit much.</p>
+          <summary>Does it cost anything?<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <p>No. It’s free.</p>
         </details>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <img class="mascot" data-reveal style="--i:0" src="/img/mascot-celebrating.png" width="150" height="150" alt="">
-    <h2 data-reveal style="--i:1">Find yours.</h2>
-    <a class="btn btn-ink" id="download-btn-2" data-reveal style="--i:2" href="/downloads/subtrack-1.0.0.apk" download>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      Download for Android
-    </a>
-    <p class="small" id="version-line-2">Android 7 and up</p>
-    <p class="small sha" id="sha-line" hidden></p>
+    <picture data-reveal style="--i:0">
+      <source srcset="/img/mascot-celebrate-dark.png" media="(prefers-color-scheme: dark)">
+      <img class="mascot" src="/img/mascot-celebrate.png" width="180" height="180" loading="lazy" alt="">
+    </picture>
+    <h2 class="h-foot" data-reveal data-split style="--i:1">Find yours.</h2>
+    <div class="cta cta-center" data-reveal data-install-host style="--i:2">
+      <a class="btn" id="download-btn-2" href="/downloads/subtrack-1.0.20.apk" download data-download>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download for Android
+      </a>
+      <p class="small" id="version-line-2">Free · Android phones</p>
+      <div class="install" aria-live="polite"></div>
+    </div>
   </footer>
+
+  <!-- Phones: a download bar once the hero's button has scrolled away, hidden again by the footer's (app.js) -->
+  <div class="dock" id="dock" data-install-host>
+    <div class="install" aria-live="polite"></div>
+    <div class="dock-row">
+      <span class="mark" aria-hidden="true">
+        <picture>
+          <source srcset="/img/mark-glyph-dark.png" media="(prefers-color-scheme: dark)">
+          <img src="/img/mark-glyph.png" width="22" height="22" alt="">
+        </picture>
+      </span>
+      <span class="dock-text"><strong translate="no">subtrack</strong><span id="version-line-3">Free · Android</span></span>
+      <a class="btn" id="download-btn-3" href="/downloads/subtrack-1.0.20.apk" download data-download aria-label="Download subtrack for Android">Download</a>
+    </div>
+  </div>
+
+  <!-- Shown under whichever Download was tapped, once (app.js). Same steps as the FAQ answer. -->
+  <template id="install-steps">
+    <div class="install-card">
+      <p>Once it’s downloaded</p>
+      <ol>
+        <li>Open the file</li>
+        <li>Allow installs from your browser, if your phone asks</li>
+        <li>Tap Install</li>
+      </ol>
+    </div>
+  </template>
 
   <script src="/app.js" defer></script>
 </body>
