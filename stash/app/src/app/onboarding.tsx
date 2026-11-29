@@ -14,9 +14,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { setOnboarded } from '../settings/prefs';
-import { type Colors, font, radius, spring, type as ty, useColors } from '../theme';
+import { type Colors, cssEase, font, radius, spring, t, type as ty, useColors } from '../theme';
 import { rise } from '../ui/Illo';
 import { Press } from '../ui/Press';
+import { TextButton } from '../ui/m3/TextButton';
 
 const PAGES = [
   { title: 'Save from anywhere', body: 'Share from any app, or copy text, links and images. Stash works out what each one is.', Stage: SaveStage },
@@ -101,6 +102,14 @@ export default function Onboarding() {
           </Animated.View>
         </View>
       </GestureDetector>
+      {/* A13a–b: Skip at the top right, gone on the last page, where the button is the way in. */}
+      <Animated.View
+        pointerEvents={page < LAST ? 'box-none' : 'none'}
+        importantForAccessibility={page < LAST ? 'auto' : 'no-hide-descendants'}
+        style={[styles.skip, { top: insets.top + 4, opacity: page < LAST ? 1 : 0, transitionProperty: 'opacity', transitionDuration: t.micro, transitionTimingFunction: cssEase.out }]}
+      >
+        <TextButton label="Skip" onPress={finish} />
+      </Animated.View>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.dots} accessibilityLabel={`Page ${page + 1} of ${PAGES.length}`}>
@@ -218,6 +227,7 @@ function ScanStage({ c }: { c: Colors }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  skip: { position: 'absolute', right: 8 },
   viewport: { flex: 1, overflow: 'hidden' },
   row: { flex: 1, flexDirection: 'row' },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
