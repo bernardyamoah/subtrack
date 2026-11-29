@@ -13,6 +13,7 @@
     "allow-set-capture",
     "allow-set-screenshots",
     "allow-pending-links",
+    "allow-pending-clips",
     "allow-show-main",
     "allow-hide-tray",
     "allow-save-media",

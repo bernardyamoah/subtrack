@@ -1,6 +1,6 @@
 // A14 Settings (mobile pass): a full-bleed list under a large app bar. The top row is the library
 // at a glance; Saving holds the clipboard offer, the sort toggle and the Quick Settings tile;
-// Devices pairs this phone with a library (settings/PairSheets.tsx). Values only, no explainers.
+// Devices adds a device or connects this phone (Pairing v2, app/pair/*). Values only, no explainers.
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -14,7 +14,6 @@ import StashShare from '../../../modules/stash-share';
 import { useLibraryVersion } from '../../find/query';
 import { plural } from '../../organise/data';
 import { ago, deviceName, syncLine } from '../../settings/Pairing';
-import { CodeSheet, PairSheet } from '../../settings/PairSheets';
 import { formatBytes, libraryCounts, setPref, storageUsed, usePref } from '../../settings/prefs';
 import { forgetDevice, listDevices, unpair, usePairing } from '../../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, type as ty, useColors } from '../../theme';
@@ -47,7 +46,6 @@ export default function SettingsScreen() {
   const [tile, setTile] = useState(tileOffer);
   const pairing = usePairing();
   const paired = pairing.state === 'paired' ? pairing : null;
-  const [sheet, setSheet] = useState<'pair' | 'code' | null>(null);
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [confirm, setConfirm] = useState<Device | 'self' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -118,7 +116,7 @@ export default function SettingsScreen() {
             accessibilityLabel={manage ? (d.current ? 'This phone, unpair' : `${d.name}, forget`) : undefined}
           />
         ))}
-        <ListRow icon={QrCode} title={paired ? 'Pair a device' : 'Pair with a library'} chevron onPress={() => setSheet(paired ? 'code' : 'pair')} />
+        <ListRow icon={QrCode} title={paired ? 'Add a device' : 'Connect to your Stash'} chevron onPress={() => router.push(paired ? '/pair/add' : '/onboarding')} />
 
         <ListDivider />
         <ListSubheader title="Storage" />
@@ -129,8 +127,6 @@ export default function SettingsScreen() {
       </Animated.ScrollView>
       <AppBar variant="large" title="Settings" scrollY={bar.scrollY} />
 
-      <PairSheet visible={sheet === 'pair'} onClose={() => setSheet(null)} />
-      <CodeSheet visible={sheet === 'code'} baseUrl={paired?.baseUrl ?? ''} onClose={() => { setSheet(null); loadDevices(); }} />
       <Dialog visible={picking} title="Theme" actions={[{ label: 'Cancel', onPress: () => setPicking(false) }]} onClose={() => setPicking(false)}>
         <View style={styles.radios} accessibilityRole="radiogroup">
           {THEMES.map((o) => <Radio key={o.value} label={o.label} on={o.value === theme} onPress={() => pickTheme(o.value)} />)}

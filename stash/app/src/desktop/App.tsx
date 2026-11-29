@@ -6,7 +6,7 @@ import {
   type DragEndEvent, type DragMoveEvent, type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import {
-  ArrowUpRight, Check, CheckSquare, Clipboard, CloudAlert, CloudCheck, Copy, FolderMinus, FolderPlus, ImageUp, Laptop, LayoutGrid, List, PanelLeft,
+  ArrowUpRight, Check, CheckSquare, Clipboard, Copy, Download, FolderMinus, FolderPlus, ImageUp, LayoutGrid, List, PanelLeft,
   PanelRightOpen, Pencil, Plus, Puzzle, RotateCcw, Search, Settings as Cog, Smartphone, Trash2, X,
 } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -18,12 +18,13 @@ import {
 } from '../db';
 import { type Filters, addRecent, filterOptions, find, topTags } from '../find/query';
 import { plural, purgeExpired } from '../organise/data';
-import { syncLine } from '../settings/Pairing';
 import { describeSource, timeAgo } from '../sources';
-import { startSync, usePairing } from '../sync';
+import { startSync, syncNow, usePairing } from '../sync';
 import { themeChoice, useColors } from '../theme';
 import { IlloBoard, IlloClipboard, IlloHome, IlloSearch } from '../ui/Illo';
 import { type Anchor, DetailPanel } from './Detail';
+import { AddDevice, Connect, DevicesPopover, HowDialog, SyncIcon, shouldWelcome, syncState } from './Devices';
+import { GetApps } from './GetApps';
 import { type CardHandlers, Lifted, ListView, Masonry, beforeLayoutChange, drag } from './Grid';
 import { Reader } from './Reader';
 import { Join, Settings, capturePrefs, setCapture, shotsOn } from './Settings';
@@ -34,7 +35,7 @@ import { toast, Toaster } from './toast';
 import type { TrayRow, TrayState } from './Tray';
 import { Dialog, IconButton, Menu, type MenuEntry } from './ui';
 
-type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' };
+type View = { kind: 'all' } | { kind: 'clipboard' } | { kind: 'board'; id: string } | { kind: 'trash' } | { kind: 'settings' } | { kind: 'apps' };
 type DateRange = 'any' | 'today' | 'week' | 'month';
 type Sort = 'newest' | 'oldest' | 'title';
 type AllFilters = Filters & { tag?: string; date?: DateRange };
@@ -68,6 +69,8 @@ export function DesktopApp() {
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; run: () => void } | null>(null);
   const [joinLink, setJoinLink] = useState<{ url?: string; code?: string } | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
+  const [how, setHow] = useState(false);
+  const [connecting, setConnecting] = useState<'welcome' | 'connect' | null>(null);
   const [entering, setEntering] = useState<Map<string, number>>(new Map());
   const [dropOn, setDropOn] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -115,7 +118,7 @@ export function DesktopApp() {
   const boards = useLive(allBoards);
   const items = useLive((): Item[] => {
     if (view.kind === 'trash') return trashedItems();
-    if (view.kind === 'settings') return [];
+    if (view.kind === 'settings' || view.kind === 'apps') return [];
     if (searching) {
       let found = find(query, filters) ?? allItems();
       if (filters.tag) found = found.filter((i) => i.tags.includes(filters.tag!));
@@ -138,6 +141,7 @@ export function DesktopApp() {
   useEffect(() => { setWindowTheme(themeChoice()); }, [c]);
 
   useEffect(() => { purgeExpired(); return startSync(); }, []);
+  useEffect(() => { if (shouldWelcome(pairing, library.length === 0)) setConnecting('welcome'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { invoke('set_capture', capturePrefs()); invoke('set_screenshots', { on: shotsOn() }); }, []);
 
   // ── Navigation, panel, selection ────────────────────────────────────────
@@ -248,7 +252,7 @@ export function DesktopApp() {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
-      if (e.metaKey && e.key.toLowerCase() === 'a' && !typing && view.kind !== 'settings') {
+      if (e.metaKey && e.key.toLowerCase() === 'a' && !typing && view.kind !== 'settings' && view.kind !== 'apps') {
         e.preventDefault();
         setSelected(new Set(itemsRef.current.filter((i) => i.status === 'ready').map((i) => i.id)));
         return;
@@ -325,6 +329,8 @@ export function DesktopApp() {
       listen<string>('tray:search', (q) => { invoke('show_main'); setView({ kind: 'all' }); setQuery(q); addRecent(q); }),
       listen('tray:main', () => invoke('show_main')),
     ];
+    // Copies made while the page loaded: the shell holds them until now and sends them as `clip` events.
+    invoke('pending_clips', capturePrefs());
     return () => offs.forEach((off) => off());
   }, [handleLinks, sendTray, showItem]);
 
@@ -436,25 +442,26 @@ export function DesktopApp() {
       <Empty key="clipboard" id="clipboard" art={<IlloClipboard />} line="Copy a link or image and it shows up here."
         action={capturePrefs().on ? undefined : { label: 'Turn on clipboard capture', onClick: () => { setCapture({ ...capturePrefs(), on: true }); sendTray(); rerender(); } }} />
     ) : (
-      <FirstRun key="all" pair={pairing.state === 'paired' ? { label: 'Show code', onClick: () => { go({ kind: 'settings' }); setPairOpen(true); } } : { label: 'Connect', onClick: () => setJoinLink({}) }} />
+      <FirstRun key="all" pair={pairing.state === 'paired' ? { label: 'Add a device', onClick: () => setPairOpen(true) } : { label: 'Connect', onClick: () => setConnecting('connect') }} />
     );
 
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragOver={onDragOver} onDragEnd={onDragEnd}
       onDragCancel={() => { drag.endedAt = Date.now(); setActive(null); setOver(null); }}>
       <style>{tokens(c) + css}</style>
-      <div className="app" data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-moving={side.moving} data-shell={!!tauri} onPointerDown={(e) => {
+      <div className="app" inert={!!connecting} data-side={side.open ? 'open' : 'closed'} data-laid={side.laid ? 'open' : 'closed'} data-moving={side.moving} data-shell={!!tauri} onPointerDown={(e) => {
         // A click outside the panel closes it (220ms); clicking another card swaps it instead.
         const t = e.target as HTMLElement;
         if (panelOpen && !t.closest('.panel,.dcard,.lrow,.pop,.scrim,.lightbox,.selbar,[data-sileo-viewport]')) closePanel();
       }}>
         <Sidebar view={view} go={go} boards={boards} covers={covers} clipsWaiting={clipsWaiting} over={over} pairing={pairing} open={side.open}
-          onNewBoard={() => setNewBoard({ thenAdd: [] })} onHide={() => toggleSide(false)} />
+          onNewBoard={() => setNewBoard({ thenAdd: [] })} onHide={() => toggleSide(false)} onAdd={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />
         <main className="main" ref={mainRef} onTransitionEnd={sideSettled}>
-          {view.kind === 'settings' ? (
+          {view.kind === 'settings' || view.kind === 'apps' ? (
             <>
               <div className="topbar" data-tauri-drag-region>{side.laid ? null : <ShowSidebar onClick={() => toggleSide(true)} />}</div>
-              <Settings onTrash={() => go({ kind: 'trash' })} pairOpen={pairOpen} setPairOpen={setPairOpen} />
+              {view.kind === 'apps' ? <GetApps onPair={() => (pairing.state === 'paired' ? setPairOpen(true) : setConnecting('connect'))} />
+                : <Settings onTrash={() => go({ kind: 'trash' })} onPair={() => setPairOpen(true)} onConnect={() => setConnecting('connect')} />}
             </>
           ) : (
             <>
@@ -564,6 +571,9 @@ export function DesktopApp() {
         </>}><span style={{ color: c.textSecondary, fontSize: 14, lineHeight: '20px' }}>{confirm.body}</span></Dialog>
       ) : null}
       {joinLink ? <Join url={joinLink.url || undefined} code={joinLink.code} onClose={() => setJoinLink(null)} /> : null}
+      {pairOpen && pairing.state === 'paired' ? <AddDevice onClose={() => setPairOpen(false)} onHow={() => setHow(true)} /> : null}
+      {connecting ? <Connect closable={connecting === 'connect'} onClose={() => setConnecting(null)} onHow={() => setHow(true)} /> : null}
+      {how ? <HowDialog onClose={() => setHow(false)} /> : null}
       <div className="dropzone" data-on={dropOn} aria-hidden={!dropOn}><div><span className="title">Drop to save</span></div></div>
       <Toaster position="bottom-right" />
     </DndContext>
@@ -572,13 +582,17 @@ export function DesktopApp() {
 
 /** Sidebar C, "Floating source list" (stash.pen D01 · Sidebar C): on the window ground, beside the
  *  content panel. Two tiles, the boards, then sync, Trash and Settings as icons. */
-function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, onNewBoard, onHide }: {
+function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, onNewBoard, onHide, onAdd, onConnect }: {
   view: View; go: (v: View) => void; boards: Board[]; covers: string[]; clipsWaiting: boolean; over: string | null;
-  pairing: ReturnType<typeof usePairing>; open: boolean; onNewBoard: () => void; onHide: () => void;
+  pairing: ReturnType<typeof usePairing>; open: boolean; onNewBoard: () => void; onHide: () => void; onAdd: () => void; onConnect: () => void;
 }) {
   const c = useColors();
-  const paired = pairing.state === 'paired';
   const icon = (on: boolean) => (on ? c.textPrimary : c.textSecondary);
+  // The cloud opens the devices popover (D20); the gear opens Settings.
+  const [devices, setDevices] = useState<DOMRect | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sync = syncState(pairing, busy);
+  const syncNowHere = () => { setBusy(true); syncNow().finally(() => setBusy(false)); };
   return (
     <aside className="side" aria-label="Library" inert={!open}>
       <div className="side-top" data-tauri-drag-region>
@@ -604,16 +618,25 @@ function Sidebar({ view, go, boards, covers, clipsWaiting, over, pairing, open, 
       <nav className="rows" aria-label="Boards">
         {boards.map((b) => <BoardRow key={b.id} board={b} current={view.kind === 'board' && view.id === b.id} over={over === `board:${b.id}`} go={go} />)}
       </nav>
+      {tauri ? null : (
+        <button className="row press get-apps" aria-current={view.kind === 'apps' ? 'page' : undefined} onClick={() => go({ kind: 'apps' })}>
+          <Download size={18} color={icon(view.kind === 'apps')} strokeWidth={1.75} />Get the apps
+        </button>
+      )}
       <div className="side-foot">
-        <IconButton label={paired ? syncLine(pairing) : 'Not synced'} up onClick={() => go({ kind: 'settings' })}>
-          {!paired ? <Laptop size={18} color={c.textTertiary} strokeWidth={1.75} />
-            : pairing.error ? <CloudAlert size={18} color={c.danger} strokeWidth={1.75} />
-            : <CloudCheck size={18} color={c.success} strokeWidth={1.75} />}
-        </IconButton>
+        <span data-devices-trigger style={{ display: 'contents' }}>
+          <IconButton label={sync.value ? `${sync.label}, ${sync.value}` : sync.label} up pressed={!!devices} onClick={(e) => setDevices(devices ? null : e.currentTarget.getBoundingClientRect())}>
+            <SyncIcon kind={sync.kind} />
+          </IconButton>
+        </span>
         <span className="spacer" />
         <IconButton label="Trash" up pressed={view.kind === 'trash'} onClick={() => go({ kind: 'trash' })}><Trash2 size={18} color={icon(view.kind === 'trash')} strokeWidth={1.75} /></IconButton>
         <IconButton label="Settings" up pressed={view.kind === 'settings'} onClick={() => go({ kind: 'settings' })}><Cog size={18} color={icon(view.kind === 'settings')} strokeWidth={1.75} /></IconButton>
       </div>
+      {devices ? (
+        <DevicesPopover anchor={devices} pairing={pairing} busy={busy} onClose={() => setDevices(null)} onSync={syncNowHere}
+          onAdd={() => { setDevices(null); onAdd(); }} onConnect={() => { setDevices(null); onConnect(); }} />
+      ) : null}
     </aside>
   );
 }

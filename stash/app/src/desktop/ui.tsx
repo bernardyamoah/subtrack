@@ -87,7 +87,9 @@ export function Menu({ at, items, onClose, width }: { at: { x: number; y: number
 /** Enters by CSS transition from data-state="enter". Parents unmount it when it closes, so the exit
  *  plays on a copy left in its place, starting from wherever the entrance had got to. Esc closes at
  *  once (keyboard, no motion). */
-export function Dialog({ title, children, onClose, actions }: { title: string; children?: ReactNode; onClose: () => void; actions: ReactNode }) {
+export function Dialog({ title, children, onClose, actions, showTitle = true, icon, className }: {
+  title: string; children?: ReactNode; onClose: () => void; actions: ReactNode; showTitle?: boolean; icon?: ReactNode; className?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const instant = useRef(false);
   useEffect(() => {
@@ -103,8 +105,8 @@ export function Dialog({ title, children, onClose, actions }: { title: string; c
   }, []);
   return (
     <div ref={ref} className="scrim" data-state="enter" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="dialog">
-        <div className="title">{title}</div>
+      <div role="dialog" aria-modal="true" aria-label={title} className={className ? `dialog ${className}` : 'dialog'}>
+        {showTitle ? <div className="title dialog-title">{icon}{title}</div> : null}
         {children}
         <div className="dialog-actions">{actions}</div>
       </div>

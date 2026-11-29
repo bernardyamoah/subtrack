@@ -5,6 +5,7 @@ fn main() {
         "set_capture",
         "set_screenshots",
         "pending_links",
+        "pending_clips",
         "show_main",
         "hide_tray",
         "save_media",

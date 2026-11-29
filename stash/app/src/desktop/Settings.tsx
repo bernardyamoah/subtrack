@@ -1,19 +1,18 @@
-// D09 settings and D15 pair a device. Pairing and sync come from src/sync (CONTRACT.md exports only);
-// the code boxes and the sync line are the phone's (settings/Pairing.tsx).
+// D09 settings. Adding and connecting devices is Pairing v2 (Devices.tsx); Join below is kept for
+// stash://pair links, which carry their own library address. Sync comes from src/sync's exports only.
 import { Laptop } from 'lucide-react-native';
-import qrcode from 'qrcode-generator';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { plural } from '../organise/data';
 import { CodeBoxes, ago, syncLine } from '../settings/Pairing';
 import { libraryCounts } from '../settings/prefs';
-import { claimCode, createLibrary, forgetDevice, listDevices, makePairCode, typedUrl, unpair, usePairing } from '../sync';
+import { claimCode, createLibrary, forgetDevice, listDevices, typedUrl, unpair, usePairing } from '../sync';
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
 import { toast } from './toast';
 import { pref, useLive } from './data';
+import { DEVICE_NAME, defaultLibrary } from './Devices';
 import { invoke, tauri } from './tauri';
 import { Dialog, Toggle } from './ui';
 
-export const DEVICE_NAME = 'Mac';
 const message = (e: unknown) => (e instanceof Error && e.message) || 'Something went wrong';
 
 export const capturePrefs = () => ({ on: pref.get('capture', '1') === '1', linksOnly: pref.get('linksOnly', '0') === '1' });
@@ -33,14 +32,13 @@ function setShots(on: boolean) {
 
 const THEMES: { value: ThemeChoice; label: string }[] = [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }];
 
-export function Settings({ onTrash, pairOpen, setPairOpen }: { onTrash: () => void; pairOpen: boolean; setPairOpen: (on: boolean) => void }) {
+export function Settings({ onTrash, onPair, onConnect }: { onTrash: () => void; onPair: () => void; onConnect: () => void }) {
   const c = useColors();
   const pairing = usePairing();
   const counts = useLive(libraryCounts);
   const [capture, setCap] = useState(capturePrefs);
   const [theme, setTheme] = useState(themeChoice);
   const [devices, setDevices] = useState<Awaited<ReturnType<typeof listDevices>> | null>(null);
-  const [joining, setJoining] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const paired = pairing.state === 'paired';
 
@@ -106,16 +104,16 @@ export function Settings({ onTrash, pairOpen, setPairOpen }: { onTrash: () => vo
                   {d.current ? null : <button className="btn btn-quiet press" style={{ height: 32 }} onClick={() => forgetDevice(d.id).then(loadDevices).catch((e) => toast(message(e), { error: true }))}>Forget</button>}
                 </Row>
               ))}
-              <Row title="Pair a phone" sub="Scan the code with Stash on the phone, or type it in the browser extension.">
-                <button className="btn btn-primary press" onClick={() => setPairOpen(true)}>Show code</button>
+              <Row title="Add a device" sub="The new device scans it (or types it).">
+                <button className="btn btn-primary press" onClick={onPair}>Show code</button>
               </Row>
               <Row title="Disconnect this Mac">
                 <button className="btn btn-danger press" style={{ height: 32 }} onClick={() => setLeaving(true)}>Disconnect</button>
               </Row>
             </>
           ) : (
-            <Row title="Connect to your library">
-              <button className="btn btn-primary press" onClick={() => setJoining(true)}>Connect</button>
+            <Row title="Connect a device">
+              <button className="btn btn-primary press" onClick={onConnect}>Connect</button>
             </Row>
           )}
         </Group>
@@ -124,8 +122,6 @@ export function Settings({ onTrash, pairOpen, setPairOpen }: { onTrash: () => vo
           <Row title="Trash" sub="Each item goes 30 days after you trash it."><button className="btn btn-quiet press" style={{ height: 32 }} onClick={onTrash}>Open</button></Row>
         </Group>
       </div>
-      {pairOpen && paired ? <PairCode onClose={() => setPairOpen(false)} /> : null}
-      {joining ? <Join onClose={() => setJoining(false)} /> : null}
       {leaving ? (
         <Dialog title="Disconnect this Mac?" onClose={() => setLeaving(false)} actions={<>
           <button className="btn btn-quiet press" onClick={() => setLeaving(false)}>Cancel</button>
@@ -146,49 +142,9 @@ function Row({ title, sub, children }: { title: string; sub?: React.ReactNode; c
   return <div className="srow"><span className="grow"><span className="strong" style={{ fontSize: 15 }}>{title}</span>{sub ? <span className="label" style={{ fontSize: 13 }}>{sub}</span> : null}</span>{children}</div>;
 }
 
-/** D15: the QR the phone scans and the 8-character code the extension types. Ten minutes, single use. */
-function PairCode({ onClose }: { onClose: () => void }) {
-  const [code, setCode] = useState<{ code: string; expiresAt: number; qr: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const fresh = () => { setError(null); makePairCode().then(setCode).catch((e) => setError(message(e))); };
-  useEffect(fresh, []);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  const left = code ? Math.max(0, Math.round((code.expiresAt - now) / 1000)) : 0;
-  const plain = code?.code.replace(/[^0-9A-Z]/gi, '').toUpperCase() ?? '';
-  return (
-    <Dialog title="Pair a device" onClose={onClose} actions={<button className="btn btn-primary press" onClick={onClose}>Done</button>}>
-      {error ? <span className="label" style={{ fontSize: 14 }}>{error}</span> : code ? (
-        <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-          <QR text={code.qr} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <span className="label" style={{ fontSize: 14, lineHeight: '20px' }}>On the phone: Settings, Pair a device, scan. In the extension: type the code.</span>
-            <CodeBoxes value={plain} />
-            {left ? <span className="label tnum">Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
-              : <button className="btn btn-quiet press" style={{ height: 32, padding: 0, alignSelf: 'flex-start' }} onClick={fresh}>New code</button>}
-          </div>
-        </div>
-      ) : <span className="label">Getting a code…</span>}
-    </Dialog>
-  );
-}
-
-function QR({ text }: { text: string }) {
-  const path = useMemo(() => {
-    const q = qrcode(0, 'M');
-    q.addData(text);
-    q.make();
-    const n = q.getModuleCount();
-    let d = '';
-    for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) d += `M${col} ${r}h1v1h-1z`;
-    return { d, n };
-  }, [text]);
-  return <div className="qr" role="img" aria-label="Pairing QR code"><svg viewBox={`0 0 ${path.n} ${path.n}`} shapeRendering="crispEdges"><path d={path.d} fill="#0D0D12" /></svg></div>;
-}
-
 /** Join a library with a code from a paired device, or start one here. Also used by stash://pair links. */
 export function Join({ onClose, url: givenUrl, code: givenCode }: { onClose: () => void; url?: string; code?: string }) {
-  const [url, setUrl] = useState(givenUrl ?? (typedUrl() || 'http://localhost:8787'));
+  const [url, setUrl] = useState(() => givenUrl ?? (typedUrl() || defaultLibrary()));
   const [code, setCode] = useState(givenCode ?? '');
   const [busy, setBusy] = useState(false);
   const run = (job: Promise<void>, done: string) => {

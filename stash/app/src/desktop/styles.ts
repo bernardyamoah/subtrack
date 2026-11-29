@@ -254,7 +254,101 @@ img{-webkit-user-drag:none}
 .qr{width:168px;height:168px;border-radius:14px;background:#fff;padding:10px;flex:none}
 .qr svg{width:100%;height:100%;display:block}
 
+
+/* Get the apps (W04, web only): a row above the sync, Trash and Settings icons */
+.get-apps{gap:10px;margin-top:6px;padding:0 10px}
+.apps .app-row{min-height:72px}
+.app-mark{width:28px;display:grid;place-items:center;flex:none}
+.app-btns{display:flex;gap:8px;align-items:center;flex:none}
+.app-btns .btn{height:36px;text-decoration:none}
+.apps-links{display:flex;gap:24px;font-size:14px;color:var(--text-secondary)}
+a.btn{text-decoration:none;color:var(--text-primary)}
+a.btn.btn-primary{color:var(--on-ink)}
+.apps-links a{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+.dialog-title{display:flex;align-items:center;gap:12px}
+.install-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px;font-size:15px;line-height:21px}
+.install-steps li{display:flex;gap:14px;align-items:flex-start}
+.install-steps .num{width:28px;height:28px;border-radius:14px;flex:none;display:grid;place-items:center;background:var(--sunken);font:13px/16px var(--w450);margin-top:-3px}
+.apk-qr{display:flex;gap:20px;align-items:center}
+
+/* Pairing v2 (Devices.tsx): D20 popover, D20b/D22 dialogs, D21 to D24 */
+.devpop{width:268px;padding:6px}
+.dev-row{height:44px;width:100%;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:10px;font:14px/19px var(--w400);color:var(--text-primary);text-align:left}
+.dev-row .grow{flex:1;min-width:0}
+.dev-row .dev-value{max-width:120px}
+.dev-row.add{font-family:var(--w450)}
+@media (hover:hover) and (pointer:fine){button.dev-row:hover{background:var(--sunken)}}
+.spin-slow{display:grid;animation:spin 1.6s linear infinite}
+.dialog.center{align-items:center;text-align:center}
+.dialog.center .dialog-actions{align-self:stretch}
+.dialog .wide{flex:1}
+.add-device{width:420px}
+.add-device .dialog-actions{align-items:center}
+.add-device .how{padding:0 8px;gap:8px}
+.dialog-actions .spacer{flex:1}
+.pair-body{display:flex;flex-direction:column;align-items:center;gap:14px}
+.qr.big{position:relative;width:200px;height:200px;padding:12px;border:1px solid var(--border)}
+.qr[data-swap]{animation:swap 300ms var(--ease-out)}
+.qr-mark{position:absolute;left:50%;top:50%;translate:-50% -50%;padding:3px;border-radius:8px;background:#fff;display:grid}
+.pair-code{font-size:32px;line-height:40px;letter-spacing:.06em;color:var(--text-primary);white-space:pre}
+.pair-rule{font-size:14px;line-height:20px}
+.countdown{display:flex;flex-direction:column;align-items:center;gap:8px}
+.countdown .label{display:inline-flex;align-items:center;gap:6px}
+.track{width:120px;height:3px;border-radius:2px;background:var(--sunken);overflow:hidden}
+.track i{display:block;height:100%;background:var(--text-tertiary);transform-origin:left;transition:transform 1s linear}
+.pair-error{display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 0;font-size:15px}
+.tick{width:64px;height:64px;border-radius:32px;background:var(--accent);display:grid;place-items:center;animation:swap 300ms var(--ease-out) both}
+.dev-chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--border);font:14px/19px var(--w450)}
+.how-dialog{width:476px}
+.rule{margin:0;font-size:17px;line-height:24px;max-width:400px}
+.pdemo{position:relative;width:410px;height:330px;flex:none;overflow:hidden}
+.pdemo-mac{position:absolute;left:10px;top:20px;width:362px}
+.pdemo-screen{position:relative;height:222px;border-radius:10px 10px 0 0;background:var(--sunken);border:5px solid var(--border);overflow:hidden}
+.pdemo-side{position:absolute;left:10px;top:12px;display:flex;flex-direction:column;gap:7px}
+.pdemo-side i{display:block;width:40px;height:4px;border-radius:2px;background:var(--border)}
+.pdemo-side i:first-child{width:30px;background:var(--text-primary)}
+.pdemo-dialog{position:absolute;left:104px;top:50px;width:120px;padding:12px 10px;border-radius:10px;background:var(--surface);box-shadow:var(--float);display:flex;flex-direction:column;align-items:center;gap:10px}
+.pdemo-dialog .bar{width:52px;height:5px;border-radius:3px;background:var(--border)}
+.pdemo-dialog .boxes{display:flex;gap:2px}
+.pdemo-dialog .boxes b{width:12px;height:16px;border-radius:3px;background:var(--sunken);display:grid;place-items:center;font:8px/1 'JetBrainsMono-400',monospace;font-weight:400}
+.pdemo-dialog .boxes b:nth-child(4){margin-right:4px}
+.pdemo-dialog .btn{display:block;width:88px;height:12px;border-radius:3px;background:var(--ink);padding:0}
+.pdemo-base{display:block;height:10px;margin:0 -20px;border-radius:0 0 8px 8px;background:var(--border)}
+.pdemo-phone{position:absolute;right:6px;top:100px;width:128px;height:260px;border-radius:22px;border:4px solid var(--text-primary);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:10px;color:var(--text-primary)}
+.pdemo-qr{width:64px;height:64px;padding:6px;border-radius:8px;border:1px solid var(--border);background:#fff}
+.pdemo-qr svg{width:100%;height:100%;display:block}
+.onboard{position:fixed;inset:0;z-index:52;background:var(--bg);display:flex;flex-direction:column;align-items:center;overflow-y:auto;animation:fade 200ms var(--ease-out)}
+.onboard-top{align-self:stretch;height:64px;flex:none;display:flex;align-items:flex-end;padding:0 20px}
+.app[data-shell=true]~.onboard .onboard-top,.onboard-top:has(.back){padding-left:20px}
+.onboard .back{height:32px;padding:0 10px;gap:6px;font-size:13px}
+.onboard-col{width:420px;max-width:calc(100vw - 32px);margin:auto 0;padding:24px 0 48px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+.onboard-col>*{animation:rise 300ms var(--ease-out) both}
+.onboard-col>:nth-child(2){animation-delay:40ms}
+.onboard-col>:nth-child(3){animation-delay:75ms}
+.onboard-col>:nth-child(n+4){animation-delay:105ms}
+.onboard-col.narrow{gap:14px}
+.onboard-q{font:28px/34px var(--w550);letter-spacing:-.035em;max-width:360px;text-wrap:balance}
+.onboard .hint{color:var(--text-secondary);font-size:15px;margin-top:-6px}
+.onboard .section{align-self:stretch;display:flex;flex-direction:column;gap:8px;text-align:left}
+.choices{align-self:stretch;display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.choice{height:56px;display:flex;align-items:center;gap:14px;padding:0 18px;border-radius:14px;background:var(--sunken);font:15px/20px var(--w450);text-align:left}
+.choice .grow{flex:1}
+.onboard .small{height:32px;font-size:13px;gap:6px}
+.onboard .wide{align-self:stretch;height:44px}
+.code-input{position:relative;align-self:stretch;display:flex;gap:20px;margin:12px 0 6px}
+.cgroup{flex:1;display:flex;gap:8px}
+.cbox{flex:1;height:56px;border-radius:12px;background:var(--sunken);border:1.5px solid transparent;display:grid;place-items:center;font:24px/1 'JetBrainsMono-400',monospace;color:var(--text-primary)}
+.cbox[data-on]{border-color:var(--accent)}
+.code-input[data-error] .cbox{border-color:var(--danger)}
+.code-input input{position:absolute;inset:0;opacity:0;width:100%;caret-color:transparent;font-size:16px}
+.fail{align-self:stretch;display:flex;align-items:center;gap:10px;font-size:15px;text-align:left}
+.count{display:inline-flex;align-items:center;gap:6px}
+.arriving{align-self:center;display:flex;gap:16px;margin-top:40px;width:min(960px,calc(100vw - 48px));justify-content:center;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
+.arriving span{width:220px;height:260px;border-radius:14px;overflow:hidden;background:var(--sunken);animation:rise 300ms var(--ease-out) both;flex:none}
+.arriving img{width:100%;height:100%;object-fit:cover;display:block}
+
 @keyframes fade{from{opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pop{from{opacity:0;transform:scale(.96)}}
 @keyframes pop-c{from{opacity:0;transform:scale(.95)}}
 @keyframes tip{from{opacity:0;transform:scale(.97)}}
@@ -266,7 +360,8 @@ img{-webkit-user-drag:none}
 @media (prefers-reduced-motion:reduce){
   .panel{transform:none;opacity:0;pointer-events:none;transition:opacity 200ms ease,visibility 0s 200ms}
   .panel[data-open=true]{opacity:1;pointer-events:auto}
-  .pop,.lightbox img,.selbar,.dcard.enter,.check,.tip,.illo[data-first=true]{animation:fade 200ms ease}
+  .pop,.lightbox img,.selbar,.dcard.enter,.check,.tip,.illo[data-first=true],.tick,.qr[data-swap],.onboard-col>*,.arriving span{animation:fade 200ms ease}
+  .spin-slow{animation:none}
   .scrim,.dialog,.dialog>*{transition:opacity 150ms ease;transition-delay:0s}
   .scrim[data-state=enter] .dialog,.scrim[data-state=enter] .dialog>*{transform:none;filter:none}
   .side,.app[data-side=open] .side{transform:none;transition:opacity 150ms ease,visibility 0s 150ms}

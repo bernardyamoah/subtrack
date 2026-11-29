@@ -1,12 +1,14 @@
 // Pairing pieces shared with the desktop app: the code boxes and the sync line. The phone's
-// pairing sheets are in PairSheets.tsx, so the camera and QR code stay out of the desktop bundle.
+// pairing screens (app/pair/*) and their parts (PairKit.tsx) keep the camera and QR code out of
+// the desktop bundle.
 import Constants from 'expo-constants';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { timeAgo } from '../sources';
 import type { Pairing } from '../sync';
 import { normalizeCode } from '../sync/engine';
-import { font, radius, useColors } from '../theme';
+import { ease, font, radius, useColors } from '../theme';
 
 export const deviceName = () => Constants.deviceName ?? 'Android phone';
 
@@ -22,24 +24,42 @@ export function syncLine(p: Extract<Pairing, { state: 'paired' }>, now = Date.no
   return p.lastSync ? `Synced · ${ago(p.lastSync, now)}` : 'Syncing';
 }
 
-/** DESIGN.md "Pairing code": eight JetBrains Mono boxes in two groups of four. Editable when given onChange. */
-export function CodeBoxes({ value, onChange }: { value: string; onChange?: (v: string) => void }) {
+/**
+ * DESIGN.md "Pairing code" (A21c): eight JetBrains Mono boxes in two groups of four, a cobalt caret in the
+ * next box. Editable when given onChange. `error`: a wrong code outlines the boxes in red and shakes the
+ * row 3 times over 300ms (motion-spec 3.8); with reduced motion only the outline shows.
+ */
+export function CodeBoxes({ value, onChange, onSubmit, error, autoFocus }: {
+  value: string; onChange?: (v: string) => void; onSubmit?: () => void; error?: boolean; autoFocus?: boolean;
+}) {
   const c = useColors();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focus, setFocus] = useState(false);
-  const box = (i: number) => (
-    <View
-      key={i}
-      style={[styles.box, { backgroundColor: c.sunken, borderColor: onChange && focus && i === Math.min(value.length, 7) ? c.accent : 'transparent' }]}
-    >
-      <Text style={[styles.boxChar, { color: c.textPrimary }]}>{value[i] ?? ''}</Text>
-    </View>
-  );
+  const x = useSharedValue(0);
+  useEffect(() => {
+    if (!error) return;
+    const go = (to: number, duration: number) => withTiming(to, { duration, easing: ease.inOut });
+    x.set(withRepeat(withSequence(go(-4, 25), go(4, 50), go(0, 25)), 3));
+  }, [error]);
+  const shake = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const at = Math.min(value.length, 7);
+  const box = (i: number) => {
+    const active = !!onChange && focus && i === at;
+    return (
+      <View
+        key={i}
+        style={[styles.box, { backgroundColor: c.sunken, borderColor: error ? c.danger : active ? c.accent : 'transparent' }]}
+      >
+        {value[i] ? <Text style={[styles.boxChar, { color: c.textPrimary }]}>{value[i]}</Text>
+          : active ? <View style={[styles.caret, { backgroundColor: c.accent }]} /> : null}
+      </View>
+    );
+  };
   const boxes = (
-    <View style={styles.code} pointerEvents="none">
+    <Animated.View style={[styles.code, shake]} pointerEvents="none">
       <View style={styles.group}>{[0, 1, 2, 3].map(box)}</View>
       <View style={styles.group}>{[4, 5, 6, 7].map(box)}</View>
-    </View>
+    </Animated.View>
   );
   if (!onChange) {
     return <View accessible accessibilityLabel={`Code ${value.split('').join(' ')}`}>{boxes}</View>;
@@ -54,6 +74,10 @@ export function CodeBoxes({ value, onChange }: { value: string; onChange?: (v: s
         onChangeText={(t) => onChange(normalizeCode(t))}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
+        onSubmitEditing={onSubmit}
+        submitBehavior={onSubmit ? 'submit' : undefined}
+        returnKeyType="done"
+        autoFocus={autoFocus}
         autoCapitalize="characters"
         autoCorrect={false}
         autoComplete="off"
@@ -66,8 +90,9 @@ export function CodeBoxes({ value, onChange }: { value: string; onChange?: (v: s
 }
 
 const styles = StyleSheet.create({
-  code: { flexDirection: 'row', gap: 16 },
+  code: { flexDirection: 'row', gap: 24 },
   group: { flex: 1, flexDirection: 'row', gap: 6 },
-  box: { flex: 1, height: 52, borderRadius: radius.input, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  boxChar: { fontFamily: font.mono, fontSize: 22, lineHeight: 28, includeFontPadding: false },
+  box: { flex: 1, height: 56, borderRadius: radius.input, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  boxChar: { fontFamily: font.mono, fontSize: 24, lineHeight: 32, includeFontPadding: false },
+  caret: { width: 2, height: 26, borderRadius: 1 },
 });

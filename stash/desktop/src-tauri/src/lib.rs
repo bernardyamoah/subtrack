@@ -46,12 +46,15 @@ struct Shared {
     focused: AtomicBool,
     /// stash:// links that arrived before the page could listen.
     pending_links: Mutex<Vec<String>>,
+    /// The page has asked for pending_clips. Until then copies wait there: only the page knows
+    /// whether capture is on, and it can't listen before its library is open.
+    listening: AtomicBool,
+    pending_clips: Mutex<Vec<Clip>>,
     /// Settings > Save new screenshots, and the folder being watched with when watching began.
     shots: AtomicBool,
     shots_dir: Mutex<Option<(PathBuf, SystemTime)>>,
 }
 
-#[cfg(target_os = "macos")]
 #[derive(Clone, Serialize)]
 struct Clip {
     text: Option<String>,
@@ -173,6 +176,22 @@ fn watch_screenshots(app: AppHandle) {
 #[tauri::command]
 fn pending_links(state: tauri::State<Shared>) -> Vec<String> {
     std::mem::take(&mut *state.pending_links.lock().unwrap())
+}
+
+/// The page is listening for `clip` events: send it the copies made while it loaded, if capture is
+/// on. Later copies go to it straight away.
+#[tauri::command]
+fn pending_clips(app: AppHandle, state: tauri::State<Shared>, on: bool, links_only: bool) {
+    let mut pending = state.pending_clips.lock().unwrap();
+    state.listening.store(true, Ordering::Relaxed);
+    for clip in pending.drain(..) {
+        if on && (!links_only || clip.text.as_deref().map_or(true, is_link)) {
+            let _ = app.emit_to("main", "clip", clip);
+        } else if let Some(name) = clip.image.as_deref().and_then(|u| u.strip_prefix("stash-media://localhost/")) {
+            // Not kept, so the image read for it goes too.
+            let _ = media_dir(&app).map(|dir| std::fs::remove_file(dir.join(name)));
+        }
+    }
 }
 
 #[tauri::command]
@@ -332,14 +351,26 @@ fn watch_clipboard(app: AppHandle) {
             }
             last = count;
             let state = app.state::<Shared>();
-            if !state.capture.load(Ordering::Relaxed) || state.focused.load(Ordering::Relaxed) || pasteboard::concealed() {
+            // Before the page listens, every copy waits for it (pending_clips), which applies capture's settings.
+            let listening = state.listening.load(Ordering::Relaxed);
+            if (listening && !state.capture.load(Ordering::Relaxed)) || state.focused.load(Ordering::Relaxed) || pasteboard::concealed() {
                 continue;
             }
-            if let Some(clip) = read_clip(&app, state.links_only.load(Ordering::Relaxed)) {
-                let _ = app.emit_to("main", "clip", clip);
+            if let Some(clip) = read_clip(&app, listening && state.links_only.load(Ordering::Relaxed)) {
+                let mut pending = state.pending_clips.lock().unwrap();
+                if state.listening.load(Ordering::Relaxed) {
+                    drop(pending);
+                    let _ = app.emit_to("main", "clip", clip);
+                } else if pending.len() < 50 {
+                    pending.push(clip); // bounded, for a page that never loads
+                }
             }
         }
     });
+}
+
+fn is_link(text: &str) -> bool {
+    text.starts_with("http") && !text.contains(char::is_whitespace)
 }
 
 #[cfg(target_os = "macos")]
@@ -349,8 +380,7 @@ fn read_clip(app: &AppHandle, links_only: bool) -> Option<Clip> {
         if text.is_empty() {
             return None;
         }
-        let is_link = text.starts_with("http") && !text.contains(char::is_whitespace);
-        if links_only && !is_link {
+        if links_only && !is_link(&text) {
             return None;
         }
         return Some(Clip { text: Some(text), url: pasteboard::source_url(), image: None, w: None, h: None });
@@ -402,7 +432,7 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move { responder.respond(media_response(&app, req).await) });
         })
-        .invoke_handler(tauri::generate_handler![set_capture, set_screenshots, pending_links, show_main, hide_tray, save_media])
+        .invoke_handler(tauri::generate_handler![set_capture, set_screenshots, pending_links, pending_clips, show_main, hide_tray, save_media])
         .setup(|app| {
             let handle = app.handle().clone();
 
