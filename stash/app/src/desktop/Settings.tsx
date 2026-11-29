@@ -1,5 +1,6 @@
 // D09 settings and D15 pair a device. Pairing and sync come from src/sync (CONTRACT.md exports only);
 // the code boxes and the sync line are the phone's (settings/Pairing.tsx).
+import { Laptop } from 'lucide-react-native';
 import qrcode from 'qrcode-generator';
 import { useEffect, useMemo, useState } from 'react';
 import { plural } from '../organise/data';
@@ -9,7 +10,7 @@ import { claimCode, createLibrary, forgetDevice, listDevices, makePairCode, type
 import { type ThemeChoice, setThemeChoice, themeChoice, useColors } from '../theme';
 import { toast } from './toast';
 import { pref, useLive } from './data';
-import { invoke } from './tauri';
+import { invoke, tauri } from './tauri';
 import { Dialog, Toggle } from './ui';
 
 export const DEVICE_NAME = 'Mac';
@@ -20,6 +21,14 @@ export function setCapture(next: { on: boolean; linksOnly: boolean }) {
   pref.set('capture', next.on ? '1' : '0');
   pref.set('linksOnly', next.linksOnly ? '1' : '0');
   invoke('set_capture', next);
+}
+
+// Save new screenshots: off until turned on, since it needs macOS file access to the folder.
+type ShotFolder = { path: string; error: string | null };
+export const shotsOn = () => pref.get('screenshots', '0') === '1';
+function setShots(on: boolean) {
+  pref.set('screenshots', on ? '1' : '0');
+  return invoke<ShotFolder>('set_screenshots', { on });
 }
 
 const THEMES: { value: ThemeChoice; label: string }[] = [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }];
@@ -38,15 +47,24 @@ export function Settings({ onTrash, pairOpen, setPairOpen }: { onTrash: () => vo
   const loadDevices = () => { if (paired) listDevices().then(setDevices).catch(() => setDevices(null)); };
   useEffect(loadDevices, [paired]);
   const cap = (next: typeof capture) => { setCap(next); setCapture(next); };
+  const [shots, setShotsOn] = useState(shotsOn);
+  const [folder, setFolder] = useState<ShotFolder | null>(null);
+  // Only asks for the folder while on: reading it is what brings up the macOS access prompt.
+  useEffect(() => { if (shots) setShots(true).then(setFolder); }, []);
+  const shot = (on: boolean) => { setShotsOn(on); setFolder(null); setShots(on).then((f) => on && setFolder(f)); };
 
   return (
     <div className="scroll">
       <div className="settings">
         <div className="display">Settings</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span className="dot" style={{ width: 8, height: 8, borderRadius: 4, background: paired ? (pairing.error ? c.danger : c.success) : c.textTertiary }} />
-          <span>{paired ? syncLine(pairing) : 'Not paired'}</span>
-          <span className="label">· {plural(counts.items, 'save')} · {plural(counts.boards, 'board')}</span>
+          {paired ? (
+            <>
+              <span className="dot" style={{ width: 8, height: 8, borderRadius: 4, background: pairing.error ? c.danger : c.success }} />
+              <span>{syncLine(pairing)}</span>
+            </>
+          ) : <span role="img" aria-label="Not paired" title="Not paired" style={{ display: 'flex' }}><Laptop size={16} color={c.textTertiary} strokeWidth={1.75} /></span>}
+          <span className="label">{paired ? '· ' : ''}{plural(counts.items, 'save')} · {plural(counts.boards, 'board')}</span>
         </div>
 
         <Group label="Clipboard">
@@ -56,6 +74,11 @@ export function Settings({ onTrash, pairOpen, setPairOpen }: { onTrash: () => vo
           <Row title="Only links and images" sub="Skip copied text.">
             <Toggle label="Only links and images" on={capture.linksOnly} onChange={(linksOnly) => cap({ ...capture, linksOnly })} />
           </Row>
+          {tauri ? (
+            <Row title="Save new screenshots" sub={folder?.error ? <span style={{ color: c.danger }}>{folder.error}</span> : folder?.path}>
+              <Toggle label="Save new screenshots" on={shots} onChange={shot} />
+            </Row>
+          ) : null}
         </Group>
 
         <Group label="Shortcut">
@@ -86,12 +109,12 @@ export function Settings({ onTrash, pairOpen, setPairOpen }: { onTrash: () => vo
               <Row title="Pair a phone" sub="Scan the code with Stash on the phone, or type it in the browser extension.">
                 <button className="btn btn-primary press" onClick={() => setPairOpen(true)}>Show code</button>
               </Row>
-              <Row title="Disconnect this Mac" sub="The library stays here; it stops syncing.">
+              <Row title="Disconnect this Mac">
                 <button className="btn btn-danger press" style={{ height: 32 }} onClick={() => setLeaving(true)}>Disconnect</button>
               </Row>
             </>
           ) : (
-            <Row title="Connect to your library" sub="Join with a code from a paired device, or start a library on this Mac.">
+            <Row title="Connect to your library">
               <button className="btn btn-primary press" onClick={() => setJoining(true)}>Connect</button>
             </Row>
           )}
@@ -119,7 +142,7 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   return <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label strong">{label}</span><div className="group">{children}</div></section>;
 }
 
-function Row({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
+function Row({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return <div className="srow"><span className="grow"><span className="strong" style={{ fontSize: 15 }}>{title}</span>{sub ? <span className="label" style={{ fontSize: 13 }}>{sub}</span> : null}</span>{children}</div>;
 }
 
@@ -174,7 +197,7 @@ export function Join({ onClose, url: givenUrl, code: givenCode }: { onClose: () 
   };
   return (
     <Dialog title="Connect to your library" onClose={onClose} actions={<>
-      <button className="btn btn-quiet press" disabled={busy || !url.trim()} onClick={() => run(createLibrary(url.trim(), DEVICE_NAME), 'Library started on this Mac')}>Start a library here</button>
+      <button className="btn btn-quiet press" disabled={busy || !url.trim()} onClick={() => run(createLibrary(url.trim(), DEVICE_NAME), 'Library started')}>Start a library here</button>
       <button className="btn btn-primary press" disabled={busy || code.length !== 8 || !url.trim()} onClick={() => run(claimCode(url.trim(), code, DEVICE_NAME), 'Paired')}>Join</button>
     </>}>
       <label className="section"><span className="label strong">Library address</span>

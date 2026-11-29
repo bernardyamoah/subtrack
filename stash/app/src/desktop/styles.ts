@@ -32,26 +32,45 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 .press{transition:transform 160ms var(--ease-out),background-color 150ms ease,color 150ms ease}
 .press:active{transform:scale(.97);transition-duration:120ms}
 
-.app{display:flex;height:100vh;position:relative}
-.drag{position:absolute;inset:0 0 auto 0;height:52px}
+.app{display:flex;height:100vh;position:relative;background:var(--sunken);overflow:hidden}
+/* In the app the ground is the window's own sidebar vibrancy (lib.rs); the web keeps the sunken tint. */
+.app[data-shell=true]{background:transparent}
+body:has(.app[data-shell=true]){background:transparent}
 
-/* Sidebar: text and content only (DESIGN.md Navigation) */
-.side{width:240px;flex:none;display:flex;flex-direction:column;height:100%;padding:56px 12px 12px;position:relative}
-.wordmark{font:28px/34px var(--w600);letter-spacing:-.035em;padding:0 8px 18px}
-.rows{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;margin:0 -4px;padding:0 4px}
-.row{height:32px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:6px;font:14px/19px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease;width:100%}
-.row[aria-current=page]{color:var(--text-primary);font-family:var(--w450);transition:none}
-.row[data-over=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent-ink)}
-.row .thumb{width:22px;height:22px;border-radius:6px;flex:none;background:var(--sunken);overflow:hidden;position:relative}
-.row .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Sidebar C, "Floating source list" (stash.pen D01 · Sidebar C): the window ground, 252 wide */
+.side{position:absolute;left:0;top:0;bottom:0;width:252px;display:flex;flex-direction:column;padding:8px 12px 12px;min-height:0;
+  transition:transform 220ms var(--ease-out),opacity 220ms var(--ease-out),visibility 0s 220ms}
+.app[data-side=closed] .side{transform:translateX(-252px);opacity:.4;visibility:hidden}
+.app[data-side=open] .side{transition-duration:280ms,280ms,0s;transition-delay:0s}
+.side-top{height:64px;flex:none;display:flex;align-items:center;justify-content:flex-end}
+.brand{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;padding-left:8px}
+.wordmark{display:flex;align-items:center;gap:10px;font:18px/22px var(--w600);letter-spacing:-.4px;color:var(--text-primary)}
+.tiles{display:flex;gap:8px;padding-top:14px;flex:none}
+.tile{flex:1;min-width:0;height:76px;border-radius:14px;background:var(--surface);padding:12px;display:flex;flex-direction:column;justify-content:space-between;font:14px/17px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease}
+.tile[aria-current=page]{color:var(--text-primary);font-family:var(--w450);transition:none}
+.tile-top{display:flex;justify-content:space-between;align-items:flex-start}
+.mosaic{display:grid;grid-template-columns:11px 11px;grid-auto-rows:11px;gap:2px}
+.mosaic span,.row .thumb{background:var(--sunken);overflow:hidden;position:relative;flex:none}
+.mosaic span{border-radius:4px}
+.mosaic span::after,.row .thumb::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--media-outline);pointer-events:none}
+.mosaic img,.row .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.clip-icon{width:24px;height:24px;border-radius:6px;background:var(--sunken);display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 5px}
+.clip-icon i{height:1.5px;border-radius:1px;background:var(--text-tertiary)}
+.clip-icon i:nth-child(1){width:13px}
+.clip-icon i:nth-child(2){width:10px}
+.clip-icon i:nth-child(3){width:6px}
+.rows{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:18px 4px 4px;margin:0 -4px}
+.row{height:36px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:10px;font:14px/19px var(--w400);color:var(--text-secondary);transition:color 120ms ease,background-color 120ms ease,box-shadow 120ms ease;width:100%}
+.row[aria-current=page]{background:var(--border);color:var(--text-primary);font-family:var(--w450);transition:none}
+.row[data-over=true],.tile[data-over=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent-ink)}
+.row .thumb{width:24px;height:24px;border-radius:7px}
 .thumb img.fresh{animation:fade 200ms var(--ease-out) 240ms both}
-.gap{height:14px;flex:none}
 .dot{width:6px;height:6px;border-radius:3px;flex:none}
-.side-foot{display:flex;align-items:center;gap:4px;padding:10px 4px 0 8px}
-.sync{flex:1;display:flex;align-items:center;gap:7px;min-width:0}
+.side-foot{height:40px;flex:none;display:flex;align-items:center;gap:2px}
+.side-foot>.ibtn:first-child .tip{left:0;translate:none;transform-origin:bottom left}
 .ibtn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex:none;position:relative}
 @media (hover:hover) and (pointer:fine){
-  .row:hover{color:var(--text-primary)}
+  .row:hover,.tile:hover{color:var(--text-primary)}
   .ibtn:hover{background:var(--sunken)}
   .chip:hover{background:var(--sunken)}
   .menu-row:hover,.menu-row[data-active=true]{background:var(--sunken)}
@@ -65,7 +84,13 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 .tip.up{top:auto;bottom:calc(100% + 6px);transform-origin:bottom center}
 
 /* Main column and top bar */
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;margin:8px 8px 8px 252px;border:1px solid var(--border);border-radius:14px;
+  transition:transform 220ms var(--ease-out)}
+.app[data-laid=closed] .main{margin-left:8px}
+.app[data-side=open] .main{transition-duration:280ms}
+.app[data-laid=closed][data-side=open] .main{transform:translateX(244px)}
+.app[data-moving=true] .side,.app[data-moving=true] .main{will-change:transform}
+.app[data-laid=closed][data-shell=true] .topbar{padding-left:84px}
 .topbar{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:12px 32px 8px;position:relative}
 .search{flex:1;max-width:520px;height:40px;border-radius:12px;background:var(--sunken);display:flex;align-items:center;gap:10px;padding:0 12px;position:relative}
 .search input{flex:1;border:0;background:none;outline:none;font:15px/22px var(--w400);caret-color:var(--accent)}
@@ -81,6 +106,8 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 .btn-primary{background:var(--ink);color:var(--on-ink)}
 .btn-quiet,.quiet{color:var(--text-secondary)}
 .btn-danger{color:var(--danger)}
+.btn-sunken{background:var(--sunken);color:var(--text-primary)}
+.btn-line{height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--border);font-size:13px;line-height:16px}
 .btn[disabled]{opacity:.4;pointer-events:none}
 .chip{height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--border);display:inline-flex;align-items:center;gap:6px;font:13px/16px var(--w450);transition:background-color 150ms ease,color 150ms ease,border-color 150ms ease}
 .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
@@ -91,7 +118,19 @@ input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 .head .row-line{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .cols{display:flex;gap:16px;padding:0 32px;align-items:flex-start}
 .col{display:flex;flex-direction:column;gap:16px;min-width:0}
-.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:96px 32px;text-align:center;color:var(--text-secondary)}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:72px 32px;text-align:center}
+.illo{display:flex}
+.illo[data-first=true]{animation:rise 300ms var(--ease-out) both}
+.empty-line{max-width:332px}
+
+/* D19 first run: the four ways in, under the line */
+.empty-text{display:flex;flex-direction:column;gap:6px;margin-top:16px}
+.empty-text .hint{font-size:14px;line-height:19px;color:var(--text-secondary)}
+.ways{width:440px;max-width:100%;margin-top:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface);text-align:left}
+.way{height:56px;display:flex;align-items:center;gap:12px;padding:0 12px 0 16px;border-bottom:1px solid var(--border)}
+.way:last-child{border-bottom:0}
+.way .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.way .strong{font-size:14px;line-height:18px}
 
 /* Cards: Card.tsx inside. Hover fades a pre-rendered shadow under the content block only (3.1). */
 .dcard{position:relative;border-radius:14px;transition:opacity 200ms ease}
@@ -173,9 +212,19 @@ img{-webkit-user-drag:none}
 .menu-sep{height:1px;background:var(--border);margin:6px 4px}
 .menu-label{padding:6px 10px 4px;font:12px/16px var(--w450);color:var(--text-secondary)}
 
-/* Dialogs: centred, 0.95 to 1 with the scrim on the same 200ms */
-.scrim{position:fixed;inset:0;z-index:55;background:var(--scrim);display:grid;place-items:center;animation:fade 200ms var(--ease-out)}
-.dialog{width:420px;max-width:calc(100vw - 32px);background:var(--surface);border-radius:24px;box-shadow:var(--modal);padding:24px;display:flex;flex-direction:column;gap:16px;animation:pop-c 200ms var(--ease-out)}
+/* Dialogs: blur-fade in over 400ms (children follow 50ms apart after 100ms) and out over 250ms on
+   an ease-out (ui.tsx Dialog); the black 20% backdrop fades with them. */
+.scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.2);display:grid;place-items:center;--ease-dialog:cubic-bezier(0,0,.2,1);transition:opacity 400ms var(--ease-dialog)}
+.dialog{width:420px;max-width:calc(100vw - 32px);background:var(--surface);border-radius:24px;box-shadow:var(--modal);padding:24px;display:flex;flex-direction:column;gap:16px;
+  transition:opacity 400ms var(--ease-dialog),transform 400ms var(--ease-dialog),filter 400ms var(--ease-dialog)}
+.dialog>*{transition:opacity 400ms var(--ease-dialog),transform 400ms var(--ease-dialog)}
+.dialog>:nth-child(1){transition-delay:100ms}
+.dialog>:nth-child(2){transition-delay:150ms}
+.dialog>:nth-child(3){transition-delay:200ms}
+.dialog>:nth-child(n+4){transition-delay:250ms}
+.scrim[data-state=enter]{opacity:0}
+.scrim[data-state=enter] .dialog{opacity:0;transform:translateY(20px) scale(.95);filter:blur(10px)}
+.scrim[data-state=enter] .dialog>*{opacity:0;transform:translateY(6px)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
 
 /* Drop to save (D05) */
@@ -217,7 +266,12 @@ img{-webkit-user-drag:none}
 @media (prefers-reduced-motion:reduce){
   .panel{transform:none;opacity:0;pointer-events:none;transition:opacity 200ms ease,visibility 0s 200ms}
   .panel[data-open=true]{opacity:1;pointer-events:auto}
-  .pop,.dialog,.lightbox img,.selbar,.dcard.enter,.check,.tip{animation:fade 200ms ease}
+  .pop,.lightbox img,.selbar,.dcard.enter,.check,.tip,.illo[data-first=true]{animation:fade 200ms ease}
+  .scrim,.dialog,.dialog>*{transition:opacity 150ms ease;transition-delay:0s}
+  .scrim[data-state=enter] .dialog,.scrim[data-state=enter] .dialog>*{transform:none;filter:none}
+  .side,.app[data-side=open] .side{transform:none;transition:opacity 150ms ease,visibility 0s 150ms}
+  .app[data-side=open] .side{transition-delay:0s}
+  .main{transition:none}
   .press:active{transform:none}
   .dropzone>div{transform:none}
   .lift{transform:none}
