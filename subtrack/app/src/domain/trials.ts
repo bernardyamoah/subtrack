@@ -1,5 +1,6 @@
 import { sameShop } from './spending.ts';
 import type { Detection, Trial } from './types';
+import { weekdayDate } from './today.ts';
 
 /**
  * The trials still running on `today`, one per service: the latest email about each (a start and
@@ -48,7 +49,7 @@ const DAY_MS = 86_400_000;
  * "· in 7 days". `free` false: "Until Fri 4 Dec", for a trial whose price we don't know yet.
  */
 export function freeUntil(ends: string, today: string, when = false, free = true): string {
-  const day = new Date(ends + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+  const day = weekdayDate(ends).replace(',', '');
   const n = Math.round((Date.parse(ends) - Date.parse(today)) / DAY_MS);
   const soon = n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 1 && n <= 7 ? `in ${n} days` : '';
   return `${free ? 'Free until' : 'Until'} ${day}${when && soon ? ` · ${soon}` : ''}`;

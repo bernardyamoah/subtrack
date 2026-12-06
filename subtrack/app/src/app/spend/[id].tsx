@@ -23,11 +23,11 @@ import { useToday } from '@/data/today';
 import { cedi, homeCurrency, original } from '@/domain/money';
 import { parseSms } from '@/domain/sms-parser';
 import { idFor, isGateway, legacyId, SUBSCRIPTIONS, TO_SORT } from '@/domain/spending';
+import { weekdayDate } from '@/domain/today';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, radius, space } from '@/theme/tokens';
 
-const pretty = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const DAY = 86_400_000;
 
 /** A 36 px glyph tile for a detail row. */
@@ -77,10 +77,10 @@ export default function PaymentDetail() {
   // Not for gateways (Paystack, Blupay…): one name, many different shops.
   const canRule = !!e.merchant && !isGateway(e.merchant) && e.category !== SUBSCRIPTIONS && e.category !== TO_SORT;
   const always = !!e.merchant && rules[e.merchant] === e.category;
-  const when = [e.date === today ? 'Today' : pretty(e.date), e.at ? timeOf(e.at) : null, manual ? 'logged by hand' : null].filter(Boolean).join(', ');
+  const when = [e.date === today ? 'Today' : weekdayDate(e.date), e.at ? timeOf(e.at) : null, manual ? 'logged by hand' : null].filter(Boolean).join(', ');
 
   // Refunded (K50r): the figure is crossed out with when it came back; the day only when it isn't the charge's day.
-  const refundedOn = e.refundedAt ? (e.refundedAt.slice(0, 10) === e.date ? timeOf(e.refundedAt) : pretty(e.refundedAt.slice(0, 10)).replace(/^\w+ /, '')) : undefined;
+  const refundedOn = e.refundedAt ? (e.refundedAt.slice(0, 10) === e.date ? timeOf(e.refundedAt) : weekdayDate(e.refundedAt.slice(0, 10)).replace(/^\w+ /, '')) : undefined;
   // Charged twice (K50t): the same amount at the same place minutes apart. Its other charges, oldest first.
   const twins = !e.refunded ? groups.get(e.id) : undefined;
   const others = twins?.filter((x) => x.id !== e.id) ?? [];
@@ -175,7 +175,7 @@ export default function PaymentDetail() {
                 {message.sender}
               </Text>
               <Text variant="micro" color={c.heroSoft}>
-                {pretty(message.receivedAt.slice(0, 10))}
+                {weekdayDate(message.receivedAt.slice(0, 10))}
               </Text>
             </View>
             <Text variant="caption" color={c.heroInk} selectable>
@@ -217,7 +217,7 @@ export default function PaymentDetail() {
       <View style={group}>
         {row(<Glyph ios="tag" android="sell" />, 'Category', cat.label, e.category === SUBSCRIPTIONS ? undefined : () => setPicking('category'), true)}
         {row(<Glyph ios="creditcard" android="credit_card" />, 'Paid from', paidFrom(e.source), manual ? () => setPicking('source') : undefined)}
-        {manual && row(<Glyph ios="calendar" android="calendar_today" />, 'Date', pretty(e.date), () => setPicking('date'))}
+        {manual && row(<Glyph ios="calendar" android="calendar_today" />, 'Date', weekdayDate(e.date), () => setPicking('date'))}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: c.hairline }}>
           <Glyph ios="pencil" android="edit" />
           <TextInput

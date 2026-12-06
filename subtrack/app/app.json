@@ -24,8 +24,6 @@
       "package": "app.pasqo.subtrack",
       "permissions": [
         "READ_SMS",
-        "RECEIVE_SMS",
-        "READ_SMS",
         "RECEIVE_SMS"
       ]
     },

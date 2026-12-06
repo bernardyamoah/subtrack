@@ -27,6 +27,7 @@ import { chargeHistory } from '@/domain/history';
 import { cedi, monthlyEquivalent } from '@/domain/money';
 import { byCategory, inMonth, monthOf, total } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
+import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
 import { accent, fonts, motion, radius } from '@/theme/tokens';
@@ -472,7 +473,7 @@ function AllSpending({
                 e={e}
                 categories={categories}
                 first={i === 0}
-                sub={`${categoryOf(e.category, categories).label} · ${new Date(e.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`}
+                sub={`${categoryOf(e.category, categories).label} · ${weekdayDate(e.date)}`}
               />
             ))}
           </View>

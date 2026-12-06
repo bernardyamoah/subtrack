@@ -16,11 +16,11 @@ import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
 import { daysBetween, paydayLabel } from '@/domain/safe';
+import { weekdayDate } from '@/domain/today';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { layout, radius, space } from '@/theme/tokens';
 
-const weekdayDate = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /**
  * 34 Safe to spend (K30): the day's number on the ink card with how much of today's share is

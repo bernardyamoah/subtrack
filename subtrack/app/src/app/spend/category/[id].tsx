@@ -14,11 +14,11 @@ import { categoryOf, useCategories, useExpenses } from '@/data/spending';
 import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
 import { byPlace, inMonth, monthOf, TO_SORT, total } from '@/domain/spending';
+import { monthName } from '@/domain/today';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { accent, layout, radius, space } from '@/theme/tokens';
 
-const monthName = (key: string, style: 'short' | 'long') => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: style, timeZone: 'UTC' });
 const prevMonth = (key: string, n = 1) => {
   const d = new Date(key + '-01T00:00:00Z');
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - n, 1)).toISOString().slice(0, 7);

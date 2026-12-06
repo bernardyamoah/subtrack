@@ -1,9 +1,6 @@
 import type { Ref } from 'react';
 
 import { SubsStatement, type OnCanvas, type ReceiptRef } from '@/components/receipt';
-import { CategoryStatement } from '@/components/spend-receipt';
-import type { Category } from '@/data/spending';
-import type { Expense } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
 
 // The yellow sticker is retired: the summary is now a till roll receipt (design/receipts/SPEC.md ›
@@ -12,9 +9,4 @@ import type { Subscription } from '@/domain/types';
 /** Every subscription on one receipt, biggest first, with the monthly total. */
 export function StickerReceipt(props: { subs: Subscription[]; month: string; onCanvas?: OnCanvas; ref?: Ref<ReceiptRef> }) {
   return <SubsStatement {...props} />;
-}
-
-/** A month's spending on one receipt: each category, biggest first, with what went out. */
-export function SpendSticker(props: { list: Expense[]; categories: Category[]; month: string; onCanvas?: OnCanvas; ref?: Ref<ReceiptRef> }) {
-  return <CategoryStatement {...props} />;
 }

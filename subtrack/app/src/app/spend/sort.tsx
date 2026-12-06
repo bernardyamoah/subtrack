@@ -23,6 +23,7 @@ import { hintFor, noteOf, withNotes } from '@/domain/ai-hint';
 import { cedi } from '@/domain/money';
 import { parseSms } from '@/domain/sms-parser';
 import { idFor, isGateway, legacyId, titleCase, TO_SORT, type Expense } from '@/domain/spending';
+import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
@@ -42,7 +43,6 @@ const SHOWN = 3;
 const PEEK = 3;
 // On the end screen: when the card lands and the confetti goes, counted from the coin appearing.
 const LANDED_AT = 420;
-const pretty = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const month = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 
 type Place = { key: string; merchant?: string; gateway: boolean; items: Expense[] };
@@ -214,7 +214,7 @@ export default function ToSort() {
 
   const name = place ? (place.gateway ? `Paid through ${titleCase(place.merchant!)}` : place.items[0].name) : '';
   const first = place?.items[place.items.length - 1];
-  const span = place && place.items.length > 1 ? (month(first!.date) === month(place.items[0].date) ? month(first!.date) : `${month(first!.date)} – ${month(place.items[0].date)}`) : place ? pretty(place.items[0].date) : '';
+  const span = place && place.items.length > 1 ? (month(first!.date) === month(place.items[0].date) ? month(first!.date) : `${month(first!.date)} – ${month(place.items[0].date)}`) : place ? weekdayDate(place.items[0].date) : '';
   const sum = place?.items.reduce((n, e) => n + e.amount, 0) ?? 0;
 
   const action = suggested.length
@@ -293,7 +293,7 @@ export default function ToSort() {
                   {place.items.slice(0, SHOWN).map((e, i) => (
                     <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
                       <Text variant="caption" soft>
-                        {pretty(e.date)}
+                        {weekdayDate(e.date)}
                       </Text>
                       <Text variant="label">{cedi(e.amount)}</Text>
                     </View>
@@ -308,7 +308,7 @@ export default function ToSort() {
                 message && (
                   <View style={{ padding: 12, gap: 4, borderRadius: radius.md, backgroundColor: c.fill }}>
                     <Text variant="micro" soft>
-                      {message.sender} · {pretty(message.receivedAt.slice(0, 10))}
+                      {message.sender} · {weekdayDate(message.receivedAt.slice(0, 10))}
                     </Text>
                     <Text variant="caption" numberOfLines={4}>
                       {message.body}

@@ -6,9 +6,10 @@ import { getToday } from '@/data/today';
 import { categoryOf, type Category } from '@/data/spending';
 import { shownAs } from '@/domain/money';
 import { byCategory, FEES, total, type Expense } from '@/domain/spending';
+import { weekdayDate } from '@/domain/today';
 
 const isFee = (e: Expense) => e.category === FEES && e.origin === 'sms';
-const dayHead = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/,/g, '');
+const dayHead = (iso: string) => weekdayDate(iso).replace(/,/g, '');
 
 type Line = { key: string; time: string | null; name: string; category: string | null; account: string | null; fees: string[]; amount: number };
 

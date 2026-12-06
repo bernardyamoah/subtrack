@@ -20,13 +20,13 @@ import { categoryOf, useCategories, useChargeGroups, useExpenses, useRefunded, u
 import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
 import { byCategory, FEES, inMonth, matchesSearch, monthOf, SUBSCRIPTIONS, total, twiceLabel } from '@/domain/spending';
+import { monthName } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { accent, fonts, radius, space } from '@/theme/tokens';
 
 const MONTHS = 5;
-const monthName = (key: string, style: 'short' | 'long') => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: style, timeZone: 'UTC' });
 const dayLabel = (iso: string, today: string) =>
   iso === today ? 'Today' : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 /** Converted amounts (dollars and other currencies) make a sum approximate. */

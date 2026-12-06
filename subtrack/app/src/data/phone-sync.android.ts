@@ -11,6 +11,7 @@ import { usePrefs } from '@/data/prefs';
 import { reminderFor, useData } from '@/data/store';
 import { cedi, cediShort, monthlyEquivalent } from '@/domain/money';
 import { planReminders } from '@/domain/reminder-plan';
+import { weekdayDate } from '@/domain/today';
 import { getToday, useTodayStore } from '@/data/today';
 import NextCharge from '@/widgets/next-charge';
 import ThisMonth from '@/widgets/this-month';
@@ -22,7 +23,6 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
-const day = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /**
  * Both widgets read pre-formatted strings; amounts follow the hide-amounts setting via cedi().
@@ -37,11 +37,11 @@ async function updateWidgets() {
   const rows = upcoming.slice(0, 3);
   const [nextLogo, ...rowLogos] = await Promise.all([next ? widgetLogo(next.brand) : undefined, ...rows.map((s) => widgetLogo(s.brand))]);
   // Android can't take `undefined`: a plan without a logo (one you named yourself) leaves the key out.
-  NextCharge.updateSnapshot(next ? { name: next.name, amount: cedi(next.amount), when: day(next.nextCharge), ...(nextLogo ? { logo: nextLogo } : {}) } : { name: null });
+  NextCharge.updateSnapshot(next ? { name: next.name, amount: cedi(next.amount), when: weekdayDate(next.nextCharge), ...(nextLogo ? { logo: nextLogo } : {}) } : { name: null });
   ThisMonth.updateSnapshot({
     total: cedi(subs.reduce((n, s) => n + monthlyEquivalent(s), 0)),
     count: subs.length ? `${subs.length} subscription${subs.length > 1 ? 's' : ''}` : 'Nothing tracked',
-    upcoming: rows.map((s, i) => ({ day: day(s.nextCharge).replace(/ \w+$/, ''), name: s.name, amount: cediShort(s.amount), ...(rowLogos[i] ? { logo: rowLogos[i] } : {}) })),
+    upcoming: rows.map((s, i) => ({ day: weekdayDate(s.nextCharge).replace(/ \w+$/, ''), name: s.name, amount: cediShort(s.amount), ...(rowLogos[i] ? { logo: rowLogos[i] } : {}) })),
   });
 }
 

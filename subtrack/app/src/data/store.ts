@@ -202,8 +202,3 @@ export function wipeSubscriptions() {
 export function wipeReview() {
   set({ pending: [], dismissed: [] });
 }
-
-/** Everything selected: back to an empty app (and it stays empty after a relaunch). */
-export function wipeAll() {
-  set(empty());
-}

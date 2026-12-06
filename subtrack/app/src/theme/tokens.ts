@@ -102,9 +102,6 @@ export const space = { gutter: 16, section: 24, item: 12 } as const;
 // Phone-first layouts stop growing here and centre on tablets and wide web windows.
 export const layout = { maxWidth: 560 } as const;
 
-// Ink has no hard shadows. Kept at 0 so older offsets collapse.
-export const elevation = { offset: 0 } as const;
-
 /** Minimum touch target on Android. A 40 px control gets hitSlop to reach it. */
 export const touch = { min: 48 } as const;
 

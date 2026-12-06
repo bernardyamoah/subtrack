@@ -10,7 +10,6 @@ import {
   applyRefunds,
   applyRule,
   chargeGroups,
-  chargedTwice,
   categorise,
   titleCase,
   dedupe,
@@ -150,18 +149,12 @@ export function useRefunded() {
   const expenses = useSpending((s) => s.expenses);
   return useMemo(() => expenses.filter((e) => !!e.refunded), [expenses]);
 }
-/** Payments charged twice (the same amount, place and account minutes apart): each id maps to the other one. */
-export function useChargedTwice() {
-  const expenses = useSpending((s) => s.expenses);
-  return useMemo(() => chargedTwice(expenses), [expenses]);
-}
-/** The same, gathered: each id maps to every charge in its group, oldest first (three or more stay one group). */
+/** Payments charged twice (the same amount, place and account minutes apart), gathered: each id maps to every charge in its group, oldest first (three or more stay one group). */
 export function useChargeGroups() {
   const expenses = useSpending((s) => s.expenses);
   return useMemo(() => chargeGroups(expenses), [expenses]);
 }
 /** The same, for code outside components (the payment notifications). */
-export const chargedTwiceNow = () => chargedTwice(get().expenses);
 export const chargeGroupsNow = () => chargeGroups(get().expenses);
 /** "2:20 and 2:24 pm", "2:20, 2:24 and 2:28 pm": the times of some payments, the am/pm said once when they share it. */
 export function timesOf(list: Expense[]): string {
@@ -487,9 +480,4 @@ export function wipeCustomCategories() {
     const gone = new Set(s.categories.filter((k) => k.custom).map((k) => k.id));
     return { categories: s.categories.filter((k) => !k.custom), expenses: s.expenses.map((e) => (gone.has(e.category) ? { ...e, category: 'other' } : e)) };
   });
-}
-
-/** Settings → wipe everything. */
-export function wipeSpending() {
-  set(empty());
 }

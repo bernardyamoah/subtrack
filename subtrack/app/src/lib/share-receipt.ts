@@ -60,11 +60,6 @@ export async function saveReceipts(items: { view: unknown; file: string }[]): Pr
   return saved;
 }
 
-/** Saves one receipt view to the photo library. False when access was refused. */
-export async function saveReceipt(view: unknown, file: string) {
-  return (await saveReceipts([{ view, file }])) !== null;
-}
-
 /**
  * Opens the share sheet with every page of a receipt in one go. The phone sends one page through expo-sharing and
  * several through the local share-files module (one ACTION_SEND_MULTIPLE intent). The web shares the files where

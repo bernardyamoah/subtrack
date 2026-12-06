@@ -16,6 +16,7 @@ import { useExpenses } from '@/data/spending';
 import { usePrefs } from '@/data/prefs';
 import { useToday } from '@/data/today';
 import { pageFile } from '@/domain/receipt-pages';
+import { weekdayDate } from '@/domain/today';
 import { shareReceipts } from '@/lib/share-receipt';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
@@ -43,7 +44,7 @@ export default function DaySlip() {
   const split = usePrefs((p) => p.receiptSplit !== false);
   const pages = split && cuts && cuts.length > 1 ? cuts : null;
   const pageRefs = useRef<(ReceiptRef | null)[]>([]);
-  const title = date === today ? 'Today' : new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const title = date === today ? 'Today' : weekdayDate(date);
 
   const save = async () => {
     if (!ref.current || busy) return;

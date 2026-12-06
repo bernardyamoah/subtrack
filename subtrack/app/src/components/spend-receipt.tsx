@@ -28,8 +28,3 @@ export function CategoryStatement({ list, categories, month, onCanvas, ref }: Pr
     </Roll>
   );
 }
-
-/** A month's spending, each category biggest first, with the total spent. */
-export function SpendReceipt(props: Props & { bg?: string }) {
-  return <CategoryStatement {...props} />;
-}

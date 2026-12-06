@@ -16,6 +16,7 @@ import { cardsByLast4, SAMPLE_RECEIPT } from '@/data/sample-receipt';
 import { addSubscription, removeSubscription } from '@/data/store';
 import { cedi } from '@/domain/money';
 import { parseReceipt } from '@/domain/receipt-parser';
+import { weekdayDate } from '@/domain/today';
 import type { PaymentSource } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
 import { radius, space } from '@/theme/tokens';
@@ -23,7 +24,6 @@ import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 
 const per = { weekly: 'week', monthly: 'month', yearly: 'year' } as const;
-const pretty = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** K23 Check what we found: the plan and its amount on the ink card, then the rest to check, each opening Details. */
 export default function ReceiptCheck() {
@@ -51,7 +51,7 @@ export default function ReceiptCheck() {
     { key: 'Repeats', value: repeats, ios: 'arrow.2.squarepath', android: 'sync_alt' },
     // A card number is matched to one of your cards, so it's an inference worth confirming.
     { key: 'Paid from', value: card, ios: 'creditcard', android: 'credit_card' },
-    { key: 'Next charge', value: r.nextCharge ? pretty(r.nextCharge.value) : undefined, ios: 'calendar', android: 'calendar_month' },
+    { key: 'Next charge', value: r.nextCharge ? weekdayDate(r.nextCharge.value) : undefined, ios: 'calendar', android: 'calendar_month' },
   ];
   // The confirm dialog lists everything that was found.
   const summary = [

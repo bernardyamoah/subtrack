@@ -5,6 +5,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** The device's local calendar date as YYYY-MM-DD (not UTC: a Ghana evening is still "today"). */
 export const todayISO = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+/** "Mon 3 Mar" for a YYYY-MM-DD date, read as a calendar day (UTC, so it never slips a day). */
+export const weekdayDate = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** "Mar" or "March" for a YYYY-MM month key. */
+export const monthName = (key: string, style: 'short' | 'long') => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: style, timeZone: 'UTC' });
+
 const addMonths = (iso: string, months: number, day: number) => {
   const d = new Date(iso + 'T00:00:00Z');
   const y = d.getUTCFullYear();

@@ -104,7 +104,6 @@ export function safeToSpend({ balances, subs, payday, today, expenses }: { balan
 // --- One day as a slip ------------------------------------------------------------------------
 
 export type DayPart = 'morning' | 'afternoon' | 'night' | 'untimed';
-export const PART_LABEL: Record<DayPart, string> = { morning: 'MORNING', afternoon: 'AFTERNOON', night: 'NIGHT', untimed: 'NO TIME' };
 
 /** Morning until noon, afternoon until 5 pm, night after; `hourOf` gives the local hour of an ISO time. */
 export function partOf(e: Expense, hourOf: (iso: string) => number): DayPart {

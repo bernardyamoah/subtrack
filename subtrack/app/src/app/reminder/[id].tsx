@@ -14,6 +14,7 @@ import { askForReminders } from '@/data/phone-sync';
 import { getSubscription, reminderFor, setReminder, useReminders, type Reminder } from '@/data/store';
 import { useToday } from '@/data/today';
 import { hourLabel, remindOn } from '@/domain/reminder';
+import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
 import { radius } from '@/theme/tokens';
@@ -33,7 +34,6 @@ const hours = [
   { h: 12, label: 'Midday' },
   { h: 18, label: 'Evening' },
 ] as const satisfies readonly { h: Reminder['hour']; label: string }[];
-const pretty = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function Radio({ on }: { on: boolean }) {
   const { c } = useTheme();
@@ -83,7 +83,7 @@ export default function ReminderScreen() {
           </Text>
         </View>
         <Text variant="title" color={r.on ? c.heroInk : c.heroSoft} accessibilityLiveRegion="polite">
-          {r.on ? `${pretty(fires)}, ${hourLabel(r.hour)}` : 'No reminder'}
+          {r.on ? `${weekdayDate(fires)}, ${hourLabel(r.hour)}` : 'No reminder'}
         </Text>
       </InkCard>
 

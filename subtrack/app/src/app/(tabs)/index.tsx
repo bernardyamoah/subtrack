@@ -25,6 +25,7 @@ import { cutList } from '@/domain/cut-list';
 import { cedi, chargesInMonth, renewalDay } from '@/domain/money';
 import { inMonth, monthOf, total } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
+import { weekdayDate } from '@/domain/today';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, radius, space } from '@/theme/tokens';
 
@@ -314,7 +315,7 @@ export default function Home() {
                       e={e}
                       categories={categories}
                       first={i === 0}
-                      sub={`${categoryOf(e.category, categories).label} · ${e.date === todayIso ? 'Today' : new Date(e.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`}
+                      sub={`${categoryOf(e.category, categories).label} · ${e.date === todayIso ? 'Today' : weekdayDate(e.date)}`}
                     />
                   ))}
                 </View>

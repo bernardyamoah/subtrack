@@ -10,7 +10,7 @@ import { inbox, shortcutLast } from '@/data/sms-inbox';
 import type { Pending } from '@/data/store';
 import type { Detection, Subscription } from '@/domain/types';
 import { getSettings } from '@/data/settings';
-import { nextAfter as next, ordered, SOURCE_ORDER, stepLabel as label, type At, type Source } from '@/domain/onboarding-flow';
+import { nextAfter as next, SOURCE_ORDER, stepLabel as label, type At, type Source } from '@/domain/onboarding-flow';
 import { scanInbox, scanMail } from '@/domain/scan';
 import { parseEmail } from '@/domain/email-parser';
 import { mail, mailPending, noteFinds, onlyNew, useGmailStore as useGmail } from '@/data/gmail';
@@ -34,13 +34,6 @@ export type { Source };
 // No picking step: the welcome goes straight to texts, then Gmail (each can be skipped).
 let chosen: Source[] = ['sms', 'gmail'];
 const connected = new Set<Source>();
-
-/** Step 2: remember what was picked, in the order the explainers run (SMS first). */
-export function chooseSources(s: Source[]) {
-  chosen = ordered(s);
-  connected.clear();
-}
-export const chosenSources = () => chosen;
 
 /**
  * Before the first step: what's already set up isn't asked again (texts allowed, a Gmail

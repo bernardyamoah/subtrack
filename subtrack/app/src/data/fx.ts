@@ -52,9 +52,6 @@ export function homePer(code: CurrencyCode): number | undefined {
   return r && r > 0 ? Math.round((1 / r) * 10_000) / 10_000 : undefined;
 }
 
-/** Ghana's dollar rate (cedis per dollar), kept for older callers. */
-export const usdRate = () => homePer('USD');
-
 /** Refresh the rates if they're a day old, for another home currency, or never fetched. Quietly keeps the last ones on failure. */
 export async function refreshRate(): Promise<(code: CurrencyCode) => number | undefined> {
   const { base, fetchedAt } = useFx.getState();

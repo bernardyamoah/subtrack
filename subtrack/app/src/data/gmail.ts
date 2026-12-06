@@ -75,7 +75,6 @@ const get = () => useGmailStore.getState();
 const set = (patch: Partial<GmailState>) => useGmailStore.setState(patch);
 const patchAccount = (email: string, patch: Partial<MailAccount>) => set({ accounts: get().accounts.map((a) => (a.email === email ? { ...a, ...patch } : a)) });
 
-export const isGmailConnected = () => get().accounts.length > 0;
 export const setServiceOn = (key: string, on: boolean) => set({ off: on ? get().off.filter((k) => k !== key) : [...new Set([...get().off, key])] });
 /** When every signed-in account was last checked (the oldest), or null if one never has. */
 export function lastChecked(accounts: MailAccount[]) {
@@ -102,12 +101,6 @@ export async function removeAccount(email: string) {
   set({ accounts: get().accounts.filter((a) => a.email !== email), mail });
   if (!get().accounts.length) set(blank());
   cache = null;
-}
-
-export async function disconnectGmail() {
-  await Promise.all(get().accounts.map((a) => signOut(a.email)));
-  cache = null;
-  set(blank());
 }
 
 // --- Reading ------------------------------------------------------------------------------

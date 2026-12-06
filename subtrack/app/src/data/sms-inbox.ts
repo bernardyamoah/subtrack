@@ -80,4 +80,3 @@ export function shortcutLast(): { sender: string; body: string; at: number; coun
 
 /** The last inbox read (empty until `loadInbox` has run). */
 export const inbox = (): Sms[] => cache ?? (android || ios ? [] : sampleInbox());
-export const inboxLoaded = () => cache !== null;

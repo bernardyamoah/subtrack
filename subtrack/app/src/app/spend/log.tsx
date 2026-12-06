@@ -16,6 +16,7 @@ import { showToast } from '@/components/toast';
 import { addExpense, categoryOf, restoreSpending, snapshot, useCategories, type Expense } from '@/data/spending';
 import { useToday } from '@/data/today';
 import { cediRaw } from '@/domain/money';
+import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
@@ -54,7 +55,7 @@ export default function LogPayment() {
   const [picking, setPicking] = useState<'category' | 'source' | 'date' | null>(null);
   const amount = Number(value || 0);
   const cat = categoryOf(category, categories);
-  const dateLabel = date === today ? 'Today' : date === shift(today, -1) ? 'Yesterday' : new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const dateLabel = date === today ? 'Today' : date === shift(today, -1) ? 'Yesterday' : weekdayDate(date);
 
   const save = () => {
     if (!(amount > 0)) return;

@@ -72,8 +72,6 @@ function written(n: number, code: CurrencyCode, hide: boolean, short = false) {
 }
 const inShown = (n: number) => (shownIn ? n / shownIn.perUnit : n);
 
-/** The real figure in the shown currency, even while amounts are hidden (saved receipts). */
-export const shownPlain = (n: number) => written(inShown(n), showCode(), false);
 /** On-screen money: "GH₵ 1,863" (or "US$ 159.70", "£12.99", "12,99 €"), or "GH₵ ••••" while amounts are hidden. */
 export const cedi = (n: number) => written(inShown(n), showCode(), masked);
 /** Short form for tight spots ("₵834" / "$71.50" / "£13" / "₵••••"). */
