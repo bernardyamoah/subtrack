@@ -35,3 +35,23 @@ export function planYear(chargeDates: string[], nextCharge: string): boolean[] {
     return months.has(d.toISOString().slice(0, 7));
   });
 }
+
+const turnOf = (v: number) => ((v % 1) + 1) % 1;
+
+/**
+ * Which arc a tap at `x`,`y` lands on, for a ring centred on `o` with its stroke's centreline at radius `r`. Angles run
+ * clockwise from the top, as the arcs do. Only taps within `reach` of the centreline count (else -1); a tap in a gap
+ * goes to the nearest arc, so the gaps never swallow a finger.
+ */
+export function arcAt(arcs: Arc[], x: number, y: number, o: number, r: number, reach: number): number {
+  if (!arcs.length || Math.abs(Math.hypot(x - o, y - o) - r) > reach) return -1;
+  const turn = turnOf((Math.atan2(y - o, x - o) + Math.PI / 2) / (2 * Math.PI));
+  const away = arcs.map((a) => (turn >= a.from && turn <= a.to ? 0 : Math.min(turnOf(turn - a.to), turnOf(a.from - turn))));
+  return away.indexOf(Math.min(...away));
+}
+
+/**
+ * The font size, at most `max`, at which `text` fits on one line `width` wide. About 0.6 em a character covers Geist
+ * medium figures at the rings' tight tracking, with room to spare.
+ */
+export const fitFont = (text: string, width: number, max: number, min = 14) => Math.max(min, Math.min(max, Math.floor(width / (text.length * 0.6))));

@@ -21,7 +21,7 @@ import { useSpending } from '@/data/spending';
 import { reminderFor, removeSubscription, restoreSubscription, usePriceChanges, useReminders, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi, cediShort, daysUntil } from '@/domain/money';
-import { planYear } from '@/domain/rings';
+import { fitFont, planYear } from '@/domain/rings';
 import { remindLabel } from '@/domain/reminder';
 import { cutList, overlapTitle, yearlySaving } from '@/domain/cut-list';
 import { freeUntil, onTrial } from '@/domain/trials';
@@ -82,6 +82,8 @@ export default function SubscriptionDetail() {
   const sub = subs.find((s) => s.id === id);
   const priceChanges = usePriceChanges();
   const [menu, setMenu] = useState(false);
+  // The ring's picked month (its index, 0 to 11), or null for the plan's price.
+  const [picked, setPicked] = useState<string | null>(null);
   const [ask, setAsk] = useState<'delete' | 'cancel' | null>(cancel ? 'cancel' : null);
   const r = reminderFor(useReminders(), id);
   const reminder = remindLabel(r);
@@ -127,11 +129,23 @@ export default function SubscriptionDetail() {
     summary.charges.map((h) => h.date),
     sub.nextCharge,
   );
-  const arcs = year.map((on, k) => ({ key: String(k), from: k / 12 + 0.008, to: (k + 1) / 12 - 0.008, color: k === 11 ? c.aViolet : on ? c.aText : c.aFill }));
+  // Each month's name, what it charged and how: paid on a day, the next charge, or nothing.
+  const months = year.map((_, k) => {
+    const d = new Date(Date.UTC(Number(sub.nextCharge.slice(0, 4)), Number(sub.nextCharge.slice(5, 7)) - 12 + k, 1));
+    const paid = summary.charges.filter((h) => h.date.startsWith(d.toISOString().slice(0, 7)));
+    const day = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return {
+      name: d.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }),
+      amount: k === 11 ? sub.amount : paid.reduce((n, h) => n + h.amount, 0),
+      detail: k === 11 ? 'Next charge' : paid.length > 1 ? `Paid ${paid.length} times` : paid.length ? `Paid ${day(paid[0].date)}` : 'No charge',
+    };
+  });
+  const arcs = year.map((on, k) => ({ key: String(k), from: k / 12 + 0.008, to: (k + 1) / 12 - 0.008, color: k === 11 ? c.aViolet : on ? c.aText : c.aFill, label: `${months[k].name}, ${cedi(months[k].amount)}, ${months[k].detail}` }));
+  const month = picked === null ? null : months[Number(picked)];
   const next = new Date(sub.nextCharge + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const dueIn = daysUntil(sub.nextCharge, today);
-  const len = cedi(sub.amount).length;
-  const size = len <= 8 ? 48 : len <= 10 ? 40 : 32;
+  // The middle is 198 wide inside the 242 hole; the figure steps down to stay whole on one line.
+  const size = fitFont(cedi(month ? month.amount : sub.amount), 198, 48);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
@@ -152,18 +166,32 @@ export default function SubscriptionDetail() {
           </Text>
         </View>
 
-        <SegmentRing arcs={arcs} size={270} stroke={14} motion="stagger">
-          <View style={{ alignItems: 'center', gap: 8, paddingHorizontal: 36 }}>
+        <SegmentRing arcs={arcs} size={270} stroke={14} motion="stagger" selected={picked} onSelect={setPicked} label="Last 12 months">
+          <View style={{ alignItems: 'center', gap: 8, width: 198 }}>
             <BrandIcon slug={sub.brand} label={sub.name} size={52} />
-            <Pressable onPress={() => openSource(latest?.id)} disabled={!latest} accessibilityRole={latest ? 'button' : undefined} accessible accessibilityLabel={`${cedi(sub.amount)} ${per[sub.cycle]}`} style={{ alignItems: 'center' }}>
-              <Text variant="body" color={c.aText} numberOfLines={1} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
-                {cedi(sub.amount)}
-              </Text>
-              <Text variant="caption" color={c.aText3} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>
-                {per[sub.cycle]}
-                {sub.cycle === 'yearly' ? '' : ` · ${cedi(yearlySaving(sub))} a year`}
-              </Text>
-            </Pressable>
+            {month ? (
+              <View accessible accessibilityLabel={`${month.name}: ${cedi(month.amount)}, ${month.detail}`} style={{ alignItems: 'center' }}>
+                <Text variant="caption" color={c.aText2} numberOfLines={2} style={{ textAlign: 'center' }}>
+                  {month.name}
+                </Text>
+                <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
+                  {cedi(month.amount)}
+                </Text>
+                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
+                  {month.detail}
+                </Text>
+              </View>
+            ) : (
+              <Pressable onPress={() => openSource(latest?.id)} disabled={!latest} accessibilityRole={latest ? 'button' : undefined} accessible accessibilityLabel={`${cedi(sub.amount)} ${per[sub.cycle]}`} style={{ alignItems: 'center' }}>
+                <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
+                  {cedi(sub.amount)}
+                </Text>
+                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
+                  {per[sub.cycle]}
+                  {sub.cycle === 'yearly' ? '' : ` · ${cedi(yearlySaving(sub))} a year`}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </SegmentRing>
 

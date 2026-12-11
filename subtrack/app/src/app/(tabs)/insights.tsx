@@ -25,7 +25,7 @@ import { cedi, monthlyEquivalent } from '@/domain/money';
 import { byCategory, inMonth, monthOf, total } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
 import { weekdayDate } from '@/domain/today';
-import { shareArcs } from '@/domain/rings';
+import { fitFont, shareArcs } from '@/domain/rings';
 import { SegmentRing } from '@/features/rings/segment-ring';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
@@ -89,53 +89,69 @@ type Row = { key: string; label: string; value: number };
  * The one loud element (B03c): where the money goes as a ring of categories, the total in the middle, then the
  * legend with each share and amount. The ring sweeps in once on mount.
  */
-function WhereItGoes({ rows, label, amount, foot }: { rows: Row[]; label: string; amount: number; foot: string }) {
+function WhereItGoes({ rows, label, amount, foot, of }: { rows: Row[]; label: string; amount: number; foot: string; of: 'plans' | 'spending' }) {
   'use no memo'; // cedi() reads the hide-amounts flag at call time
   const { c } = useTheme();
+  const [picked, setPicked] = useState<string | null>(null);
   const tones = [c.aViolet, c.aText, c.aText3, c.aVioletSoft, c.aBorder, c.aVioletText, c.aFill];
   const sum = rows.reduce((n, r) => n + r.value, 0);
+  const pct = (v: number) => (sum ? Math.round((v / sum) * 100) : 0);
   const arcs = shareArcs(
     rows.map((r) => r.value),
     0.012,
-  ).flatMap((a, i) => (a ? [{ ...a, key: rows[i].key, color: tones[i % tones.length] }] : []));
-  // About eight characters fit across the middle at 44; longer figures step down to stay on one line.
-  const len = cedi(amount).length;
-  const size = len <= 9 ? 44 : len <= 11 ? 36 : 30;
+  ).flatMap((a, i) => (a ? [{ ...a, key: rows[i].key, color: tones[i % tones.length], label: `${rows[i].label}, ${cedi(rows[i].value)}` }] : []));
+  // A picked category takes the middle: its name, amount and share; else the total.
+  const row = rows.find((r) => r.key === picked && r.value > 0);
+  // A pick whose category has nothing in this range is dropped (set during render, not in an effect).
+  if (picked !== null && !row) setPicked(null);
+  const centre = row ? { label: row.label, figure: cedi(row.value), foot: `${pct(row.value)}% of ${of}` } : { label, figure: cedi(amount), foot };
+  // The middle is 200 wide inside the 236 hole; the figure steps down to stay whole on one line.
+  const size = fitFont(centre.figure, 200, 44);
+  const pick = (key: string | null) => {
+    if (key !== picked) haptic.select();
+    setPicked(key);
+  };
   return (
     <View style={{ gap: 20 }}>
-      <SegmentRing arcs={arcs} size={280} stroke={22} motion="sweep">
-        <View accessible accessibilityLabel={`${label}: ${cedi(amount)}, ${foot}`} style={{ alignItems: 'center', gap: 2, paddingHorizontal: 40 }}>
-          <Text variant="caption" color={c.aText2}>
-            {label}
+      <SegmentRing arcs={arcs} size={280} stroke={22} motion="sweep" selected={picked} onSelect={setPicked} label="Categories">
+        <View accessible accessibilityLabel={`${centre.label}: ${centre.figure}, ${centre.foot}`} style={{ alignItems: 'center', gap: 2, width: 200 }}>
+          <Text variant="caption" color={c.aText2} numberOfLines={2} style={{ textAlign: 'center' }}>
+            {centre.label}
           </Text>
-          <Text variant="body" color={c.aText} numberOfLines={1} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
-            {cedi(amount)}
+          <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
+            {centre.figure}
           </Text>
-          <Text variant="caption" color={c.aText3} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>
-            {foot}
+          <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
+            {centre.foot}
           </Text>
         </View>
       </SegmentRing>
       {rows.length > 0 && (
         <View>
-          {rows.map((r, i) => (
-            <View
-              key={r.key}
-              accessible
-              accessibilityLabel={`${r.label}, ${sum ? Math.round((r.value / sum) * 100) : 0} percent, ${cedi(r.value)}`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
-              <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: tones[i % tones.length] }} />
-              <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
-                {r.label}
-              </Text>
-              <Text variant="caption" color={c.aText3}>
-                {sum ? Math.round((r.value / sum) * 100) : 0}%
-              </Text>
-              <Text variant="body" color={c.aText} style={{ minWidth: 88, textAlign: 'right' }}>
-                {cedi(r.value)}
-              </Text>
-            </View>
-          ))}
+          {rows.map((r, i) => {
+            const on = r.key === row?.key;
+            return (
+              <Pressable
+                key={r.key}
+                onPress={() => pick(on ? null : r.key)}
+                disabled={r.value <= 0}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${r.label}, ${pct(r.value)} percent, ${cedi(r.value)}`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: radius.md, backgroundColor: on ? c.aFill : 'transparent', borderTopWidth: i ? 1 : 0, borderTopColor: on || rows[i - 1]?.key === row?.key ? 'transparent' : c.aHairline }}>
+                <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: tones[i % tones.length] }} />
+                <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
+                  {r.label}
+                </Text>
+                <Text variant="caption" color={c.aText3}>
+                  {pct(r.value)}%
+                </Text>
+                <Text variant="body" color={c.aText} style={{ minWidth: 88, textAlign: 'right' }}>
+                  {cedi(r.value)}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       )}
     </View>
@@ -400,6 +416,7 @@ export default function Insights() {
             <WhereItGoes
               rows={subRows.map((r) => ({ ...r, value: Math.round(r.value * factor[range]) }))}
               label="Plans cost you"
+              of="plans"
               amount={monthly * factor[range]}
               foot={range === 'Month' ? 'a month' : `${range === 'Year' ? 'a year' : 'a week'} · ${cedi(Math.round(monthly))} a month`}
             />
@@ -462,7 +479,7 @@ function AllSpending({
   const pct = rise ? Math.round(((rise.now - rise.before) / rise.before) * 100) : 0;
   return (
     <>
-      <WhereItGoes rows={rows} label={spentLabel[range]} amount={amount} foot={versus(series, range) ?? rangeLabel[range]} />
+      <WhereItGoes rows={rows} of="spending" label={spentLabel[range]} amount={amount} foot={versus(series, range) ?? rangeLabel[range]} />
 
       {rise && (
         <RiseRow

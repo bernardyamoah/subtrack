@@ -24,6 +24,7 @@ import { useToday } from '@/data/today';
 import { yearlySaving } from '@/domain/cut-list';
 import { recentRise } from '@/domain/history';
 import { cedi, daysUntil, leftAfter, monthRing, ringDayLabel, withoutPlan } from '@/domain/money';
+import { fitFont } from '@/domain/rings';
 import { nextPayday } from '@/domain/safe';
 import { twiceLabel } from '@/domain/spending';
 import { onTrial } from '@/domain/trials';
@@ -394,9 +395,9 @@ export default function Home() {
     : previewed
       ? { label: `If you cancel ${previewed.name}`, figure: withoutPlan(ring, previewed.id), sub: `left this month, was ${cedi(ring.left)}` }
       : { label: 'Left to pay', figure: ring.left, sub: `of ${cedi(ring.total)} · ${ring.count} ${ring.count === 1 ? 'plan' : 'plans'}` };
-  // 52 holds about eight characters inside the ring; longer figures step down so they stay on one line.
-  const len = cedi(centre.figure).length;
-  const size = len <= 8 ? 52 : len <= 10 ? 42 : 34;
+  // The middle is 220 wide (clear of the logos). Sized from the month's total, which no centre figure exceeds, so
+  // the size holds still while scrubbing and every figure stays whole on one line.
+  const size = fitFont(cedi(ring.total), 220, 52);
   const figureStyle = { fontFamily: fonts.body, fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.05 };
 
   const upcoming = [...subscriptions].filter((s) => s.nextCharge >= todayIso).sort((a, b) => a.nextCharge.localeCompare(b.nextCharge));
@@ -457,18 +458,18 @@ export default function Home() {
               onLongPressPlan={openPreview}
               payday={paydayDay}>
               <View style={{ alignItems: 'center', gap: 6, maxWidth: 220 }}>
-                <Text variant="bodyRegular" color={c.aText2} numberOfLines={1} style={{ fontSize: 14, lineHeight: 18 }}>
+                <Text variant="bodyRegular" color={c.aText2} numberOfLines={2} style={{ fontSize: 14, lineHeight: 18, textAlign: 'center' }}>
                   {centre.label}
                 </Text>
                 {/* Scrub and preview figures change under the finger, so they show at once rather than count. */}
                 {after || previewed ? (
-                  <Text variant="body" color={c.aText} numberOfLines={1} style={figureStyle}>
+                  <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={figureStyle}>
                     {cedi(centre.figure)}
                   </Text>
                 ) : (
                   <CountUp value={ring.left} color={c.aText} style={figureStyle} />
                 )}
-                <Text variant="caption" color={c.aText3} numberOfLines={1}>
+                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ textAlign: 'center' }}>
                   {centre.sub}
                 </Text>
                 {!after && !previewed && (
