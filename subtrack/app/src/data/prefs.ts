@@ -2,6 +2,8 @@ import 'expo-sqlite/localStorage/install';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import type { ListSort } from '@/domain/list-sort';
+
 export type ThemePref = 'system' | 'light' | 'dark';
 
 /** Everything the app remembers on the device between launches. */
@@ -12,6 +14,10 @@ export type Prefs = {
   readNotes: string[];
   /** A receipt longer than one page: saved as pages (true, the default) or as one long image. */
   receiptSplit: boolean;
+  /** How each month list is ordered: Home's "This month", Calendar's days, Spending's payments. */
+  homeSort: ListSort;
+  calendarSort: ListSort;
+  spendSort: ListSort;
 };
 
 // Before zustand, each of these lived under its own key. Read those once so nobody loses
@@ -35,6 +41,9 @@ function legacy(): Prefs {
     onboarded: get('subtrack.onboarded') === '1',
     readNotes,
     receiptSplit: true,
+    homeSort: 'newest',
+    calendarSort: 'newest',
+    spendSort: 'newest',
   };
 }
 

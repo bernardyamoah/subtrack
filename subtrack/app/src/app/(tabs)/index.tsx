@@ -10,6 +10,7 @@ import { BrandIcon } from '@/components/brand-icon';
 import { CategoryIcon } from '@/components/category-icon';
 import { CountUp } from '@/components/count-up';
 import { logoFor } from '@/components/expense-row';
+import { SortButton } from '@/components/filter-button';
 import { Icon } from '@/components/icon';
 import { MonthRing } from '@/components/month-ring';
 import { NumberRoll } from '@/components/number-roll';
@@ -20,7 +21,7 @@ import { TextSwap } from '@/components/text-swap';
 import { showToast } from '@/components/toast';
 import { cancelLink } from '@/data/cancel-links';
 import { markRead, pruneKeptNeeds, useNotifications } from '@/data/notifications';
-import { usePrefs } from '@/data/prefs';
+import { setPrefs, usePrefs } from '@/data/prefs';
 import { setAmountsHidden, useAmountsHidden, useAmountsKey } from '@/data/privacy';
 import { useSafe } from '@/data/safe';
 import { categoryOf, timesOf, useCategories, useExpenses, useRecentTwice, type Category } from '@/data/spending';
@@ -28,6 +29,7 @@ import { usePending, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { yearlySaving } from '@/domain/cut-list';
 import { recentRise } from '@/domain/history';
+import { sortRows } from '@/domain/list-sort';
 import { feedDays, monthFeed, spendByDay, spentIn, type FeedItem } from '@/domain/month-feed';
 import { cedi, daysUntil, leftAfter, monthRing, ringDayLabel, withoutPlan } from '@/domain/money';
 import { centreSlots, fitFont } from '@/domain/rings';
@@ -317,14 +319,14 @@ const feedDay = (iso: string, today: string) => {
 };
 
 /** One row of the month: logo, name over "Plan" or the category, amount. Plans open their page (long press previews cancelling); payments open theirs. */
-function FeedRow({ item, categories, subs, onLongPress }: { item: FeedItem; categories: Category[]; subs: Subscription[]; onLongPress: (id: string) => void }) {
+function FeedRow({ item, categories, subs, onLongPress, day }: { item: FeedItem; categories: Category[]; subs: Subscription[]; onLongPress: (id: string) => void; day?: string }) {
   'use no memo';
   const { c } = useTheme();
   const plan = item.sub ?? (item.e?.subId ? subs.find((s) => s.id === item.e!.subId) : undefined);
   const cat = categoryOf(item.category, categories);
   const logo = item.e ? logoFor(item.e, plan?.brand) : item.sub!.brand;
   const isPlan = item.kind === 'plan';
-  const tag = isPlan ? 'Plan' : cat.label;
+  const tag = `${day ? `${day} · ` : ''}${isPlan ? 'Plan' : cat.label}`;
   const sub = item.sub;
   return (
     <PressCard
@@ -355,42 +357,69 @@ function FeedRow({ item, categories, subs, onLongPress }: { item: FeedItem; cate
   );
 }
 
+const SOON_ROWS = 3;
+const feedOf = (i: FeedItem) => ({ date: i.date, at: i.e?.at, amount: i.amount });
+
+/** A day's label over its rows. */
+function FeedDay({ label, items, categories, subs, onLongPress, today, dated }: { label?: string; items: FeedItem[]; categories: Category[]; subs: Subscription[]; onLongPress: (id: string) => void; today: string; dated?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ gap: 4 }}>
+      {label ? (
+        <Text variant="caption" color={c.aText3} style={{ fontSize: 13, lineHeight: 18 }}>
+          {label}
+        </Text>
+      ) : null}
+      {items.map((i) => (
+        <Animated.View key={i.key} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
+          <FeedRow item={i} categories={categories} subs={subs} onLongPress={onLongPress} day={dated ? feedDay(i.date, today) : undefined} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 /**
- * This month as one list: plan charges and logged payments together, by day (today, the days to come, then the days
- * gone). The first rows show here, then See all opens the month's spending. The list shows at once (entering skipped);
- * after that, rows fade in and out and the rest slide.
+ * This month as one list: plan charges and logged payments together. The next few charges still to come lead
+ * ("Coming up", soonest first); what already happened follows the sort pill (Newest or Oldest by day, or Biggest as
+ * one flat list with each row's day). The first rows show here, then See all opens the month's spending. The list
+ * shows at once (entering skipped); after that, rows fade in and out and the rest slide.
  */
 function ThisMonth({ items, today, subs, onLongPress }: { items: FeedItem[]; today: string; subs: Subscription[]; onLongPress: (id: string) => void }) {
   'use no memo';
   const { c } = useTheme();
   const categories = useCategories();
-  // The first rows in the list's own order, regrouped.
-  const days = feedDays(
-    feedDays(items, today)
-      .flatMap((d) => d.items)
-      .slice(0, FEED_ROWS),
-    today,
-  );
-  if (!days.length) return null;
+  const sort = usePrefs((p) => p.homeSort);
+  // shortcut: Coming up is capped at SOON_ROWS so the sorted rows always show; a "See all" for it if people ask.
+  const soon = sortRows(
+    items.filter((i) => i.date > today),
+    'oldest',
+    feedOf,
+  )
+    .flatMap((d) => d.items)
+    .slice(0, SOON_ROWS);
+  const done = sortRows(
+    items.filter((i) => i.date <= today),
+    sort,
+    feedOf,
+  )
+    .flatMap((d) => d.items)
+    .slice(0, FEED_ROWS - soon.length);
+  if (!soon.length && !done.length) return null;
   return (
     <View style={{ paddingHorizontal: 20, gap: 12 }}>
-      <Text accessibilityRole="header" color={c.aText} style={{ fontFamily: fonts.bodySemi, fontSize: 20, lineHeight: 26, letterSpacing: -0.4 }}>
-        This month
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Text accessibilityRole="header" color={c.aText} style={{ fontFamily: fonts.bodySemi, fontSize: 20, lineHeight: 26, letterSpacing: -0.4 }}>
+          This month
+        </Text>
+        <SortButton value={sort} onChange={(v) => setPrefs({ homeSort: v })} />
+      </View>
       <LayoutAnimationConfig skipEntering>
-        {days.map((d) => (
-          <View key={d.date} style={{ gap: 4 }}>
-            <Text variant="caption" color={c.aText3} style={{ fontSize: 13, lineHeight: 18 }}>
-              {feedDay(d.date, today)}
-            </Text>
-            {d.items.map((i) => (
-              <Animated.View key={i.key} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
-                <FeedRow item={i} categories={categories} subs={subs} onLongPress={onLongPress} />
-              </Animated.View>
-            ))}
-          </View>
+        {soon.length > 0 && <FeedDay label="Coming up" items={soon} categories={categories} subs={subs} onLongPress={onLongPress} today={today} dated />}
+        {sortRows(done, sort, feedOf).map((d) => (
+          <FeedDay key={d.date ?? 'biggest'} label={d.date ? feedDay(d.date, today) : undefined} items={d.items} categories={categories} subs={subs} onLongPress={onLongPress} today={today} dated={!d.date} />
         ))}
-        {items.length > FEED_ROWS && (
+        {items.length > soon.length + done.length && (
           <PressCard onPress={() => router.push('/spend')} accessibilityLabel="See all this month" fill="transparent" style={{ height: 48, borderRadius: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text variant="body" color={c.aVioletText}>
               See all

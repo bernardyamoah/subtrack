@@ -10,15 +10,18 @@ import { CountUp } from '@/components/count-up';
 import { EmptyState } from '@/components/empty-state';
 import { BrandIcon } from '@/components/brand-icon';
 import { ExpenseRow, paidFrom, sourceLogo } from '@/components/expense-row';
+import { SortButton } from '@/components/filter-button';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { PressCard, ScalePress } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { ToSortRow } from '@/components/to-sort-row';
+import { setPrefs, usePrefs } from '@/data/prefs';
 import { useAmountsHidden } from '@/data/privacy';
 import { categoryOf, useCategories, useChargeGroups, useExpenses, useRefunded, useSpending, useToSort, type Category, type Expense } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
+import { sortRows } from '@/domain/list-sort';
 import { spentIn, spentList } from '@/domain/month-feed';
 import { cedi } from '@/domain/money';
 import { byCategory, FEES, inMonth, matchesSearch, monthOf, SUBSCRIPTIONS, total, twiceLabel } from '@/domain/spending';
@@ -112,7 +115,7 @@ function CategoryCard({ cat, amount, month }: { cat: Category; amount: number; m
  * 30 Spending (E01; from Insights › All spending, or Home's card): everything that left your accounts this month.
  * The band holds the month's total, against last month, and the day-by-day pulse; categories are cards (each opens
  * its page); what needs filing is a quiet row; the payments below are grouped by day. Fees on a day collapse into one
- * row.
+ * row. The payments follow the sort pill (Newest, Oldest, Biggest); Biggest is one flat list with each row's day.
  */
 export default function Spending() {
   // cedi() reads the hide-amounts flag at call time, which the React Compiler can't see.
@@ -164,7 +167,9 @@ export default function Spending() {
   const change = before > 0 ? Math.round(((sum - before) / before) * 100) : null;
   const fees = split.find((s) => s.category === FEES)?.amount ?? 0;
   const sofar = month === monthOf(today);
-  const days = [...new Set([...list, ...back].map((e) => e.date))].sort((a, b) => b.localeCompare(a));
+  const sort = usePrefs((p) => p.spendSort);
+  // Grouped by day (refunded rows stay in their day); Biggest is one flat list of what counts.
+  const rows = sortRows(sort === 'biggest' ? list : [...list, ...back], sort, (e) => e);
 
   if (searching) return <Search query={query} onChange={setQuery} categories={categories} today={today} flagOf={flagOf} />;
 
@@ -251,11 +256,21 @@ export default function Spending() {
 
             <ToSortRow count={toSort.length} flat />
 
+            <Heading title="Payments" action={<SortButton value={sort} onChange={(s) => setPrefs({ spendSort: s })} />} />
+
             {/* A month's rows show at once (keyed, entering skipped); a payment added, filed or removed fades and the rest slide. */}
-            <LayoutAnimationConfig key={month} skipEntering>
-              {days.map((d) => (
-                <Day key={month + d} day={d} label={dayLabel(d, today)} list={list.filter((e) => e.date === d)} back={back.filter((e) => e.date === d)} month={month} flagOf={flagOf} />
-              ))}
+            <LayoutAnimationConfig key={month + sort} skipEntering>
+              {rows.map((g) =>
+                g.date === null ? (
+                  <View key="biggest" style={{ marginHorizontal: -space.gutter }}>
+                    {g.items.map((e, i) => (
+                      <ExpenseRow key={e.id} e={e} categories={categories} first={i === 0} flag={flagOf(e)} date={dayLabel(e.date, today)} />
+                    ))}
+                  </View>
+                ) : (
+                  <Day key={month + g.date} day={g.date} label={dayLabel(g.date, today)} list={g.items.filter((e) => !e.refunded)} back={g.items.filter((e) => e.refunded)} month={month} flagOf={flagOf} oldest={sort === 'oldest'} />
+                ),
+              )}
             </LayoutAnimationConfig>
           </>
         )}
@@ -372,61 +387,66 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-function Day({ day, label, list, back, month, flagOf }: { day: string; label: string; list: Expense[]; back: Expense[]; month: string; flagOf: (e: Expense) => string | undefined }) {
+function Day({ day, label, list, back, month, flagOf, oldest }: { day: string; label: string; list: Expense[]; back: Expense[]; month: string; flagOf: (e: Expense) => string | undefined; oldest?: boolean }) {
   'use no memo';
   const { c } = useTheme();
   const categories = useCategories();
   const fees = list.filter((e) => e.category === FEES && e.origin === 'sms');
   // Refunded charges stay in their day at their time, crossed out; the day's total leaves them out.
-  const rows = [...list.filter((e) => !fees.includes(e)), ...back].sort(byTime);
+  const rows = [...list.filter((e) => !fees.includes(e)), ...back].sort((a, b) => (oldest ? -1 : 1) * byTime(a, b));
   const feeTotal = total(fees);
   // The day's fees all from one wallet or bank show its logo; a mix keeps the fees icon.
   const feeLogo = sourceLogo(fees);
   return (
     // A day label over flat rows (ExpenseRow pads itself, so the rows run edge to edge); the label opens the day as a slip (E10).
     <View style={{ gap: 4 }}>
-      <ScalePress onPress={() => router.push({ pathname: '/spend/day', params: { date: day } })} accessibilityRole="button" accessibilityLabel={`${label}, ${cedi(total(list))}. See the day's slip`} hitSlop={8} style={{ alignSelf: 'flex-start', paddingHorizontal: 4 }}>
+      <ScalePress
+        onPress={() => router.push({ pathname: '/spend/day', params: { date: day } })}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${cedi(total(list))}. See the day's slip`}
+        hitSlop={8}
+        style={{ alignSelf: 'flex-start', paddingHorizontal: 4 }}>
         <Text variant="caption" color={c.aText3}>
           {label}
         </Text>
       </ScalePress>
       <View style={{ marginHorizontal: -space.gutter }}>
-      {rows.map((e, i) => (
-        <Animated.View key={e.id} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
-          <ExpenseRow e={e} categories={categories} first={i === 0} flag={flagOf(e)} />
-        </Animated.View>
-      ))}
-      {fees.length > 0 && (
-        // A day's fees and E-levy read as one line; tapping shows every fee this month.
-        <Pressable
-          onPress={() => router.push({ pathname: '/spend/fees', params: { month } })}
-          accessibilityRole="button"
-          accessibilityLabel={`Fees and E-levy, ${cedi(feeTotal)}`}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 14,
-            minHeight: 76,
-            paddingVertical: 14,
-            paddingHorizontal: 16,
-            borderTopWidth: rows.length ? 1 : 0,
-            borderTopColor: c.aHairline,
-            backgroundColor: pressed ? c.aFill : 'transparent',
-          })}>
-          {feeLogo ? <BrandIcon slug={feeLogo} size={44} /> : <CategoryIcon category={categoryOf(FEES, categories)} size={44} />}
-          <View style={{ flex: 1, gap: 2 }}>
+        {rows.map((e, i) => (
+          <Animated.View key={e.id} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
+            <ExpenseRow e={e} categories={categories} first={i === 0} flag={flagOf(e)} />
+          </Animated.View>
+        ))}
+        {fees.length > 0 && (
+          // A day's fees and E-levy read as one line; tapping shows every fee this month.
+          <Pressable
+            onPress={() => router.push({ pathname: '/spend/fees', params: { month } })}
+            accessibilityRole="button"
+            accessibilityLabel={`Fees and E-levy, ${cedi(feeTotal)}`}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 14,
+              minHeight: 76,
+              paddingVertical: 14,
+              paddingHorizontal: 16,
+              borderTopWidth: rows.length ? 1 : 0,
+              borderTopColor: c.aHairline,
+              backgroundColor: pressed ? c.aFill : 'transparent',
+            })}>
+            {feeLogo ? <BrandIcon slug={feeLogo} size={44} /> : <CategoryIcon category={categoryOf(FEES, categories)} size={44} />}
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="body" color={c.aText}>
+                Fees and E-levy
+              </Text>
+              <Text variant="caption" color={c.aText2}>
+                {fees.length} payment{fees.length === 1 ? '' : 's'}
+              </Text>
+            </View>
             <Text variant="body" color={c.aText}>
-              Fees and E-levy
+              {cedi(feeTotal)}
             </Text>
-            <Text variant="caption" color={c.aText2}>
-              {fees.length} payment{fees.length === 1 ? '' : 's'}
-            </Text>
-          </View>
-          <Text variant="body" color={c.aText}>
-            {cedi(feeTotal)}
-          </Text>
-        </Pressable>
-      )}
+          </Pressable>
+        )}
       </View>
     </View>
   );

@@ -47,7 +47,7 @@ export { timeOf } from '@/data/spending';
  * crossed out and says "Refunded"; `flag` ("Twice in 4 min") replaces the line under in danger. The line under says where it's filed and what paid for it. Ink row: 14 / 16
  * padding, a hairline inset to the text between rows, `fill` when pressed.
  */
-export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, flag }: { e: Expense; categories: Category[]; first: boolean; sub?: string; onPress?: () => void; hideCategory?: boolean; flag?: string }) {
+export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, flag, date }: { e: Expense; categories: Category[]; first: boolean; sub?: string; onPress?: () => void; hideCategory?: boolean; flag?: string; date?: string }) {
   // cedi() reads the mask and the currency at call time: no memo, and the hook redraws the row when either changes.
   'use no memo';
   const { c } = useTheme();
@@ -60,7 +60,7 @@ export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, f
   const cat = categoryOf(e.category, categories);
   const logo = logoFor(e, plan?.brand);
   // A hand-logged payment is named after its category: don't say it twice.
-  const line = sub ?? [hideCategory || e.name === cat.label ? null : cat.label, paidFrom(e.source), e.fx ? original(e.fx.amount, e.fx.currency) : e.usd ? `$${e.usd}` : null, e.note ? `“${e.note}”` : null].filter(Boolean).join(' · ');
+  const line = sub ?? [date, hideCategory || e.name === cat.label ? null : cat.label, paidFrom(e.source), e.fx ? original(e.fx.amount, e.fx.currency) : e.usd ? `$${e.usd}` : null, e.note ? `“${e.note}”` : null].filter(Boolean).join(' · ');
   return (
     <Pressable
       // A plan charge with no payment logged (`p-…`, from the merged log) opens its plan.

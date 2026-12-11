@@ -6,6 +6,7 @@ import { ScalePress } from '@/components/press-card';
 import { Sheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { TextSwap } from '@/components/text-swap';
+import { LIST_SORTS, type ListSort } from '@/domain/list-sort';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
 import { fonts, radius } from '@/theme/tokens';
@@ -74,7 +75,7 @@ function Choice({ label, on, many, onPress }: { label: string; on: boolean; many
  * The one filter control: a pill (sliders glyph, `label` crossfading on a change) that opens a sheet of `sections`.
  * A pick gives a selection tick, applies and closes.
  */
-export function FilterButton({ label, sections }: { label: string; sections: FilterSection[] }) {
+export function FilterButton({ label, sections, sort }: { label: string; sections: FilterSection[]; sort?: boolean }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -86,10 +87,10 @@ export function FilterButton({ label, sections }: { label: string; sections: Fil
           setOpen(true);
         }}
         accessibilityRole="button"
-        accessibilityLabel={`Showing ${label}. Filter`}
+        accessibilityLabel={sort ? `${label} first. Sort` : `Showing ${label}. Filter`}
         hitSlop={6}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 12, paddingRight: 14, borderRadius: radius.pill, backgroundColor: c.aFill }}>
-        <Icon ios="slider.horizontal.3" android="tune" size={16} color={c.aText} />
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: sort ? 14 : 12, paddingRight: sort ? 10 : 14, borderRadius: radius.pill, backgroundColor: c.aFill }}>
+        {!sort && <Icon ios="slider.horizontal.3" android="tune" size={16} color={c.aText} />}
         {/* The hidden label sizes the slot; TextSwap crossfades inside it. */}
         <View>
           <Text variant="body" importantForAccessibility="no" accessibilityElementsHidden style={{ fontSize: 14, lineHeight: 18, opacity: 0 }}>
@@ -99,6 +100,7 @@ export function FilterButton({ label, sections }: { label: string; sections: Fil
             <TextSwap value={label} color={c.aText} style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 18 }} />
           </View>
         </View>
+        {sort && <Icon ios="chevron.down" android="expand_more" size={16} color={c.aText3} />}
       </ScalePress>
       <Modal visible={open} transparent animationType="none" onRequestClose={close} statusBarTranslucent>
         {open && (
@@ -135,4 +137,10 @@ export function FilterButton({ label, sections }: { label: string; sections: Fil
       </Modal>
     </>
   );
+}
+
+/** A month list's order (Newest, Oldest, Biggest): FilterButton as a sort pill, label then a chevron. */
+export function SortButton({ value, onChange }: { value: ListSort; onChange: (s: ListSort) => void }) {
+  const short = LIST_SORTS.find((o) => o.id === value)?.short ?? 'Newest';
+  return <FilterButton sort label={short} sections={[{ title: 'Sort', options: LIST_SORTS, value, onChange: (id) => onChange(id as ListSort) }]} />;
 }

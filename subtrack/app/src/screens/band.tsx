@@ -133,7 +133,7 @@ export function BandPage({
 }
 
 /** A section heading (17/500 `aText`) with an optional `aText3` value on the right, 4 in from the groups' edge. */
-export function Heading({ title, right, onRight }: { title: string; right?: string; onRight?: () => void }) {
+export function Heading({ title, right, onRight, action }: { title: string; right?: string; onRight?: () => void; action?: ReactNode }) {
   const { c } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 4 }}>
@@ -152,7 +152,9 @@ export function Heading({ title, right, onRight }: { title: string; right?: stri
             {right}
           </Text>
         )
-      ) : null}
+      ) : (
+        action
+      )}
     </View>
   );
 }
