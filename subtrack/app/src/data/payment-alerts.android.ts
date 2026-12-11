@@ -61,7 +61,7 @@ export async function notifyNewPayments(before: Set<string>, sinceMs: number) {
   for (const e of fresh) {
     const g = groups.get(e.id);
     if (g && g.at(-1)!.id !== e.id) continue;
-    if (g) await notify(`Charged ${g.length === 2 ? 'twice' : `${g.length} times`} at ${e.name}?`, `${chargedAs(e)} at ${timesOf(g)}`, `/spend/${e.id}`);
+    if (g) await notify(`Charged ${g.length === 2 ? 'twice' : `${g.length} times`} at ${e.name}?`, `${chargedAs(e)} at ${timesOf(g)}`, `/twice/${e.id}`);
     else await notify(`${cedi(e.amount)} to ${e.name}`, where(e), `/spend/${e.id}`);
   }
 }

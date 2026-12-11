@@ -27,3 +27,8 @@ export function spendingCsv(list: { date: string; name: string; amount: number; 
 export function toJson({ subscriptions, history }: ExportData) {
   return JSON.stringify({ exportedFrom: 'subtrack', subscriptions: subscriptions.map((s) => ({ ...s, charges: history[s.id] ?? [] })) }, null, 2);
 }
+
+export type Range = 'year' | '12m' | 'all';
+/** Whether a day (ISO) is in the export's range: this calendar year, the 12 months up to today, or ever. */
+export const inRange = (date: string, range: Range, today: string) =>
+  range === 'all' || (range === 'year' ? date.slice(0, 4) === today.slice(0, 4) : date > `${Number(today.slice(0, 4)) - 1}${today.slice(4)}` && date <= today);

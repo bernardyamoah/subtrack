@@ -1664,3 +1664,13 @@ Bernard: "check the OVA texts are they receipts?" Read over adb (copy deleted af
 - "to TekPay OVA.Current Balance" (10): "Tekpay"; "to Broadband Bundle OVA.Current Balance" (1): "Broadband Bundle".
 - A name no longer runs into "Current Balance" when the text has no space after the full stop, which also fixed "Blupay Africa", "Quickpay Push" and "MTN Bundle".
 - Spending store v5 reads the year once more; a re-read now gives saved entries the better name, unless you edited the entry, it belongs to a plan, or the new name is a gateway's and the old one isn't (a shop's receipt named it). On all 7,778 texts: 1,028 payments before and after, only names changed.
+
+
+## Aave redesign, all screens (2026-12-11)
+
+Bernard: "i want redesign and scrap of the old designs from teh pen.dev file. i want a fresh look and feel of the subtrack app ... we are going to use the aave design system", then "redesign the layouts too". His picks: Aave's violet as the one accent, keep Geist, light and full dark mode, all screens in one go. Old app frames deleted. The file before the redesign is `design/subtrack.before-aave-2026-12-10.pen`, and the website frames are kept on the "Website (old)" page.
+- New page "App · Aave": rows A (Home, notifications, Safe to spend, payday), B (Calendar, Insights), C (subscription), D (add, scan, rescan, review), E (spending), F (settings), G (onboarding G01–G10). Dark copies sit 7000 to the right ("· Dark").
+- Layout language: dark band hero with one figure, then rails, agendas and tiles. Review and Sort are one card at a time.
+- Splash, after "splash screen needs a redesign. also we dont have the logo in there" and "what of the old logo": the old Stack mark (violet bar) and the wordmark on the lavender wash. Welcome shows the mark top left.
+- Clash flagged and not yet settled: earlier notes say Bernard turned down violet accents. He picked Aave violet here. The accent is one token, `a-violet`.
+- Not built in the app yet.

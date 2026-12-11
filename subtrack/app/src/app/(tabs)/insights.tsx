@@ -391,6 +391,18 @@ export default function Insights() {
         ) : (
           <>
             <TotalCard label={rangeLabel[range]} amount={monthly * factor[range]} series={series[range]} />
+            {range === 'Year' && (
+              <Pressable
+                onPress={() => router.push('/year')}
+                accessibilityRole="button"
+                accessibilityLabel="Year of rings"
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.aHairline, opacity: pressed ? 0.6 : 1 })}>
+                <Text color={c.aText} style={{ flex: 1, fontFamily: fonts.body, fontSize: 15, lineHeight: 20 }}>
+                  Year of rings
+                </Text>
+                <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
+              </Pressable>
+            )}
 
             <View style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', gap: 12 }}>

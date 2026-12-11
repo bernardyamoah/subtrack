@@ -16,8 +16,9 @@ export type ButtonIcon = Pick<IconName, 'ios' | 'android'>;
  * - secondary: surface fill with a hairline.
  * - ghost: no fill.
  * - danger: surface fill, danger text (a destructive confirm that is not a hold).
+ * - aInk / aFill: the Aave look's primary and secondary pills.
  */
-export type ButtonTone = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'dark';
+export type ButtonTone = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'dark' | 'aInk' | 'aFill';
 
 export function Button({
   label,
@@ -42,6 +43,8 @@ export function Button({
     secondary: { fill: c.surface, text: c.ink, edge: c.hairline },
     ghost: { fill: 'transparent', text: c.ink },
     danger: { fill: c.surface, text: c.danger, edge: c.hairline },
+    aInk: { fill: c.aInk, text: c.aOnInk },
+    aFill: { fill: c.aFill, text: c.aText },
   };
   const t = map[tone];
   return (

@@ -3,7 +3,7 @@ import type { Href } from 'expo-router';
 import { useToday } from '@/data/today';
 import { setPrefs, usePrefs } from '@/data/prefs';
 import { useData, usePending, usePriceChanges, useSubscriptions } from '@/data/store';
-import { chargedAs, timeOf, timesOf, useChargeGroups, useSpending } from '@/data/spending';
+import { chargedAs, timeOf, timesOf, useRecentTwice, useSpending } from '@/data/spending';
 import { cedi, daysUntil } from '@/domain/money';
 import { onTrial } from '@/domain/trials';
 
@@ -11,6 +11,18 @@ export type Note = { id: string; when: 'today' | 'earlier'; time: string; title:
 
 // What has been read, saved by the prefs store.
 export const markRead = (ids: string[]) => setPrefs({ readNotes: [...new Set([...usePrefs.getState().readNotes, ...ids])] });
+/**
+ * Kept Home needs (`need:` ids) for review queues and double charges that have since gone, so the list doesn't grow forever.
+ * Never on an empty list, and only once the data, spending and prefs stores have loaded: their storage is synchronous, so
+ * they hydrate as they're created, but a list built from not-yet-loaded data would wipe every kept need.
+ */
+export const pruneKeptNeeds = (current: string[]) => {
+  if (!current.length || ![useData, useSpending, usePrefs].every((s) => s.persist.hasHydrated())) return;
+  const read = usePrefs.getState().readNotes;
+  const live = new Set(current);
+  const next = read.filter((id) => !/^need:(review|twice)-/.test(id) || live.has(id));
+  if (next.length !== read.length) setPrefs({ readNotes: next });
+};
 const useSeen = () => {
   const ids = usePrefs((s) => s.readNotes);
   return new Set(ids);
@@ -67,19 +79,15 @@ export function useNotifications() {
     });
   }
   // Charged twice (or more) in the last week: one note per group, on its latest charge (K27t).
-  const groups = useChargeGroups();
-  const expenses = useSpending((x) => x.expenses);
-  const weekAgo = new Date(Date.parse(today) - 7 * 86_400_000).toISOString().slice(0, 10);
-  for (const e of expenses) {
-    const g = groups.get(e.id);
-    if (!g || e.date < weekAgo || g.at(-1)!.id !== e.id) continue;
+  const twice = useRecentTwice(today);
+  for (const { e, group: g } of twice) {
     notes.push({
       id: `twice-${e.id}-${g.length}`,
       when: e.date === today ? 'today' : 'earlier',
       time: e.date === today ? timeOf(e.at!) : new Date(e.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       title: `Charged ${g.length === 2 ? 'twice' : `${g.length} times`} at ${e.name}?`,
       detail: `${chargedAs(e)} at ${timesOf(g)}`,
-      href: `/spend/${e.id}`,
+      href: `/twice/${e.id}`,
       badge: { ios: 'doc.on.doc', android: 'content_copy', tone: 'alert' },
     });
   }

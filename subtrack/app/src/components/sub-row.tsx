@@ -20,7 +20,7 @@ const cycleLabel = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as
  * above it, inset to the text. Pressed: `fill`. `featured` is kept for Mood A call sites and no longer
  * changes the look (Ink has no brand-filled rows).
  */
-export function SubRow({ sub, onPress, first }: { sub: Subscription; onPress?: () => void; featured?: boolean; first?: boolean }) {
+export function SubRow({ sub, onPress, first, hideDate }: { sub: Subscription; onPress?: () => void; featured?: boolean; first?: boolean; hideDate?: boolean }) {
   const today = useToday();
   const { c } = useTheme();
   const days = daysUntil(sub.nextCharge, today);
@@ -58,9 +58,12 @@ export function SubRow({ sub, onPress, first }: { sub: Subscription; onPress?: (
           <Text variant="body" style={{ fontFamily: fonts.bodySemi }} selectable>
             {cedi(sub.amount)}
           </Text>
-          <Text variant="caption" color={days <= 2 ? c.danger : c.inkSoft}>
-            {due}
-          </Text>
+          {/* `hideDate`: the Home agenda already shows the day beside the row. */}
+          {!hideDate && (
+            <Text variant="caption" color={days <= 2 ? c.danger : c.inkSoft}>
+              {due}
+            </Text>
+          )}
         </View>
       </View>
     </Pressable>

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,18 +11,18 @@ import { DateDrawer } from '@/components/date-drawer';
 import { logoFor, paidFrom, timeOf } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { InkCard } from '@/components/ink';
+import { MessageText } from '@/components/message-text';
 import { PressCard } from '@/components/press-card';
 import { SourcePicker } from '@/components/source-picker';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
-import { inbox } from '@/data/sms-inbox';
-import { categoryOf, fileExpense, forgetRule, markNotRefunded, markTwiceOk, removeExpense, restoreSpending, snapshot, timesOf, updateExpense, useCategories, useChargeGroups, useSpending } from '@/data/spending';
+import { categoryOf, fileExpense, forgetRule, markNotRefunded, markTwiceOk, removeExpense, restoreSpending, snapshot, timesOf, updateExpense, useCategories, useChargeGroups, useSource, useSpending } from '@/data/spending';
+import { useAmountsHidden } from '@/data/privacy';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi, homeCurrency, original } from '@/domain/money';
-import { parseSms } from '@/domain/sms-parser';
-import { idFor, isGateway, legacyId, SUBSCRIPTIONS, TO_SORT } from '@/domain/spending';
+import { isGateway, SUBSCRIPTIONS, TO_SORT } from '@/domain/spending';
 import { weekdayDate } from '@/domain/today';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
@@ -47,6 +47,7 @@ function Glyph({ ios, android }: { ios: string; android: string }) {
  * refunded" (K50r); a charge made twice minutes apart leads with the alert and "Both mine" (K50t).
  */
 export default function PaymentDetail() {
+  'use no memo';
   const { id } = useLocalSearchParams<{ id: string }>();
   const today = useToday();
   const { c } = useTheme();
@@ -58,16 +59,10 @@ export default function PaymentDetail() {
   const [picking, setPicking] = useState<'category' | 'source' | 'date' | null>(null);
   const [note, setNote] = useState(e?.note ?? '');
   const groups = useChargeGroups();
+  const hidden = useAmountsHidden();
 
   // The message it came from, if it's still in the inbox we read (the text is never stored).
-  const message = useMemo(() => {
-    if (!e || e.origin !== 'sms') return undefined;
-    const base = e.id.replace(/-fee$/, '');
-    return inbox().find((m) => {
-      const t = parseSms(m.sender, m.body, m.receivedAt);
-      return t && (idFor(t) === base || legacyId(idFor(t)) === base);
-    });
-  }, [e]);
+  const message = useSource(e);
 
   if (!e) return <View style={{ flex: 1, backgroundColor: c.canvas }} />;
   const cat = categoryOf(e.category, categories);
@@ -146,8 +141,8 @@ export default function PaymentDetail() {
             </Text>
           </View>
         </View>
-        <View style={{ gap: 4 }}>
-          <Text variant="display" color={e.refunded ? c.heroSoft : c.heroInk} selectable style={e.refunded ? { textDecorationLine: 'line-through' } : undefined}>
+        <Pressable onPress={() => router.push({ pathname: '/source/[id]', params: { id: e.id, from: 'spend' } })} accessibilityRole="button" accessibilityLabel={`${cedi(e.amount)}. Where this amount came from`} style={{ gap: 4 }}>
+          <Text variant="display" color={e.refunded ? c.heroSoft : c.heroInk} style={e.refunded ? { textDecorationLine: 'line-through' } : undefined}>
             {e.usd || e.fx ? '≈ ' : ''}
             {cedi(e.amount)}
           </Text>
@@ -155,11 +150,13 @@ export default function PaymentDetail() {
             <Text variant="caption" color={c.heroSoft}>
               {(() => {
                 const paid = e.fx ?? { amount: e.usd!, currency: 'USD' };
+                // original() always shows the figure, so it's masked here while amounts are hidden.
+                if (hidden) return '••••';
                 return `${original(paid.amount, paid.currency)} at ${original(Math.round((e.amount / paid.amount) * 100) / 100, homeCurrency())} each`;
               })()}
             </Text>
           ) : null}
-        </View>
+        </Pressable>
         {e.refunded && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', height: 28, paddingLeft: 10, paddingRight: 12, borderRadius: radius.pill, backgroundColor: c.heroFill }}>
             <Icon ios="arrow.uturn.backward" android="undo" size={14} color={c.heroInk} />
@@ -175,12 +172,17 @@ export default function PaymentDetail() {
                 {message.sender}
               </Text>
               <Text variant="micro" color={c.heroSoft}>
-                {weekdayDate(message.receivedAt.slice(0, 10))}
+                {weekdayDate(message.at.slice(0, 10))}
               </Text>
             </View>
-            <Text variant="caption" color={c.heroInk} selectable>
-              {message.body}
-            </Text>
+            {message.subject && (
+              <MessageText variant="caption" color={c.heroInk}>
+                {message.subject}
+              </MessageText>
+            )}
+            <MessageText variant="caption" color={c.heroInk} numberOfLines={message.kind === 'email' ? 6 : undefined}>
+              {message.text}
+            </MessageText>
           </View>
         )}
       </InkCard>
@@ -188,9 +190,9 @@ export default function PaymentDetail() {
       {others.length > 0 && (
         <View style={group}>
           <Pressable
-            onPress={() => router.push(`/spend/${others[0].id}`)}
+            onPress={() => router.push(`/twice/${twins!.at(-1)!.id}`)}
             accessibilityRole="button"
-            accessibilityLabel={`${others.length === 1 ? 'Charged twice' : `Charged ${others.length + 1} times`}. Same amount at ${times}. See the other charge`}
+            accessibilityLabel={`${others.length === 1 ? 'Charged twice' : `Charged ${others.length + 1} times`}. Same amount at ${times}. See the charges`}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
             {/* The alert tile (DESIGN.md): danger-soft with a danger glyph; the title stays ink. */}
             <View style={{ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.dangerSoft, alignItems: 'center', justifyContent: 'center' }}>

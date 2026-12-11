@@ -1,74 +1,78 @@
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 
+import { AaveScreen, AHeading, ARow, AStatus } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Dialog } from '@/components/dialog';
 import { Icon } from '@/components/icon';
-import { Chip, InkCard, Section } from '@/components/ink';
-import { PressCard } from '@/components/press-card';
 import { ReadBox } from '@/components/read-box';
-import { ScanBarView } from '@/components/reading-screen';
-import { Row } from '@/components/settings-list';
-import { SettingsScreen } from '@/components/settings-screen';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
 import { connectGmail, FOREGROUND_PAGES, type MailFind, removeAccount, setServiceOn, stillReading, syncGmail, useGmail, useGmailStore, type MailAccount } from '@/data/gmail';
+import { brandForMerchant } from '@/data/brands';
+import { useAmountsHidden } from '@/data/privacy';
+import { parseEmail } from '@/domain/email-parser';
+import { original } from '@/domain/money';
+import { titleCase } from '@/domain/spending';
 import { useTheme } from '@/theme/theme';
-import { accent, radius } from '@/theme/tokens';
+import { fonts, radius } from '@/theme/tokens';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : null);
 const services = ['netflix', 'spotify', 'youtube', 'googleone', 'chatgpt', 'notion', 'duolingo', 'canva', 'dstv'];
 
-/** A 36 px glyph tile, so glyph rows line up with logo rows. */
-function Tile({ ios, android }: { ios: string; android: string }) {
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/** A connected account as a pill: a violet initial and the address. Signed out: it signs back in. */
+function Account({ a, onPress }: { a: MailAccount; onPress?: () => void }) {
   const { c } = useTheme();
   return (
-    <View style={{ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon ios={ios as never} android={android as never} size={20} color={c.ink} />
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityLabel={a.signedOut ? `${a.email}, signed out. Sign in` : onPress ? `${a.email}. Remove` : a.email}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: radius.pill, backgroundColor: c.aFill, alignSelf: 'flex-start', opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
+        <Text color={c.aOnViolet} style={{ fontFamily: fonts.body, fontSize: 13, lineHeight: 18 }}>
+          {a.email.charAt(0).toUpperCase()}
+        </Text>
+      </View>
+      <Text variant="caption" color={c.aText} numberOfLines={1} style={{ flexShrink: 1 }}>
+        {a.email}
+      </Text>
+      {a.signedOut ? (
+        <Text variant="caption" color={c.aDanger}>
+          Sign in
+        </Text>
+      ) : onPress ? (
+        <Icon ios="xmark" android="close" size={14} color={c.aText3} />
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** One step of the funnel: a centred pill, narrower each step down. */
+function Step({ label, width, bg, fg }: { label: string; width: `${number}%`; bg: string; fg: string }) {
+  return (
+    <View style={{ width, alignSelf: 'center', height: 44, borderRadius: radius.pill, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Text variant="body" color={fg} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
 
-/** The status card (K41): a heading and one line, then the card's one action when it has one. While Gmail is read, the 6 px bar (G1). */
-function Status({ title, detail, action, bar }: { title: string; detail?: string; action?: { label: string; onPress: () => void }; bar?: number | 'waiting' }) {
-  const { c } = useTheme();
-  return (
-    <InkCard>
-      <View style={{ gap: 4 }}>
-        <Text variant="heading" color={c.heroInk}>
-          {title}
-        </Text>
-        {detail ? (
-          <Text variant="caption" color={c.heroSoft}>
-            {detail}
-          </Text>
-        ) : null}
-      </View>
-      {bar !== undefined && <ScanBarView bar={bar === 'waiting' ? { waiting: true } : { share: bar }} height={6} />}
-      {action && (
-        <PressCard onPress={action.onPress} fill={accent.sun} accessibilityLabel={action.label} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-          <Text variant="body" color={accent.onSun}>
-            {action.label}
-          </Text>
-        </PressCard>
-      )}
-    </InkCard>
-  );
-}
-
-function Group({ children }: { children: ReactNode }) {
-  const { c } = useTheme();
-  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>{children}</View>;
-}
-
-/** 19b Gmail: the connected accounts, what they found, check now. An account that's signed out gets its own Sign in. */
+/** F03 Gmail: the accounts, how many emails became receipts, the latest ones, check now. A signed-out account gets its own Sign in. */
 export default function GmailSettings() {
+  'use no memo';
   const { c } = useTheme();
   const g = useGmail();
-  const [busy, setBusy] = useState(false);
+  const hidden = useAmountsHidden();
+  const [leaving, setLeaving] = useState(false);
   const [removing, setRemoving] = useState<MailAccount | null>(null);
+  const [busy, setBusy] = useState(false);
   // While Gmail is read (after connecting, or Check now) the page stays: the status card shows how far in (G1), and
   // each plan it names joins the top of "Found in your email" marked New (BRIEF.md › S).
   const [reading, setReading] = useState<{ read: number; total: number } | null>(null);
@@ -122,8 +126,8 @@ export default function GmailSettings() {
 
   if (!g.accounts.length)
     return (
-      <SettingsScreen title="Gmail">
-        <Status title="Gmail isn’t connected" action={{ label: busy ? 'Connecting…' : 'Continue with Google', onPress: connect }} />
+      <AaveScreen title="Gmail">
+        <AStatus title="Gmail isn’t connected" action={{ label: busy ? 'Connecting…' : 'Continue with Google', onPress: connect }} />
         <ReadBox read title="What it reads" items={['Receipts from shops and apps', 'Renewal and billing emails']}>
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', paddingTop: 2 }}>
             {services.map((s) => (
@@ -131,7 +135,7 @@ export default function GmailSettings() {
             ))}
           </View>
         </ReadBox>
-      </SettingsScreen>
+      </AaveScreen>
     );
 
   const live = g.accounts.filter((a) => !a.signedOut);
@@ -143,58 +147,98 @@ export default function GmailSettings() {
   const newKeys = new Set([...arriving.map((f) => f.key), ...fresh]);
   const shownFinds = [...arriving.filter((f) => !g.found.some((x) => x.key === f.key)), ...g.found].sort((a, b) => Number(newKeys.has(b.key)) - Number(newKeys.has(a.key)));
 
+  // Every receipt the reads kept, newest first, as the charge it was read as.
+  const latest = live
+    .flatMap((a) => g.mail[a.email]?.kept ?? [])
+    .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+    .flatMap((e) => {
+      const tx = parseEmail(e);
+      return tx ? [{ e, tx, brand: brandForMerchant(tx.merchant) }] : [];
+    })
+    .slice(0, 5);
+  const kept = live.reduce((n, a) => n + (g.mail[a.email]?.kept.length ?? 0), 0);
+
   return (
-    <SettingsScreen title="Gmail" primary={allOut ? undefined : { label: busy ? 'Checking…' : 'Check now', onPress: check }}>
+    <AaveScreen key={hidden ? 'hidden' : 'shown'} title="Gmail" primary={allOut ? undefined : { label: busy ? 'Checking…' : 'Check now', onPress: check }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {g.accounts.map((a) => (
+          // Signed out: it signs back in. With several accounts, a signed-in one asks whether to remove just it.
+          <Account key={a.email} a={a} onPress={a.signedOut ? connect : many ? () => setRemoving(a) : undefined} />
+        ))}
+        <Pressable
+          onPress={connect}
+          accessibilityRole="button"
+          accessibilityLabel="Add another account"
+          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+          <Icon ios="plus" android="add" size={18} color={c.aText} />
+        </Pressable>
+      </View>
+
       {reading ? (
-        <Status
+        <AStatus
           title="Checking your Gmail"
           detail={reading.total ? `${reading.read.toLocaleString('en-GH')} of ${reading.total.toLocaleString('en-GH')} emails` : 'Asking Gmail for receipts'}
-          bar={reading.total ? reading.read / reading.total : 'waiting'}
+          bar={reading.total ? reading.read / reading.total : null}
         />
       ) : result !== null ? (
-        <Status
-          title={result ? `${result} new from Gmail` : 'Nothing new'}
-          detail="Checked just now"
-          action={result ? { label: `Review ${result}`, onPress: () => router.push('/review') } : undefined}
-        />
+        <AStatus title={result ? `${result} new from Gmail` : 'Nothing new'} detail="Checked just now" action={result ? { label: `Review ${result}`, onPress: () => router.push('/review') } : undefined} />
       ) : allOut ? (
-        <Status title="Signed out of Gmail" detail={many ? `${g.accounts.length} accounts` : g.accounts[0].email} action={{ label: busy ? 'Signing in…' : 'Sign in again', onPress: connect }} />
-      ) : (
-        <Status
-          title={stillReading() ? 'Still reading older mail' : 'Reading your Gmail'}
-          detail={[many ? `${g.accounts.length} accounts` : null, stillReading() ? `${looked.toLocaleString('en-GH')} looked at so far` : newest ? `Checked ${when(newest)}` : 'Not checked yet'].filter(Boolean).join(' · ')}
-        />
-      )}
+        <AStatus title="Signed out of Gmail" detail={many ? `${g.accounts.length} accounts` : g.accounts[0].email} action={{ label: busy ? 'Signing in…' : 'Sign in again', onPress: connect }} />
+      ) : stillReading() || !newest ? (
+        <AStatus title={stillReading() ? 'Still reading older mail' : 'Not checked yet'} detail={stillReading() ? `${looked.toLocaleString('en-GH')} looked at so far` : undefined} />
+      ) : null}
 
-      <Group>
-        {g.accounts.map((a, i) => (
-          <Row
-            key={a.email}
-            first={!i}
-            lead={<Tile ios="envelope" android="mail" />}
-            label={a.email}
-            // One account: its check time is on the card. Several: each row says its own.
-            detail={a.signedOut ? 'Signed out' : many ? (a.lastCheckedAt ? `Checked ${when(a.lastCheckedAt)}` : 'Not checked yet') : undefined}
-            detailColor={a.signedOut ? c.danger : undefined}
-            // Signed out: the row signs it back in. Signed in: it asks whether to remove it.
-            onPress={a.signedOut ? connect : () => setRemoving(a)}
-            right={<Chip label={a.signedOut ? 'Sign in' : 'Remove'} tone={a.signedOut ? 'ink' : 'fill'} />}
-          />
-        ))}
-        <Row lead={<Tile ios="plus" android="add" />} label="Add another account" onPress={connect} />
-      </Group>
-
-      {shownFinds.length > 0 && (
-        <View style={{ opacity: allOut && !reading ? 0.5 : 1 }}>
-          <Section title="Found in your email">
-            <Group>
-              {shownFinds.map((f, i) => (
-                <Row key={f.key} first={!i} lead={<BrandIcon slug={f.brand} label={f.name} size={36} />} label={f.name} detail={newKeys.has(f.key) ? 'New' : undefined} right={<Toggle value={!g.off.includes(f.key)} onChange={(v) => setServiceOn(f.key, v)} label={`Read ${f.name} receipts`} />} />
-              ))}
-            </Group>
-          </Section>
+      {!allOut && (
+        <View style={{ gap: 6 }}>
+          <Step label={`${looked.toLocaleString('en-GH')} emails`} width="100%" bg={c.aFill} fg={c.aText3} />
+          <Step label={`${g.found.length.toLocaleString('en-GH')} services`} width="78%" bg={c.aVioletSoft} fg={c.aVioletText} />
+          <Step label={`${kept.toLocaleString('en-GH')} receipts`} width="56%" bg={c.aViolet} fg={c.aOnViolet} />
+          {newest && !stillReading() && (
+            <Text variant="caption" color={c.aText3} style={{ textAlign: 'center', paddingTop: 4 }}>
+              {`Checked ${when(newest)}`}
+            </Text>
+          )}
         </View>
       )}
+
+      {latest.length > 0 && (
+        <View style={{ gap: 4 }}>
+          <AHeading>Latest receipts</AHeading>
+          <View>
+            {latest.map(({ e, tx, brand }, i) => (
+              <ARow
+                key={`${e.receivedAt}${e.subject}`}
+                first={!i}
+                lead={<BrandIcon slug={brand?.slug ?? tx.merchant} label={brand?.name ?? titleCase(tx.merchant)} size={36} />}
+                label={brand?.name ?? titleCase(tx.merchant)}
+                detail={`${brand ? 'Plan' : 'Receipt'} · ${hidden ? '••••' : original(tx.amount, tx.currency)}`}
+                value={day(e.receivedAt)}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+
+      {shownFinds.length > 0 && (
+        <View style={{ gap: 4, opacity: allOut && !reading ? 0.5 : 1 }}>
+          <AHeading>Services</AHeading>
+          <View>
+            {shownFinds.map((f, i) => (
+              <ARow key={f.key} first={!i} lead={<BrandIcon slug={f.brand} label={f.name} size={36} />} label={f.name} detail={newKeys.has(f.key) ? 'New' : undefined} right={<Toggle aave value={!g.off.includes(f.key)} onChange={(v) => setServiceOn(f.key, v)} label={`Read ${f.name} receipts`} />} />
+            ))}
+          </View>
+        </View>
+      )}
+
+      <Pressable
+        onPress={() => setLeaving(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Disconnect Gmail"
+        style={({ pressed }) => ({ height: 48, paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: c.aFill, alignSelf: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+        <Text variant="body" color={c.aDanger}>
+          Disconnect Gmail
+        </Text>
+      </Pressable>
 
       <Dialog
         open={!!removing}
@@ -205,10 +249,26 @@ export default function GmailSettings() {
         onConfirm={async () => {
           const a = removing!;
           setRemoving(null);
-          await removeAccount(a.email);
-          showToast(`${a.email} removed`, { tone: 'deleted' });
+          await removeAccount(a.email).then(
+            () => showToast(`${a.email} removed`, { tone: 'deleted' }),
+            () => showToast(`Couldn’t remove ${a.email}`, { tone: 'deleted' }),
+          );
         }}
       />
-    </SettingsScreen>
+      <Dialog
+        open={leaving}
+        title={many ? `Disconnect ${g.accounts.length} accounts?` : `Disconnect ${g.accounts[0].email}?`}
+        confirmLabel="Disconnect"
+        destructive
+        onCancel={() => setLeaving(false)}
+        onConfirm={async () => {
+          setLeaving(false);
+          // One at a time: each signs out of Google before the next. One that fails doesn't stop the rest.
+          const failed: string[] = [];
+          for (const a of g.accounts) await removeAccount(a.email).catch(() => failed.push(a.email));
+          showToast(failed.length ? `Couldn’t disconnect ${failed.join(', ')}` : 'Gmail disconnected', { tone: 'deleted' });
+        }}
+      />
+    </AaveScreen>
   );
 }

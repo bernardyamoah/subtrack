@@ -140,3 +140,11 @@ export function readNumber(raw: string): number {
   if (/,\d{2}$/.test(s) && !/\.\d{2}$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
   return Number(s.replace(/,/g, ''));
 }
+
+/** The currencies your money moves in besides home, most seen first, filled from the list when there are few. */
+export function oftenUsed(seen: (CurrencyCode | undefined)[], home: CurrencyCode, max = 4): CurrencyCode[] {
+  const n = new Map<CurrencyCode, number>();
+  for (const code of seen) if (code && code !== home) n.set(code, (n.get(code) ?? 0) + 1);
+  const top = [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)!);
+  return [...new Set([...top, ...CURRENCIES.map((x) => x.code).filter((x) => x !== home)])].slice(0, max);
+}

@@ -1,3 +1,5 @@
+import { create } from 'zustand';
+
 import PaymentTexts from '@/modules/payment-texts';
 import SmsInbox from '@/modules/sms-inbox';
 
@@ -32,14 +34,21 @@ function shortcutTexts(since: number): Sms[] {
 }
 
 let cache: Sms[] | null = null;
+/** Goes up each time the inbox is read, so screens showing a message find it once the read lands. */
+export const useInboxRead = create(() => 0);
+const keep = (read: Sms[]) => {
+  cache = read;
+  useInboxRead.setState((n) => n + 1, true);
+  return read;
+};
 
 /**
  * Reads the last 12 months of payment alerts, oldest first: texts (empty if SMS access isn't
  * granted) and the app notifications kept on the phone, each payment once.
  */
 export async function loadInbox(): Promise<Sms[]> {
-  if (ios) return (cache = shortcutTexts(Date.now() - YEAR_MS));
-  if (!android) return (cache = sampleInbox());
+  if (ios) return keep(shortcutTexts(Date.now() - YEAR_MS));
+  if (!android) return keep(sampleInbox());
   let texts: Sms[] = [];
   if (SmsInbox) {
     try {
@@ -49,7 +58,7 @@ export async function loadInbox(): Promise<Sms[]> {
       texts = [];
     }
   }
-  return (cache = mergeAlerts(texts, alertMessages()));
+  return keep(mergeAlerts(texts, alertMessages()));
 }
 
 /** Whether any payment alert arrived since `ms` (a one-row native query, cheap enough for every app open). */

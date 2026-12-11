@@ -4,10 +4,13 @@ export type Charge = { sub: Subscription; date: string; amount: number; rise?: n
 /** A plan's latest price went up: `from` → `to`, first charged on `sinceDate`. */
 export type PriceRise = { id: string; from: number; to: number; sinceDate: string };
 
-const iso = (y: number, m: number, d: number) => {
+export const iso = (y: number, m: number, d: number) => {
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); // clamp the 31st to short months
   return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
 };
+
+/** Half a cycle in days: an estimate closer than this after a real charge is that same renewal. */
+const HALF_CYCLE = { weekly: 4, monthly: 15, yearly: 183 } as const;
 
 /** The renewal dates a plan's cycle puts between `start` and `today` (inclusive), any order. */
 function renewals(sub: Subscription, start: string, today: string) {
@@ -32,7 +35,7 @@ function renewals(sub: Subscription, start: string, today: string) {
 
 /**
  * Every charge each plan made from `from` up to `today` (inclusive), newest first.
- * Charges read from your SMS come first and keep their real amounts; after the last one
+ * Charges read from your SMS come first and keep their real amounts; half a cycle after the last one
  * we read, the plan's cycle fills in the dates since at its current price. Plans added by
  * hand only have the cycle. Nothing before a plan's `since` (when we first saw it charge,
  * or when it was added): charges from before we knew about it would be made up.
@@ -44,8 +47,12 @@ export function chargeHistory(subs: Subscription[], from: string, today: string)
     const start = sub.since && sub.since > from ? sub.since : from;
     const real = (sub.charges ?? []).filter((c) => c.date <= today);
     const lastReal = real[real.length - 1]?.date ?? '';
+    // An estimate within half a cycle after a real charge is that charge landing a day or two off; counting it would double it.
+    // Nothing is estimated during a free trial (the first charge is the day it ends) or on the day the plan was added:
+    // a plan added today with its next charge a cycle away hasn't charged yet. Real charges on those days still count.
     const projected = renewals(sub, start, today)
-      .filter((d) => d > lastReal)
+      .filter((d) => !lastReal || (Date.parse(d) - Date.parse(lastReal)) / 86_400_000 >= HALF_CYCLE[sub.cycle])
+      .filter((d) => d !== sub.since && !(sub.trialEnds && d < sub.trialEnds))
       .map((date) => ({ date, amount: sub.amount }));
     const all = [...real, ...projected].sort((a, b) => a.date.localeCompare(b.date));
     all.forEach((c, i) => {
@@ -67,4 +74,12 @@ export function priceRise(sub: Subscription): PriceRise | undefined {
     if (now.amount > before.amount * 1.02) return { id: sub.id, from: before.amount, to: now.amount, sinceDate: now.date };
   }
   return undefined;
+}
+
+/** How much a plan's price went up, when the rise came within the last `within` days (60: about two charges). */
+export function recentRise(sub: Subscription, today: string, within = 60): number | null {
+  const r = priceRise(sub);
+  if (!r) return null;
+  const ago = (Date.parse(today) - Date.parse(r.sinceDate)) / 86_400_000;
+  return ago >= 0 && ago <= within ? r.to - r.from : null;
 }

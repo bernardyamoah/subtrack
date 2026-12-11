@@ -17,6 +17,7 @@ import { showToast } from '@/components/toast';
 import { categoryLabels } from '@/data/categories';
 import { chargeSummary, monthYear } from '@/data/charges';
 import { useSettings } from '@/data/settings';
+import { useSpending } from '@/data/spending';
 import { reminderFor, removeSubscription, restoreSubscription, usePriceChanges, useReminders, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi, cediShort, dueLabel } from '@/domain/money';
@@ -79,6 +80,10 @@ export default function SubscriptionDetail() {
   const reminder = remindLabel(r);
   const reminderOn = r.on;
   const { trials } = useSettings();
+  // This plan's charges in the log, newest first: the price and each charge open where the amount came from.
+  const logged = useSpending((s) => s.expenses).filter((e) => e.subId === id).sort((a, b) => (b.at ?? b.date).localeCompare(a.at ?? a.date));
+  const latest = logged.find((e) => !e.refunded);
+  const openSource = (expenseId?: string) => expenseId && router.push({ pathname: '/source/[id]', params: { id: expenseId, subId: id } });
 
   if (!sub) {
     // Deleted, cancelled, or an old link: say so kindly and offer the way back.
@@ -129,14 +134,20 @@ export default function SubscriptionDetail() {
           </Text>
         </View>
         <View style={{ alignItems: 'center', gap: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }} accessible accessibilityLabel={`${cedi(sub.amount)} ${per[sub.cycle]}`}>
-            <Text variant="display" color={c.heroInk} selectable>
+          <Pressable
+            onPress={() => openSource(latest?.id)}
+            disabled={!latest}
+            accessibilityRole={latest ? 'button' : undefined}
+            style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}
+            accessible
+            accessibilityLabel={`${cedi(sub.amount)} ${per[sub.cycle]}`}>
+            <Text variant="display" color={c.heroInk}>
               {cedi(sub.amount)}
             </Text>
             <Text variant="body" color={c.heroSoft} style={{ fontFamily: fonts.regular }}>
               {per[sub.cycle]}
             </Text>
-          </View>
+          </Pressable>
           {/* A price rise is a fact to know, not a siren: one line of heroDanger under the price. */}
           {change && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -191,17 +202,22 @@ export default function SubscriptionDetail() {
               {charges.map((h, i) => {
                 const before = charges[i + 1];
                 const rise = before && h.amount > before.amount ? h.amount - before.amount : 0;
+                const match = logged.find((e) => e.date === h.date);
                 return (
                   <Fragment key={h.date}>
                     {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingVertical: 12, paddingHorizontal: 16 }}>
+                    <Pressable
+                      onPress={() => openSource(match?.id)}
+                      disabled={!match}
+                      accessibilityRole={match ? 'button' : undefined}
+                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
                       <Text variant="bodyRegular">{new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</Text>
                       {rise > 0 && <Chip tone="danger" label={`+${cediShort(rise)}`} />}
                       <View style={{ flex: 1 }} />
                       <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
                         {cedi(h.amount)}
                       </Text>
-                    </View>
+                    </Pressable>
                   </Fragment>
                 );
               })}

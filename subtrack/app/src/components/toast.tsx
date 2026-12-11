@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
 import { useFloat } from '@/components/ink';
-import { BAR } from '@/components/tab-bar';
+import { TAB_H } from '@/components/tab-bar';
 import { Text } from '@/components/text';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
@@ -52,8 +52,8 @@ export function Toaster() {
   const insets = useSafeAreaInsets();
   const onTabs = useSegments()[0] === '(tabs)';
   if (!last) return null;
-  // The tab bar sits max(inset, 12) from the bottom; the snackbar sits 12 above it, or 12 above the home bar.
-  const bottom = Math.max(insets.bottom, 12) + (onTabs ? BAR : 0) + 12;
+  // The tab bar sits flush on the bottom edge over the inset; the snackbar sits 12 above it, or 12 above the home bar.
+  const bottom = onTabs ? TAB_H + insets.bottom + 12 : Math.max(insets.bottom, 12) + 12;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom, alignItems: 'center' }}>
       <Snackbar key={last.key} toast={last} exiting={!current} />

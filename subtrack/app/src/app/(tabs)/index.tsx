@@ -1,329 +1,493 @@
-import { router } from 'expo-router';
-import { Fragment } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CountUp } from '@/components/count-up';
-import { EmptyState } from '@/components/empty-state';
-import { ExpenseRow } from '@/components/expense-row';
-import { MeshBackground } from '@/components/mesh';
-import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { BrandIcon } from '@/components/brand-icon';
-import { ScreenHeader } from '@/components/header';
-import { Chip, InkCard } from '@/components/ink';
-import { SubRow } from '@/components/sub-row';
+import { CountUp } from '@/components/count-up';
+import { Icon } from '@/components/icon';
+import { MonthRing } from '@/components/month-ring';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
+import { TAB_H } from '@/components/tab-bar';
 import { showToast } from '@/components/toast';
-import { useNotifications } from '@/data/notifications';
-import { useSafe } from '@/data/safe';
-import { categoryOf, useCategories, useExpenses } from '@/data/spending';
+import { markRead, pruneKeptNeeds, useNotifications } from '@/data/notifications';
+import { usePrefs } from '@/data/prefs';
 import { setAmountsHidden, useAmountsHidden } from '@/data/privacy';
+import { useSafe } from '@/data/safe';
+import { timesOf, useExpenses, useRecentTwice } from '@/data/spending';
 import { usePending, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
-import { cutList } from '@/domain/cut-list';
-import { cedi, chargesInMonth, renewalDay } from '@/domain/money';
-import { inMonth, monthOf, total } from '@/domain/spending';
+import { yearlySaving } from '@/domain/cut-list';
+import { recentRise } from '@/domain/history';
+import { cedi, daysUntil, leftAfter, monthRing, ringDayLabel, withoutPlan } from '@/domain/money';
+import { nextPayday } from '@/domain/safe';
+import { twiceLabel } from '@/domain/spending';
+import { onTrial } from '@/domain/trials';
 import type { Subscription } from '@/domain/types';
-import { weekdayDate } from '@/domain/today';
+import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
+import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { fonts, layout, radius, space } from '@/theme/tokens';
+import { fonts, layout, radius } from '@/theme/tokens';
 
-// M01s Home (mobile layout, DESIGN.md › Mobile layout). The month as a large title; one ink card with everything
-// spent this month (plans as a pill; only the plans' month when nothing is logged yet) and two pills; the week as a strip with each plan's logo under its day; two tiles (Safe to spend, Could
-// save); what's waiting to review as a one-row group; "Coming up" as a rounded group of 76 high rows.
+// Home on Aave (DESIGN.md top block; Pencil "App · Aave", Home light/dark). A light canvas with the month ring as its
+// one loud element: what's left to pay in the middle, every charge on its day round the edge. Under it one stacked
+// card for what needs a look and the next three charges. Drag along the ring to see what's left after a day; long-press
+// a logo or an Up next row to preview cancelling that plan. Empty: the same header over three ways to start.
 
-const DAY_MS = 86_400_000;
-const LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const isoPlus = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DAY_MS).toISOString().slice(0, 10);
+const per = { weekly: 'a week', monthly: 'a month', yearly: 'a year' } as const;
+const inDays = (d: number) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
+type Glyph = Pick<ComponentProps<typeof Icon>, 'ios' | 'android'>;
+const page = { width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' } as const;
 
-/** What's waiting to review, as a one-row group under the tiles. Only shown when something is. */
-function ReviewRow({ count }: { count: number }) {
+/** A 40 round button in the header. */
+function HeaderButton({ ios, android, label, dot, onPress }: Glyph & { label: string; dot?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   return (
     <Pressable
-      onPress={() => router.push('/review')}
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
       accessibilityRole="button"
-      accessibilityLabel={`${count} new to review`}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        minHeight: 56,
-        paddingHorizontal: 16,
-        borderRadius: radius.lg,
-        borderCurve: 'continuous',
-        backgroundColor: pressed ? c.fill : c.surface,
-      })}>
-      <View style={{ minWidth: 28, height: 28, paddingHorizontal: 8, borderRadius: 14, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}>
-        <Text variant="caption" color={c.canvas} style={{ fontFamily: fonts.bodySemi }}>
-          {count}
-        </Text>
-      </View>
-      <Text variant="body" style={{ flex: 1 }}>
-        New to review
-      </Text>
-      <Icon ios="chevron.right" android="chevron_right" size={20} color={c.inkSoft} />
+      accessibilityLabel={label}
+      hitSlop={4}
+      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.aFill, opacity: pressed ? 0.7 : 1, alignItems: 'center', justifyContent: 'center' })}>
+      <Icon ios={ios} android={android} size={20} color={c.aText} />
+      {dot && <View style={{ position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: c.aViolet }} />}
     </Pressable>
   );
 }
 
-/** This week: today and the six days after it, today in `ink`; under each day the logo of a plan due then. */
-function WeekStrip({ today, subs }: { today: string; subs: Subscription[] }) {
+/** The month as a plain label (not a picker, so no chevron), with the eye and the bell on the right. */
+function Header({ month }: { month: string }) {
   const { c } = useTheme();
-  const days = Array.from({ length: 7 }, (_, i) => isoPlus(today, i));
+  const insets = useSafeAreaInsets();
+  const hidden = useAmountsHidden();
+  const { unread } = useNotifications();
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
-        <Text variant="section" accessibilityRole="header">
-          This week
-        </Text>
-        <Pressable onPress={() => router.navigate('/(tabs)/calendar')} accessibilityRole="button" accessibilityLabel="Calendar" hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-          <Text variant="caption" soft style={{ fontFamily: fonts.body }}>
-            Calendar
-          </Text>
-        </Pressable>
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 }}>
-        {days.map((d, i) => {
-          const due = subs.filter((s) => s.nextCharge === d);
-          const on = i === 0;
-          const date = new Date(d + 'T00:00:00Z');
-          const fg = on ? c.canvas : c.ink;
-          return (
-            <View
-              key={d}
-              accessible
-              accessibilityLabel={`${date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}${on ? ', today' : ''}${due.length ? `: ${due.map((s) => s.name).join(', ')}` : ''}`}
-              style={{ width: 46, height: 84, paddingVertical: 10, gap: 6, borderRadius: 23, borderCurve: 'continuous', alignItems: 'center', backgroundColor: on ? c.ink : 'transparent' }}>
-              <Text variant="micro" color={on ? c.canvas : c.inkSoft}>
-                {LETTER[date.getUTCDay()]}
-              </Text>
-              <Text variant="body" color={fg} style={{ fontFamily: fonts.bodySemi }}>
-                {date.getUTCDate()}
-              </Text>
-              <View style={{ width: 18, height: 18 }}>{due[0] ? <BrandIcon slug={due[0].brand} label={due[0].name} size={18} /> : null}</View>
-            </View>
-          );
-        })}
+    <View style={[page, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20, paddingTop: insets.top + 20 }]}>
+      <Text variant="body" color={c.aText} accessibilityRole="header" style={{ fontSize: 28, lineHeight: 34, letterSpacing: -1 }}>
+        {month}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <HeaderButton
+          ios={hidden ? 'eye.slash' : 'eye'}
+          android={hidden ? 'visibility_off' : 'visibility'}
+          label={hidden ? 'Show amounts' : 'Hide amounts'}
+          onPress={() => {
+            setAmountsHidden(!hidden);
+            showToast(hidden ? 'Amounts showing' : 'Amounts hidden');
+          }}
+        />
+        <HeaderButton ios="bell" android="notifications" dot={unread > 0} label={unread ? `Notifications, ${unread} unread` : 'Notifications'} onPress={() => router.push('/notifications')} />
       </View>
     </View>
   );
 }
 
-/** A summary tile: a glyph, a label, the figure, one line under it. Half the width, radius 24. */
-function Tile({ ios, android, label, value, sub, danger, onPress }: { ios: string; android: string; label: string; value: string; sub: string; danger?: boolean; onPress: () => void }) {
+/** Safe to spend today as a pill under the figure; nothing without a balance to work it from. */
+function SafePill() {
   const { c } = useTheme();
+  const { ready, safe } = useSafe();
+  if (!ready) return null;
+  const over = !!safe && safe.left < 0;
+  const label = !safe ? 'Set payday' : over ? 'Over today' : `Safe today ${cedi(safe.left)}`;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => router.push(safe ? '/safe' : '/safe/payday')}
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}, ${sub}`}
-      style={({ pressed }) => ({ flex: 1, gap: 10, padding: 16, borderRadius: 24, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
-      <View style={{ width: 36, height: 36, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon ios={ios as never} android={android as never} size={20} color={c.ink} />
-      </View>
-      <View style={{ gap: 2 }}>
-        <Text variant="caption" soft numberOfLines={1}>
-          {label}
-        </Text>
-        <Text variant="title" color={danger ? c.danger : c.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 20, lineHeight: 26, letterSpacing: -0.3 }}>
-          {value}
-        </Text>
-        <Text variant="micro" soft numberOfLines={1} style={{ fontFamily: fonts.regular }}>
-          {sub}
-        </Text>
-      </View>
+      accessibilityLabel={over ? `Over today by ${cedi(-safe.left)}` : label}
+      hitSlop={8}
+      style={({ pressed }) => ({ height: 32, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: over ? c.aDangerSoft : c.aVioletSoft, opacity: pressed ? 0.7 : 1 })}>
+      <Text variant="body" color={over ? c.aDanger : c.aVioletText} style={{ fontSize: 13, lineHeight: 18 }}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
-/** Safe to spend today, or the month's spending when there's no balance to work it from. */
-function SafeTile() {
-  const { ready, safe } = useSafe();
-  const expenses = useExpenses();
-  const today = useToday();
-  // No balance from your texts to work it out from: what went out today instead (the month is on the card).
-  if (!ready) {
-    const spentToday = expenses.filter((e) => e.date === today);
-    return (
-      <Tile
-        ios="wallet.pass"
-        android="account_balance_wallet"
-        label="Spent today"
-        value={cedi(total(spentToday))}
-        sub={`${spentToday.length} ${spentToday.length === 1 ? 'payment' : 'payments'} today`}
-        onPress={() => router.push({ pathname: '/spend/day', params: { date: today } })}
-      />
-    );
-  }
-  if (!safe) return <Tile ios="wallet.pass" android="account_balance_wallet" label="Safe to spend" value="Set payday" sub="To work it out" onPress={() => router.push('/safe/payday')} />;
-  const over = safe.left < 0;
+type Need = { key: string; title: string; detail: string; href: Href; /** The swipe-left word: what opening it does. */ act: string; sub?: Subscription };
+
+const clamp = (n: number, lo: number, hi: number) => {
+  'worklet';
+  return Math.min(hi, Math.max(lo, n));
+};
+
+/**
+ * What needs you, one ink card at a time on a stacked deck. Swipe right to keep it for now (it stays away until
+ * the situation changes), left to act on it; a tap opens it too. The card tilts up to 8deg with the drag (none
+ * under reduced motion) and a Keep or act pill shows under the deck once the drag passes 30%.
+ */
+function NeedsDeck({ needs }: { needs: Need[] }) {
+  const { c } = useTheme();
+  const reduce = useReducedMotion();
+  const x = useSharedValue(0);
+  const w = useSharedValue(320);
+  const n = needs[0];
+  const open = () => {
+    haptic.press();
+    router.push(n.href);
+  };
+  // Kept needs go in the same seen list as read notifications, so they stay away across launches.
+  const keep = () => {
+    haptic.select();
+    markRead([`need:${n.key}`]);
+  };
+  // A kept card stays off to the side until the next one replaces it; an opened one slides back for when you return.
+  useEffect(() => x.set(0), [n.key, x]);
+  const decide = (dir: number) => {
+    if (dir > 0) return keep();
+    x.set(0);
+    open();
+  };
+
+  const pan = Gesture.Pan()
+    .runOnJS(GESTURE_JS)
+    .activeOffsetX([-10, 10])
+    .failOffsetY([-12, 12])
+    .onUpdate((e) => {
+      'worklet';
+      x.set(e.translationX);
+    })
+    .onEnd((e) => {
+      'worklet';
+      const far = Math.abs(e.translationX) > w.get() * 0.3;
+      const commit = far || (Math.abs(e.velocityX) > 800 && Math.abs(e.translationX) > 20);
+      // A flick goes the way it was thrown, even if the finger drifted back first.
+      const dir = far ? Math.sign(e.translationX) : Math.sign(e.velocityX);
+      if (!commit) x.set(withTiming(0, { duration: 180 }));
+      else if (reduce) toJS(decide, dir);
+      else x.set(withTiming(dir * w.get() * 1.2, { duration: 180 }, (done) => done && toJS(decide, dir)));
+    });
+  const tap = Gesture.Tap()
+    .runOnJS(GESTURE_JS)
+    .onEnd(() => {
+      'worklet';
+      toJS(open);
+    });
+
+  const card = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { rotate: `${reduce ? 0 : clamp((x.get() / w.get()) * 16, -8, 8)}deg` }] }));
+  const keepHint = useAnimatedStyle(() => ({ opacity: clamp((x.get() / w.get() - 0.3) / 0.1, 0, 1) }));
+  const actHint = useAnimatedStyle(() => ({ opacity: clamp((-x.get() / w.get() - 0.3) / 0.1, 0, 1) }));
+  const hint = { height: 24, paddingHorizontal: 10, borderRadius: radius.pill, justifyContent: 'center' } as const;
+
   return (
-    <Tile
-      ios="wallet.pass"
-      android="account_balance_wallet"
-      label={over ? 'Over today' : 'Safe to spend'}
-      value={cedi(Math.abs(safe.left))}
-      sub={`${safe.days} ${safe.days === 1 ? 'day' : 'days'} to payday`}
-      danger={over}
-      onPress={() => router.push('/safe')}
-    />
+    <View style={{ marginHorizontal: 16, paddingBottom: 16 }}>
+      {needs.length > 2 && <View style={{ position: 'absolute', left: 24, right: 24, top: 16, bottom: 0, borderRadius: 20, backgroundColor: c.aFill, opacity: 0.5 }} />}
+      {needs.length > 1 && <View style={{ position: 'absolute', left: 12, right: 12, top: 8, bottom: 8, borderRadius: 20, backgroundColor: c.aFill }} />}
+      <GestureDetector gesture={Gesture.Race(pan, tap)}>
+        <Animated.View
+          onLayout={(e) => w.set(e.nativeEvent.layout.width)}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={`${n.title}. ${n.detail}. 1 of ${needs.length}`}
+          accessibilityActions={[{ name: 'activate' }, { name: 'keep', label: 'Keep' }, { name: 'open', label: 'Open' }]}
+          onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'keep' ? keep() : open())}
+          style={[{ backgroundColor: c.aInk, borderRadius: 20, borderCurve: 'continuous', paddingVertical: 14, paddingHorizontal: 16, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12 }, card]}>
+          {n.sub ? (
+            <BrandIcon slug={n.sub.brand} label={n.sub.name} size={36} outline="transparent" />
+          ) : (
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon ios="tray" android="inbox" size={18} color={c.aOnViolet} />
+            </View>
+          )}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="body" color={c.aOnInk} numberOfLines={1}>
+              {n.title}
+            </Text>
+            <Text variant="caption" color={c.aOnInk} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16, opacity: 0.7 }}>
+              {n.detail}
+            </Text>
+          </View>
+          <Text variant="caption" color={c.aOnInk} style={{ fontSize: 12, lineHeight: 16, opacity: 0.7 }}>
+            1 of {needs.length}
+          </Text>
+        </Animated.View>
+      </GestureDetector>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: -24, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Animated.View style={[hint, { backgroundColor: c.aDangerSoft }, actHint]}>
+          <Text variant="body" color={c.aDanger} style={{ fontSize: 12, lineHeight: 16 }}>
+            {n.act}
+          </Text>
+        </Animated.View>
+        {/* No soft success token on Aave yet: the success colour at 12%. */}
+        <Animated.View style={[hint, { backgroundColor: `${c.aSuccess}1F` }, keepHint]}>
+          <Text variant="body" color={c.aSuccess} style={{ fontSize: 12, lineHeight: 16 }}>
+            Keep
+          </Text>
+        </Animated.View>
+      </View>
+    </View>
   );
 }
 
-/** What dropping overlapping plans would save a month (the cut list's overlaps). */
-function SaveTile({ subs, today }: { subs: Subscription[]; today: string }) {
-  const overlaps = cutList(subs, today).filter((x) => x.kind === 'overlap');
-  const yearly = overlaps.reduce((n, x) => n + (x.kind === 'overlap' ? x.upTo : 0), 0);
+/** One upcoming charge as a flat row: logo, name, when, amount. A long press previews cancelling it. */
+function UpNextRow({ sub, today, first, onLongPress }: { sub: Subscription; today: string; first: boolean; onLongPress: () => void }) {
+  const { c } = useTheme();
+  const d = daysUntil(sub.nextCharge, today);
+  const date = new Date(sub.nextCharge + 'T00:00:00Z');
+  const when = d <= 1 ? (d === 0 ? 'Today' : 'Tomorrow') : `${date.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${date.getUTCDate()}`;
   return (
-    <Tile
-      ios="arrow.down.circle"
-      android="savings"
-      label="Could save"
-      value={cedi(Math.round(yearly / 12))}
-      sub={overlaps.length ? `a month · ${overlaps.length} ${overlaps.length === 1 ? 'overlap' : 'overlaps'}` : 'No overlaps'}
-      onPress={() => router.navigate('/(tabs)/insights')}
-    />
+    <Pressable
+      onPress={() => router.push(`/sub/${sub.id}`)}
+      onLongPress={onLongPress}
+      delayLongPress={400}
+      accessibilityRole="button"
+      accessibilityLabel={`${sub.name}, ${cedi(sub.amount)}, ${when}`}
+      accessibilityActions={[{ name: 'longpress', label: 'Preview cancelling' }]}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'longpress' && onLongPress()}
+      style={({ pressed }) => ({ height: 52, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline, opacity: pressed ? 0.7 : 1 })}>
+      <BrandIcon slug={sub.brand} label={sub.name} size={32} />
+      <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
+        {sub.name}
+      </Text>
+      {d <= 1 ? (
+        <View style={{ height: 24, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: c.aVioletSoft, justifyContent: 'center' }}>
+          <Text variant="body" color={c.aVioletText} style={{ fontSize: 12, lineHeight: 16 }}>
+            {when}
+          </Text>
+        </View>
+      ) : (
+        <Text variant="caption" color={c.aText3} style={{ fontSize: 12, lineHeight: 16 }}>
+          {when}
+        </Text>
+      )}
+      <Text variant="body" color={c.aText}>
+        {cedi(sub.amount)}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Empty Home: three ways to start, scanning texts first. */
+function StartCard({ ios, android, title, sub, loud, onPress }: Glyph & { title: string; sub: string; loud?: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <PressCard accessibilityLabel={`${title}. ${sub}`} onPress={onPress} fill={loud ? c.aVioletSoft : c.aSurface} style={{ marginHorizontal: 16, borderRadius: 24, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={{ width: 48, height: 48, borderRadius: 14, borderCurve: 'continuous', backgroundColor: loud ? c.aViolet : c.aRaised, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon ios={ios} android={android} size={22} color={loud ? c.aOnViolet : c.aText} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="body" color={c.aText} style={{ fontSize: 17, lineHeight: 22 }}>
+          {title}
+        </Text>
+        <Text variant="caption" color={c.aText2}>
+          {sub}
+        </Text>
+      </View>
+      <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
+    </PressCard>
+  );
+}
+
+/** Cancel preview: what a plan costs a year and when it renews, over the lower Home and above the tab bar. Not a route. */
+function CancelSheet({ sub, onClose }: { sub: Subscription; onClose: () => void }) {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  // Android back closes the preview rather than leaving Home.
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => back.remove();
+  }, [onClose]);
+  const renews = new Date(sub.nextCharge + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return (
+    <View accessibilityViewIsModal style={{ position: 'absolute', inset: 0 }}>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close preview" style={{ position: 'absolute', inset: 0 }} />
+      <Animated.View
+        entering={FadeInDown.duration(180)}
+        exiting={FadeOutDown.duration(150)}
+        style={[page, { position: 'absolute', bottom: insets.bottom + TAB_H, backgroundColor: c.aSurface, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: 'continuous', padding: 20, gap: 8 }]}>
+        <Text variant="body" color={c.aText} accessibilityRole="header" style={{ fontSize: 22, lineHeight: 28 }}>
+          {cedi(yearlySaving(sub))} a year back
+        </Text>
+        <Text variant="bodyRegular" color={c.aText2} style={{ fontSize: 14, lineHeight: 20 }}>
+          {sub.name} renews {renews} on {sub.sourceLabel}. {"You'd keep it until then."}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Keep it"
+            style={({ pressed }) => ({ flex: 1, height: 48, borderRadius: radius.pill, backgroundColor: c.aFill, opacity: pressed ? 0.7 : 1, alignItems: 'center', justifyContent: 'center' })}>
+            <Text variant="body" color={c.aText}>
+              Keep it
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              onClose();
+              router.push(`/sub/${sub.id}`);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="How to cancel"
+            style={({ pressed }) => ({ flex: 1, height: 48, borderRadius: radius.pill, backgroundColor: c.aInk, opacity: pressed ? 0.7 : 1, alignItems: 'center', justifyContent: 'center' })}>
+            <Text variant="body" color={c.aOnInk}>
+              How to cancel
+            </Text>
+          </Pressable>
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 
 export default function Home() {
+  // cedi() reads the hide-amounts flag at call time, which the React Compiler can't see; without its memo every
+  // figure and caption here is rebuilt on each render, so flipping the eye masks them all.
+  'use no memo';
   const todayIso = useToday();
   const today = new Date(todayIso + 'T00:00:00Z');
   const monthName = today.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const subscriptions = useSubscriptions();
+  // Child components still memoize on their props, so the amounts under the ring remount when the eye flips.
   const hidden = useAmountsHidden();
   const pending = usePending();
-  const { unread } = useNotifications();
+  const seen = usePrefs((p) => p.readNotes);
   const expenses = useExpenses();
-  const categories = useCategories();
+  const twice = useRecentTwice(todayIso);
 
-  const thisMonth = chargesInMonth(subscriptions, today.getUTCFullYear(), today.getUTCMonth());
-  const monthTotal = thisMonth.reduce((n, s) => n + s.amount, 0);
-  // A charge due today counts as gone: the SMS usually lands in the morning.
-  const stillToCome = thisMonth.filter((s) => renewalDay(s) > today.getUTCDate()).reduce((n, s) => n + s.amount, 0);
-  const upcoming = [...subscriptions].filter((s) => s.nextCharge >= todayIso).sort((a, b) => a.nextCharge.localeCompare(b.nextCharge));
-  // Everything that left your accounts this month; the plans' month only when nothing is logged yet.
-  const spentList = inMonth(expenses, monthOf(todayIso));
-  const spending = spentList.length > 0;
+  const { payday } = useSafe();
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+
   const empty = subscriptions.length === 0 && expenses.length === 0;
-  const plans = subscriptions.length;
-  const latest = expenses.slice(0, 3);
+  const ring = monthRing(subscriptions, todayIso);
+  const pay = payday ? nextPayday(payday, todayIso) : null;
+  const paydayDay = pay && pay.slice(0, 7) === ring.month ? Number(pay.slice(8, 10)) : null;
+  const previewed = preview ? subscriptions.find((s) => s.id === preview) : undefined;
+  // Leaving Home (a tab switch, a pushed screen) drops the preview.
+  useFocusEffect(useCallback(() => () => setPreview(null), []));
+  const openPreview = (id: string) => {
+    haptic.thud();
+    setScrub(null);
+    setPreview(id);
+  };
+
+  // The centre: what's left to pay, or what's left after the scrubbed day, or what's left without the previewed plan.
+  const after = scrub !== null ? leftAfter(ring, scrub) : null;
+  const centre = after
+    ? { label: `Left after ${ringDayLabel(ring, scrub!)}`, figure: after.left, sub: `${after.n} ${after.n === 1 ? 'charge' : 'charges'} until then · ${cedi(after.sum)}` }
+    : previewed
+      ? { label: `If you cancel ${previewed.name}`, figure: withoutPlan(ring, previewed.id), sub: `left this month, was ${cedi(ring.left)}` }
+      : { label: 'Left to pay', figure: ring.left, sub: `of ${cedi(ring.total)} · ${ring.count} ${ring.count === 1 ? 'plan' : 'plans'}` };
+  // 52 holds about eight characters inside the ring; longer figures step down so they stay on one line.
+  const len = cedi(centre.figure).length;
+  const size = len <= 8 ? 52 : len <= 10 ? 42 : 34;
+  const figureStyle = { fontFamily: fonts.body, fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.05 };
+
+  const upcoming = [...subscriptions].filter((s) => s.nextCharge >= todayIso).sort((a, b) => a.nextCharge.localeCompare(b.nextCharge));
+
+  // Keys name the situation (which items, which end date, which price), so a kept need comes back when it changes.
+  const all: Need[] = [];
+  if (pending.length) all.push({ key: `review-${pending.map((p) => p.id).join('-')}`, title: `${pending.length} new to review`, detail: 'From texts and Gmail', href: '/review', act: 'Review' });
+  // Same rule as the trial notification: two days or fewer left.
+  for (const s of upcoming) {
+    const d = daysUntil(s.nextCharge, todayIso);
+    if (!onTrial(s, todayIso) || d > 2) continue;
+    all.push({ key: `trial-${s.id}-${s.trialEnds}`, title: `${s.name} trial ends ${inDays(d)}`, detail: s.amount > 0 ? `Then ${cedi(s.amount)} ${per[s.cycle]}` : 'Free until then', href: `/sub/${s.id}`, act: 'Cancel', sub: s });
+  }
+  for (const { e, group } of twice)
+    all.push({ key: `twice-${e.id}-${group.length}`, title: `Charged ${group.length === 2 ? 'twice' : `${group.length} times`} at ${e.name}?`, detail: `${twiceLabel(group)}, ${timesOf(group)}`, href: `/twice/${e.id}`, act: 'Check' });
+  for (const s of subscriptions) {
+    const rise = recentRise(s, todayIso);
+    if (rise === null || all.some((x) => x.sub?.id === s.id)) continue;
+    all.push({ key: `rise-${s.id}-${s.amount}`, title: `${s.name} went up ${cedi(rise)}`, detail: `Now ${cedi(s.amount)} ${per[s.cycle]}`, href: `/sub/${s.id}`, act: 'Cancel', sub: s });
+  }
+  const needs = all.filter((x) => !seen.includes(`need:${x.key}`));
+  const allKeys = all.map((x) => `need:${x.key}`).join('|');
+  useEffect(() => pruneKeptNeeds(allKeys.split('|').filter(Boolean)), [allKeys]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      {/* Mascot screen (M07 Home empty): mesh and grain behind, a sibling of the scroll, never inside it. */}
-      {empty && <MeshBackground />}
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingTop: insets.top + 4, paddingBottom: insets.bottom + 120, paddingHorizontal: space.gutter, gap: space.section, flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-        <ScreenHeader
-          title={monthName}
-          actions={
-            !empty && (
-              <>
-                <IconButton
-                  ios={hidden ? 'eye.slash' : 'eye'}
-                  android={hidden ? 'visibility_off' : 'visibility'}
-                  label={hidden ? 'Show amounts' : 'Hide amounts'}
-                  onPress={() => {
-                    setAmountsHidden(!hidden);
-                    showToast(hidden ? 'Amounts showing' : 'Amounts hidden');
-                  }}
-                />
-                <IconButton ios="bell" android="notifications" dot={unread > 0} label={unread ? `Notifications, ${unread} unread` : 'Notifications'} onPress={() => router.push('/notifications')} />
-              </>
-            )
-          }
-        />
-
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <ScrollView style={{ flex: 1 }} importantForAccessibility={previewed ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingBottom: insets.bottom + 120, flexGrow: 1 }}>
+        <Header month={monthName} />
         {empty ? (
-          // M07 Home empty: the mascot is the one dark object, so no ink card.
-          <EmptyState state="wave" title="Nothing on repeat yet" action={{ label: 'Scan texts', onPress: () => router.push('/new/rescan') }} secondary={{ label: 'Add manually', onPress: () => router.push('/new/brand') }} />
-        ) : (
-          <>
-            <InkCard>
-              <View style={{ gap: 4 }}>
-                <Text variant="caption" color={c.heroSoft}>
-                  {spending ? 'Spent this month' : 'This month'}
-                </Text>
-                <CountUp value={spending ? total(spentList) : monthTotal} color={c.heroInk} />
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {plans > 0 ? (
-                  <Chip tone="hero" label={spending ? `${cedi(monthTotal)} on plans` : `${plans} ${plans === 1 ? 'plan' : 'plans'}`} onPress={() => router.navigate('/(tabs)/insights')} />
-                ) : (
-                  <Chip tone="hero" label={`${spentList.length} ${spentList.length === 1 ? 'payment' : 'payments'}`} onPress={() => router.push('/spend')} />
-                )}
-                {stillToCome > 0 ? <Chip tone="sun" label={`${cedi(stillToCome)} to come`} /> : plans > 0 ? <Chip tone="hero" label="All paid" /> : null}
-              </View>
-            </InkCard>
-
-            <WeekStrip today={todayIso} subs={subscriptions} />
-
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <SafeTile />
-              <SaveTile subs={subscriptions} today={todayIso} />
+          <View style={[page, { paddingTop: 4, gap: 12 }]}>
+            <View style={{ gap: 8, paddingHorizontal: 20, paddingBottom: 12 }}>
+              <Text variant="body" color={c.aText} accessibilityRole="header" style={{ fontSize: 32, lineHeight: 38, letterSpacing: -0.96 }}>
+                {"Let's find what repeats."}
+              </Text>
+              <Text variant="bodyRegular" color={c.aText2}>
+                Pick a way to start. You can add the others later.
+              </Text>
             </View>
-
-            {pending.length > 0 && <ReviewRow count={pending.length} />}
-
-            {plans > 0 && (
-              <View style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
-                  <Text variant="section" accessibilityRole="header">
-                    Coming up
+            {/* The swipe hints hang 24 under the deck, so it keeps 28 clear above the first card. */}
+            {needs.length > 0 && (
+              <View style={{ marginBottom: 16 }}>
+                <NeedsDeck needs={needs} />
+              </View>
+            )}
+            <StartCard loud ios="message" android="sms" title="Scan my texts" sub="MoMo and bank alerts" onPress={() => router.push('/new/rescan')} />
+            <StartCard ios="envelope" android="mail" title="Connect Gmail" sub="Receipts from Netflix, Spotify, Apple" onPress={() => router.push('/settings/gmail')} />
+            <StartCard ios="plus" android="add" title="Add one myself" sub="Pick from 200+ services" onPress={() => router.push('/new/brand')} />
+          </View>
+        ) : (
+          <View key={hidden ? 'hidden' : 'shown'} style={[page, { paddingTop: 8, gap: 28 }]}>
+            <MonthRing
+              ring={ring}
+              label={`${monthName}: ${cedi(ring.left)} left to pay of ${cedi(ring.total)}${paydayDay ? `. Payday ${ringDayLabel(ring, paydayDay)}` : ''}`}
+              value={`${centre.label}: ${cedi(centre.figure)}`}
+              scrub={scrub}
+              onScrub={setScrub}
+              lifted={preview}
+              onLongPressPlan={openPreview}
+              payday={paydayDay}>
+              <View style={{ alignItems: 'center', gap: 6, maxWidth: 220 }}>
+                <Text variant="bodyRegular" color={c.aText2} numberOfLines={1} style={{ fontSize: 14, lineHeight: 18 }}>
+                  {centre.label}
+                </Text>
+                {/* Scrub and preview figures change under the finger, so they show at once rather than count. */}
+                {after || previewed ? (
+                  <Text variant="body" color={c.aText} numberOfLines={1} style={figureStyle}>
+                    {cedi(centre.figure)}
                   </Text>
-                  <Pressable onPress={() => router.push('/spend/category/subscriptions')} accessibilityRole="button" accessibilityLabel="History" hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                    <Text variant="caption" soft style={{ fontFamily: fonts.body }}>
-                      History
-                    </Text>
-                  </Pressable>
-                </View>
-                {upcoming.length > 0 && (
-                  <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-                    {upcoming.slice(0, 6).map((s, i) => (
-                      <Fragment key={s.id}>
-                        {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 78 }} />}
-                        <SubRow sub={s} onPress={() => router.push(`/sub/${s.id}`)} />
-                      </Fragment>
-                    ))}
+                ) : (
+                  <CountUp value={ring.left} color={c.aText} style={figureStyle} />
+                )}
+                <Text variant="caption" color={c.aText3} numberOfLines={1}>
+                  {centre.sub}
+                </Text>
+                {!after && !previewed && (
+                  <View style={{ marginTop: 8 }}>
+                    <SafePill />
                   </View>
                 )}
               </View>
-            )}
+            </MonthRing>
 
-            {latest.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
-                  <Text variant="section" accessibilityRole="header">
-                    Latest payments
+            {needs.length > 0 && <NeedsDeck needs={needs} />}
+
+            {upcoming.length > 0 && (
+              <View style={{ paddingHorizontal: 20, gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text variant="body" color={c.aText} accessibilityRole="header" style={{ fontSize: 17, lineHeight: 22 }}>
+                    Up next
                   </Text>
-                  <Pressable onPress={() => router.push('/spend')} accessibilityRole="button" accessibilityLabel="See all payments" hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                    <Text variant="caption" soft style={{ fontFamily: fonts.body }}>
-                      See all
+                  <Pressable onPress={() => router.navigate('/(tabs)/calendar')} accessibilityRole="button" accessibilityLabel="See month" hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                    <Text variant="body" color={c.aVioletText} style={{ fontSize: 14, lineHeight: 18 }}>
+                      See month
                     </Text>
                   </Pressable>
                 </View>
-                <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-                  {latest.map((e, i) => (
-                    <ExpenseRow
-                      key={e.id}
-                      e={e}
-                      categories={categories}
-                      first={i === 0}
-                      sub={`${categoryOf(e.category, categories).label} · ${e.date === todayIso ? 'Today' : weekdayDate(e.date)}`}
-                    />
+                <View>
+                  {upcoming.slice(0, 3).map((s, i) => (
+                    <UpNextRow key={s.id} sub={s} today={todayIso} first={i === 0} onLongPress={() => openPreview(s.id)} />
                   ))}
                 </View>
               </View>
             )}
-          </>
+          </View>
         )}
       </ScrollView>
+      {previewed && <CancelSheet sub={previewed} onClose={() => setPreview(null)} />}
     </View>
   );
 }

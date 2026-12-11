@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Splash mark for the dark canvas #0E0E10. Transparent; the front card uses the dark ink card (#1F1F23 with a #2E2E33 edge). -->
+  <rect x="296.96" y="189.44" width="430.08" height="204.8" rx="61.44" fill="#4F4F4F"/>
+  <rect x="245.76" y="276.48" width="532.48" height="204.8" rx="76.8" fill="#B0B0AE"/>
+  <rect x="188.16" y="382.72" width="647.68" height="401.92" rx="88.32" fill="#1F1F23" stroke="#2E2E33" stroke-width="7.68"/>
+  <rect x="286.72" y="614.4" width="450.56" height="71.68" rx="35.84" fill="#2C2C31"/>
+  <rect x="286.72" y="614.4" width="296.96" height="71.68" rx="35.84" fill="#998EFF"/>
+</svg>

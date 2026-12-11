@@ -45,6 +45,17 @@ export const onTrial = (s: { trialEnds?: string }, today: string) => !!s.trialEn
 const DAY_MS = 86_400_000;
 
 /**
+ * How much of a plan's free trial is left today: whole days until it ends, and the share of the trial still
+ * to run (1 when it started today, or when we don't know when it started). Null when it isn't on trial.
+ */
+export function trialLeft(s: { trialEnds?: string; since?: string }, today: string): { days: number; frac: number } | null {
+  if (!onTrial(s, today)) return null;
+  const days = Math.round((Date.parse(s.trialEnds!) - Date.parse(today)) / DAY_MS);
+  const length = s.since && s.since < s.trialEnds! ? Math.round((Date.parse(s.trialEnds!) - Date.parse(s.since)) / DAY_MS) : 0;
+  return { days, frac: length > 0 ? Math.min(1, days / length) : 1 };
+}
+
+/**
  * "Free until Fri 4 Dec", with how soon (`when`) when it's a week away or less: "· tomorrow",
  * "· in 7 days". `free` false: "Until Fri 4 Dec", for a trial whose price we don't know yet.
  */

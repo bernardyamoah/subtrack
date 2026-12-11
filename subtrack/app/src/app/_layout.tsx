@@ -16,6 +16,7 @@ import { startDayWatch } from '@/data/today';
 import { startUpdateWatch } from '@/data/ota';
 import { Toaster } from '@/components/toast';
 import { AppStack, transition } from '@/navigation/app-stack';
+import { SHEETS } from '@/navigation/sheets';
 import { setThemeColor } from '@/navigation/web-shell';
 import { ThemeProvider, useTheme } from '@/theme/theme';
 
@@ -23,8 +24,14 @@ SplashScreen.preventAutoHideAsync();
 // The native splash and the first in-app frame are the same picture (BRIEF.md › O), so nothing fades between them.
 SplashScreen.setOptions({ duration: 0 });
 
+/** Follows the theme: every screen, Home included, is on a light or dark canvas. Its own component so theme changes re-render only this. */
+function ThemedStatusBar() {
+  const { mode } = useTheme();
+  return <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />;
+}
+
 function Navigator() {
-  const { c, mode } = useTheme();
+  const { c } = useTheme();
   // Cedis ↔ dollars changes every figure: redraw every screen once (a rare switch).
   const { showIn } = useSettings();
   useEffect(() => setThemeColor(c.canvas), [c.canvas]);
@@ -36,7 +43,7 @@ function Navigator() {
   useReminderTaps();
   return (
     <>
-      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <ThemedStatusBar />
       <AppStack key={showIn} screenOptions={transition('push', c.canvas) as never}>
         <AppStack.Screen name="(tabs)" />
         <AppStack.Screen name="sub/[id]" />
@@ -45,7 +52,7 @@ function Navigator() {
         <AppStack.Screen name="spend/log" options={transition('modal', c.canvas) as never} />
         <AppStack.Screen name="spend/sort" options={transition('modal', c.canvas) as never} />
         {/* Quick, focused edits open as bottom sheets over the page they came from. */}
-        {['add', 'share', 'reminder/[id]', 'settings/reminder', 'settings/currency', 'safe/payday', 'safe/account', 'overlap/[category]'].map((name) => (
+        {SHEETS.map((name) => (
           <AppStack.Screen key={name} name={name} options={transition('sheet', c.canvas) as never} />
         ))}
       </AppStack>

@@ -1,4 +1,5 @@
 import { currency, figure as figureIn, type CurrencyCode } from './currency.ts';
+import { chargeHistory } from './history.ts';
 import type { Subscription } from './types.ts';
 
 const DAY = 86_400_000;
@@ -81,17 +82,54 @@ export const original = (amount: number, code: CurrencyCode) => written(amount, 
 
 export const monthlyEquivalent = (s: Subscription) => (s.cycle === 'monthly' ? s.amount : s.cycle === 'yearly' ? s.amount / 12 : (s.amount * 52) / 12);
 
-/** Charges that actually land in the given calendar month (yearly plans only in their month). */
-export function chargesInMonth(subs: Subscription[], year: number, month: number) {
-  return subs.filter((s) => {
-    const d = new Date(s.nextCharge + 'T00:00:00Z');
-    if (s.cycle === 'yearly') return d.getUTCFullYear() === year && d.getUTCMonth() === month;
-    return true; // monthly plans charge every month
-  });
+/**
+ * Home's month ring: every charge this month, one entry per occurrence. Paid ones are the plan's charges from the 1st
+ * to yesterday (chargeHistory: real SMS amounts first, then the cycle, nothing before `since`); unpaid ones walk
+ * forward from nextCharge to the month's end, so a charge due today is unpaid and `next`. `elapsedFrac` puts today in
+ * the middle of its day, so the arc ends on today's dot. Assumes the store has already rolled nextCharge forward to today or later.
+ */
+export function monthRing(subs: Subscription[], todayIso: string) {
+  const today = new Date(todayIso + 'T00:00:00Z');
+  const days = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
+  const month = todayIso.slice(0, 7);
+  const dayOf = (iso: string) => Math.min(Number(iso.slice(8, 10)), days);
+  // Today's charge is paid once it's logged, or once the store has rolled nextCharge past today (which it does on a
+  // logged charge); otherwise it's still due today and comes from the forward walk below, so it's never counted twice.
+  const paidToday = new Set(subs.filter((s) => s.nextCharge > todayIso || s.charges?.some((c) => c.date === todayIso)).map((s) => s.id));
+  const paid = chargeHistory(subs, `${month}-01`, todayIso)
+    .filter((c) => c.date < todayIso || paidToday.has(c.sub.id))
+    .map((c) => ({ sub: c.sub, day: dayOf(c.date), amount: c.amount, paid: true }));
+  const unpaid: typeof paid = [];
+  for (const sub of subs) {
+    // Monthly and yearly plans land at most once a month; weekly ones every 7 days.
+    for (let d = sub.nextCharge; d.slice(0, 7) === month; d = new Date(Date.parse(d) + 7 * DAY).toISOString().slice(0, 10)) {
+      if (d > todayIso || (d === todayIso && !paidToday.has(sub.id))) unpaid.push({ sub, day: dayOf(d), amount: sub.amount, paid: false });
+      if (sub.cycle !== 'weekly') break;
+    }
+  }
+  unpaid.sort((a, b) => a.day - b.day);
+  const items = [...paid, ...unpaid].sort((a, b) => a.day - b.day);
+  const sum = (list: typeof paid) => list.reduce((n, i) => n + i.amount, 0);
+  return { items, next: unpaid[0] ?? null, left: sum(unpaid), total: sum(items), count: new Set(items.map((i) => i.sub.id)).size, month, days, elapsedFrac: (today.getUTCDate() - 0.5) / days };
 }
 
-/** Day-of-month a monthly plan renews on. */
-export const renewalDay = (s: Subscription) => new Date(s.nextCharge + 'T00:00:00Z').getUTCDate();
+type Ring = ReturnType<typeof monthRing>;
+
+/** "Fri 18" for a day of the ring's month. */
+export const ringDayLabel = (ring: Ring, day: number) => {
+  const d = new Date(`${ring.month}-${String(day).padStart(2, '0')}T00:00:00Z`);
+  return `${d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${day}`;
+};
+
+/** Scrubbing the ring to `day`: what's still due from today to that day, and what's left to pay after it. */
+export function leftAfter(ring: Ring, day: number) {
+  const due = ring.items.filter((i) => !i.paid && i.day <= day);
+  const sum = due.reduce((n, i) => n + i.amount, 0);
+  return { left: ring.left - sum, n: due.length, sum };
+}
+
+/** Left to pay this month if one plan were cancelled now: its unpaid charges come off. */
+export const withoutPlan = (ring: Ring, subId: string) => ring.left - ring.items.filter((i) => !i.paid && i.sub.id === subId).reduce((n, i) => n + i.amount, 0);
 
 export const daysUntil = (iso: string, today: string) => Math.round((Date.parse(iso) - Date.parse(today)) / DAY);
 

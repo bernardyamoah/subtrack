@@ -24,6 +24,7 @@ export function Segmented<T extends string>({
   fill,
   small,
   style,
+  aave,
 }: {
   options: readonly T[];
   value: T;
@@ -34,6 +35,8 @@ export function Segmented<T extends string>({
   /** Compact: for the end of a settings row. */
   small?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** The Aave look: `aFill` track, flat thumb, Geist 500. */
+  aave?: boolean;
 }) {
   const { c, mode } = useTheme();
   const reduce = useReducedMotion();
@@ -62,10 +65,10 @@ export function Segmented<T extends string>({
   const h = small ? 26 : 38;
 
   return (
-    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', padding: PAD, borderRadius: radius.pill, backgroundColor: c.fill }, style]}>
+    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', padding: PAD, borderRadius: radius.pill, backgroundColor: aave ? c.aFill : c.fill }, style]}>
       <Animated.View
         pointerEvents="none"
-        style={[{ position: 'absolute', left: 0, top: PAD, height: h, borderRadius: radius.pill, backgroundColor: dark ? c.heroFill : c.surface, boxShadow: dark ? undefined : '0 1px 3px rgba(17,17,19,0.10)' }, thumb]}
+        style={[{ position: 'absolute', left: 0, top: PAD, height: h, borderRadius: radius.pill, backgroundColor: aave ? (dark ? c.aBorder : c.aCanvas) : dark ? c.heroFill : c.surface, boxShadow: dark || aave ? undefined : '0 1px 3px rgba(17,17,19,0.10)' }, thumb]}
       />
       {options.map((o) => {
         const on = o === value;
@@ -87,8 +90,8 @@ export function Segmented<T extends string>({
             {/* One line always: a long option ("Subscriptions") shrinks a little rather than wrapping. */}
             <Text
               variant={small ? 'caption' : 'body'}
-              color={on ? c.ink : c.inkSoft}
-              style={{ fontFamily: on ? fonts.bodySemi : fonts.body }}
+              color={aave ? (on ? c.aText : c.aText2) : on ? c.ink : c.inkSoft}
+              style={{ fontFamily: on && !aave ? fonts.bodySemi : fonts.body }}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.8}>

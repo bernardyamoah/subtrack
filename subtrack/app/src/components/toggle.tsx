@@ -16,14 +16,14 @@ const KNOB = H - PAD * 2;
  * track recolours in 200 ms ease-out, no bounce (toggles are used too often to bounce). Reduced motion:
  * the colour still fades, the knob jumps.
  */
-export function Toggle({ value, onChange, label, disabled }: { value: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+export function Toggle({ value, onChange, label, disabled, aave }: { value: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; /** The Aave look: violet when on, flat knob. */ aave?: boolean }) {
   const { c, mode } = useTheme();
   const reduce = useReducedMotion();
   const dark = mode === 'dark';
-  const offTrack = c.fill;
-  const onTrack = dark ? accent.sun : c.ink;
+  const offTrack = aave ? c.aBorder : c.fill;
+  const onTrack = aave ? c.aViolet : dark ? accent.sun : c.ink;
   const offKnob = '#FFFFFF';
-  const onKnob = dark ? accent.onSun : '#FFFFFF';
+  const onKnob = aave ? '#FFFFFF' : dark ? accent.onSun : '#FFFFFF';
   const t = useDerivedValue(() => withTiming(value ? 1 : 0, { duration: motion.base, easing: out }), [value]);
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(t.get(), [0, 1], [offTrack, onTrack]) }));
   const knob = useAnimatedStyle(() => ({
@@ -44,7 +44,7 @@ export function Toggle({ value, onChange, label, disabled }: { value: boolean; o
       }}
       style={{ opacity: disabled ? 0.4 : 1 }}>
       <Animated.View style={[{ width: W, height: H, borderRadius: H / 2, padding: PAD, justifyContent: 'center' }, track]}>
-        <Animated.View style={[{ width: KNOB, height: KNOB, borderRadius: KNOB / 2, boxShadow: '0 1px 2px rgba(17,17,19,0.18)' }, knob]} />
+        <Animated.View style={[{ width: KNOB, height: KNOB, borderRadius: KNOB / 2, boxShadow: aave ? undefined : '0 1px 2px rgba(17,17,19,0.18)' }, knob]} />
       </Animated.View>
     </Pressable>
   );

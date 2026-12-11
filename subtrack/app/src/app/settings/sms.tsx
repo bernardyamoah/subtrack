@@ -1,10 +1,13 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
 
+import { AaveScreen, AHeading, APill, ARow, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Dialog } from '@/components/dialog';
-import { InkCard, Section } from '@/components/ink';
+import { Icon } from '@/components/icon';
+import { MessageText } from '@/components/message-text';
+import { InkCard } from '@/components/ink';
 import { PressCard } from '@/components/press-card';
 import { Group, Row } from '@/components/settings-list';
 import { SettingsScreen } from '@/components/settings-screen';
@@ -14,13 +17,16 @@ import { Toggle } from '@/components/toggle';
 import { sendersFor, sourceLabels } from '@/data/brands';
 import { updateSettings, useSettings } from '@/data/settings';
 import { country } from '@/domain/currency';
-import { loadInbox } from '@/data/sms-inbox';
+import { inbox, loadInbox } from '@/data/sms-inbox';
+import type { Sms } from '@/data/sample-sms';
+import { useExpenses } from '@/data/spending';
+import { tagTexts } from '@/domain/text-tags';
 import { sourceForSender } from '@/domain/sms-parser';
 import { agoLabel, sendTest, useShortcutLast, whenLabel } from '@/lib/shortcut';
 import { useData } from '@/data/store';
 import type { PaymentSource } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
-import { accent, radius } from '@/theme/tokens';
+import { accent, fonts, radius } from '@/theme/tokens';
 
 /** The senders read where you are, by name ("MTN MoMo", "Ecobank"). */
 const sendersIn = (country: string) => sendersFor(country).map((id) => ({ id, name: sourceLabels[id].replace(/ card$/, '') }));
@@ -97,55 +103,104 @@ function ShortcutSettings() {
   );
 }
 
-/** 19a SMS alerts (K40): which senders are read, scan now, or stop. */
+const hm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** One of the three counts under the recent texts: a 22/500 figure over its label, in a hairline tile. */
+function Stat({ figure, label, color }: { figure: number; label: string; color: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ flex: 1, gap: 2, padding: 14, borderRadius: 16, borderCurve: 'continuous', borderWidth: 1, borderColor: c.aHairline }}>
+      <Text color={color} style={{ fontFamily: fonts.body, fontSize: 22, lineHeight: 28 }}>
+        {figure.toLocaleString('en-GH')}
+      </Text>
+      <Text variant="caption" color={c.aText3} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** F02 Payment texts (Android): on or off, how many were read, the newest four and what each became, the senders read. */
 function InboxSettings() {
   const { c } = useTheme();
   const s = useSettings();
+  const expenses = useExpenses();
   const [asking, setAsking] = useState(false);
+  const [texts, setTexts] = useState<Sms[]>(inbox);
+  useEffect(() => {
+    loadInbox().then(setTexts);
+  }, []);
   const senders = sendersIn(s.country);
   // A sender added in an update isn't in your saved settings yet: it's read until you turn it off.
   const reads = (id: PaymentSource) => s.senders[id] !== false;
-  const on = senders.filter((x) => reads(x.id)).length;
   const last = useData((d) => d.lastSyncAt ?? d.lastScanAt);
-  const checked = last ? `Checked ${new Date(last).toLocaleString('en-GB', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Not checked yet';
-  const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
-
-  if (!s.sms)
-    return (
-      <SettingsScreen title="Payment texts">
-        <InkCard>
-          <Text variant="heading" color={c.heroInk} accessibilityRole="header">
-            Not reading texts
-          </Text>
-          <CardAction label="Start reading again" onPress={() => updateSettings({ sms: true })} />
-        </InkCard>
-      </SettingsScreen>
-    );
+  const tagged = useMemo(() => tagTexts(texts, expenses, s.home), [texts, expenses, s.home]);
+  const recent = tagged.slice(-4).reverse();
+  const plans = new Set(tagged.flatMap((t) => (t.tag === 'plan' && t.entry?.subId ? [t.entry.subId] : []))).size;
+  const spending = tagged.filter((t) => t.tag === 'spending').length;
+  const ignored = tagged.filter((t) => t.tag === 'ignored').length;
+  const newest = texts.at(-1);
+  const line = newest ? `${texts.length.toLocaleString('en-GH')} read · last at ${hm(newest.receivedAt)}` : last ? `Checked ${hm(last)}` : 'Not checked yet';
+  const tags = {
+    plan: { label: 'Plan', bg: c.aVioletSoft, fg: c.aVioletText },
+    spending: { label: 'Spending', bg: c.aSurface, fg: c.aText2 },
+    ignored: { label: 'Ignored', fg: c.aText3, outline: c.aBorder },
+  } as const;
 
   return (
-    <SettingsScreen title="Payment texts" primary={{ label: 'Scan now', onPress: () => router.push('/new/rescan') }} secondary={{ label: 'Stop reading texts', destructive: true, onPress: () => setAsking(true) }}>
-      <InkCard>
-        <View style={{ gap: 4 }}>
-          <Text variant="heading" color={c.heroInk}>
-            Reading payment texts
-          </Text>
-          <Text variant="caption" color={c.heroSoft}>
-            {checked} · {on} of {senders.length} senders
-          </Text>
+    <AaveScreen
+      title="Payment texts"
+      subtitle={s.sms ? line : 'Off'}
+      actions={<Toggle aave value={s.sms} label="Read payment texts" onChange={(v) => (v ? updateSettings({ sms: true }) : setAsking(true))} />}>
+      {recent.length > 0 && (
+        <View style={{ gap: 8 }}>
+          {recent.map(({ text, tag, entry }) => (
+            <View key={`${text.sender}${text.receivedAt}${text.body.length}`} style={{ gap: 8, padding: 14, borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.aFill, opacity: tag === 'ignored' ? 0.6 : 1 }}>
+              <Text color={c.aText2} numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 12, lineHeight: 16 }}>
+                {senderName(text.sender)}
+              </Text>
+              <MessageText variant="caption" color={c.aText} numberOfLines={2}>
+                {text.body}
+              </MessageText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Icon ios="arrow.turn.down.right" android="subdirectory_arrow_right" size={16} color={c.aText3} />
+                {entry?.brand ? <BrandIcon slug={entry.brand} label={entry.name} size={20} /> : null}
+                {entry ? (
+                  <Text variant="caption" color={c.aText2} numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {entry.name}
+                  </Text>
+                ) : null}
+                <View style={{ flex: 1 }} />
+                <APill {...tags[tag]} />
+              </View>
+            </View>
+          ))}
         </View>
-      </InkCard>
+      )}
+
+      {texts.length > 0 && (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Stat figure={plans} label="Plans found" color={c.aVioletText} />
+          <Stat figure={spending} label="Spending" color={c.aText} />
+          <Stat figure={ignored} label="Ignored" color={c.aText3} />
+        </View>
+      )}
+
       {senders.length > 0 && (
-        <Section title={`Senders we read in ${country(s.country).name}`}>
-          <View style={group}>
+        <View style={{ gap: 4 }}>
+          <AHeading>{`Senders in ${country(s.country).name}`}</AHeading>
+          <View>
             {senders.map((x, i) => (
-              <Row key={x.id} first={!i} lead={<BrandIcon slug={x.id} size={36} />} label={x.name} right={<Toggle value={reads(x.id)} onChange={(v) => updateSettings({ senders: { ...s.senders, [x.id]: v } })} label={`Read ${x.name} alerts`} />} />
+              <ARow key={x.id} first={!i} lead={<BrandIcon slug={x.id} size={36} />} label={x.name} right={<Toggle aave value={reads(x.id)} onChange={(v) => updateSettings({ senders: { ...s.senders, [x.id]: v } })} label={`Read ${x.name} alerts`} />} />
             ))}
           </View>
-        </Section>
+        </View>
       )}
-      {/* Some phones (OnePlus, Oppo, Xiaomi…) stop an app that's swiped away, and a stopped app hears no texts until it's opened again. */}
-      <View style={group}>
-        <Row first lead={null} label="Background activity" value="Phone settings" onPress={() => Linking.openSettings()} />
+
+      <View>
+        <ARow first lead={<ATile ios="arrow.clockwise" android="refresh" />} label="Scan now" onPress={() => router.push('/new/rescan')} />
+        {/* Some phones (OnePlus, Oppo, Xiaomi…) stop an app that's swiped away, and a stopped app hears no texts until it's opened again. */}
+        <ARow lead={<ATile ios="gearshape" android="settings" />} label="Background activity" value="Phone settings" onPress={() => Linking.openSettings()} />
       </View>
       <Dialog
         open={asking}
@@ -160,6 +215,6 @@ function InboxSettings() {
           showToast('SMS reading is off', { tone: 'deleted', undo: () => updateSettings({ sms: true }) });
         }}
       />
-    </SettingsScreen>
+    </AaveScreen>
   );
 }

@@ -2,7 +2,7 @@
   "expo": {
     "name": "subtrack",
     "slug": "subtrack",
-    "version": "1.0.33",
+    "version": "1.0.34",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "subtrack",
@@ -13,7 +13,7 @@
       "supportsTablet": false
     },
     "android": {
-      "versionCode": 34,
+      "versionCode": 35,
       "adaptiveIcon": {
         "backgroundColor": "#F2F2F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -83,6 +83,30 @@
                   "systemMedium"
                 ]
               }
+            },
+            {
+              "name": "MonthLeftSmall",
+              "displayName": "Left this month",
+              "description": "Left to pay this month",
+              "android": {
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "minWidth": 110,
+                "minHeight": 110,
+                "initialLayout": "./src/widgets/month-left.tsx"
+              },
+              "ios": null
+            },
+            {
+              "name": "MonthLeftMedium",
+              "displayName": "Left this month",
+              "description": "Left to pay this month, tomorrow's charge and Safe today",
+              "android": {
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "initialLayout": "./src/widgets/month-left.tsx"
+              },
+              "ios": null
             }
           ]
         }
@@ -97,6 +121,7 @@
       "expo-asset",
       "expo-background-task",
       "./plugins/with-payment-text-intent.js",
+      "./plugins/with-gradle-properties.js",
       "expo-mlkit-ocr"
     ],
     "experiments": {

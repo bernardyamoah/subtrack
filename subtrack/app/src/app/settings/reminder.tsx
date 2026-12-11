@@ -1,89 +1,149 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { AaveScreen, ARow } from '@/components/aave';
+import { BrandIcon } from '@/components/brand-icon';
 import { Dialog } from '@/components/dialog';
-import { Section } from '@/components/ink';
+import { Icon } from '@/components/icon';
 import { Segmented } from '@/components/segmented';
-import { SettingsScreen } from '@/components/settings-screen';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
+import { useAmountsHidden } from '@/data/privacy';
 import { updateSettings, useSettings } from '@/data/settings';
 import { defaultReminder, setDefaultReminder, useSubscriptions, type Reminder } from '@/data/store';
-import { hourLabel, remindLabel } from '@/domain/reminder';
+import { cedi } from '@/domain/money';
+import { hourLabel, remindLabel, RULER, rulerStop } from '@/domain/reminder';
+import { planReminders } from '@/domain/reminder-plan';
 import { haptic } from '@/lib/haptics';
+import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { radius } from '@/theme/tokens';
+import { fonts, radius } from '@/theme/tokens';
 
-const leads: { days: Reminder['daysBefore']; label: string }[] = [
-  { days: 0, label: 'On the day' },
-  { days: 1, label: '1 day before' },
-  { days: 2, label: '2 days before' },
-  { days: 3, label: '3 days before' },
-  { days: 7, label: 'A week before' },
-];
+const STOP_LABEL: Record<(typeof RULER)[number], string> = { 7: 'A week', 2: '2 days', 1: '1 day', 0: 'Day of' };
 const hours: { h: Reminder['hour']; label: string }[] = [
-  { h: 8, label: 'Morning 8am' },
+  { h: 8, label: 'Morning 8:00' },
   { h: 12, label: 'Midday' },
-  { h: 18, label: 'Evening 6pm' },
+  { h: 18, label: 'Evening 18:00' },
 ];
+const HANDLE = 44;
 
-/** A radio row inside a group (K43): ring on the left, label after it. */
-function Radio({ label, on, first, onPress }: { label: string; on: boolean; first: boolean; onPress: () => void }) {
+/** How early, as a ruler from a week before to the day: violet from the chosen stop to the charge, a bell on the stop. */
+function Ruler({ days, onPick, logo }: { days: number; onPick: (d: Reminder['daysBefore']) => void; logo?: { slug: string; name: string } }) {
   const { c } = useTheme();
+  const [w, setW] = useState(0);
+  const at = RULER.indexOf(rulerStop(days) as (typeof RULER)[number]);
+  const span = Math.max(0, w - HANDLE);
+  const x = (i: number) => HANDLE / 2 + (span * i) / (RULER.length - 1);
+  const TOP = 40;
   return (
-    <Pressable
-      onPress={() => {
-        haptic.select();
-        onPress();
-      }}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
-      <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 7 : 1.5, borderColor: on ? c.ink : c.inkFaint }} />
-      <Text variant="body">{label}</Text>
-    </Pressable>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Remind me" onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: TOP + HANDLE + 24 }}>
+      {w > 0 && (
+        <>
+          {logo && (
+            <View style={{ position: 'absolute', top: 0, left: x(RULER.length - 1) - 14 }}>
+              <BrandIcon slug={logo.slug} label={logo.name} size={28} />
+            </View>
+          )}
+          <View style={{ position: 'absolute', top: TOP + HANDLE / 2 - 2, left: x(0), width: span, height: 4, borderRadius: 2, backgroundColor: c.aFill }} />
+          {at >= 0 && <View style={{ position: 'absolute', top: TOP + HANDLE / 2 - 2, left: x(at), width: x(RULER.length - 1) - x(at), height: 4, borderRadius: 2, backgroundColor: c.aViolet }} />}
+          {RULER.map((d, i) => {
+            const on = i === at;
+            return (
+              <Pressable
+                key={d}
+                onPress={() => {
+                  if (on) return;
+                  haptic.select();
+                  onPick(d);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={d ? `${STOP_LABEL[d]} before` : 'On the day'}
+                style={{ position: 'absolute', top: TOP, left: x(i) - HANDLE / 2, width: HANDLE, alignItems: 'center' }}>
+                <View style={{ width: HANDLE, height: HANDLE, alignItems: 'center', justifyContent: 'center' }}>
+                  {on ? (
+                    <View style={{ width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, backgroundColor: c.aViolet, borderWidth: 4, borderColor: c.aCanvas, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon ios="bell.fill" android="notifications" size={18} color={c.aOnViolet} />
+                    </View>
+                  ) : (
+                    <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: i > at && at >= 0 ? c.aViolet : c.aBorder }} />
+                  )}
+                </View>
+              </Pressable>
+            );
+          })}
+          {RULER.map((d, i) => (
+            <Text
+              key={d}
+              variant="caption"
+              color={i === at ? c.aVioletText : c.aText2}
+              numberOfLines={1}
+              // The end labels line up with the ruler's ends, so "A week" never runs off the screen.
+              style={{ position: 'absolute', top: TOP + HANDLE + 4, left: i === 0 ? 0 : i === RULER.length - 1 ? w - 80 : x(i) - 40, width: 80, textAlign: i === 0 ? 'left' : i === RULER.length - 1 ? 'right' : 'center', fontFamily: i === at ? fonts.body : fonts.regular }}>
+              {STOP_LABEL[d]}
+            </Text>
+          ))}
+        </>
+      )}
+    </View>
   );
 }
 
-/** 19c Default reminder (K43): what new subscriptions start with; optionally apply to every current one. Free trials get their own switch (K43t). */
+/** F05 Default reminder: what new plans start with; optionally every current one. Free trials get their own switch. */
 export default function DefaultReminder() {
+  'use no memo';
   const { c } = useTheme();
+  useAmountsHidden();
   const subs = useSubscriptions();
   const before = defaultReminder();
   const [r, setR] = useState<Reminder>(before);
   const [all, setAll] = useState(false);
   const [asking, setAsking] = useState(false);
-  const closeRef = useRef<((then?: () => void) => void) | null>(null);
-  const describe = (x: Reminder) => `${remindLabel(x)}, ${hourLabel(x.hour)}`;
-  const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
-  const hour = hours.find((h) => h.h === r.hour)?.label ?? hours[0].label;
   const { trials } = useSettings();
+  const describe = (x: Reminder) => `${remindLabel(x)}, ${hourLabel(x.hour)}`;
+  const hour = hours.find((h) => h.h === r.hour)?.label ?? hours[0].label;
+  // The preview is the real nudge for the next plan to charge.
+  const next = subs.reduce<(typeof subs)[number] | undefined>((a, s) => (!a || s.nextCharge < a.nextCharge ? s : a), undefined);
+  const nudge = next ? planReminders([next], () => ({ ...r, on: true, onTheDay: false }), new Date(0), cedi, false)[0] : undefined;
+  const choices = ['New plans', `All ${subs.length}`];
 
   return (
-    <SettingsScreen title="Default reminder" sheet closeRef={closeRef} primary={{ label: 'Save', onPress: () => setAsking(true) }}>
-      <View accessibilityRole="radiogroup" style={group}>
-        {leads.map((l, i) => (
-          <Radio key={l.days} first={!i} label={l.label} on={r.daysBefore === l.days} onPress={() => setR({ ...r, daysBefore: l.days })} />
-        ))}
-      </View>
-      <Segmented options={hours.map((h) => h.label)} value={hour} fill onChange={(v) => setR({ ...r, hour: hours.find((h) => h.label === v)!.h })} />
-      <Section title="Applies to">
-        <View accessibilityRole="radiogroup" style={group}>
-          <Radio first label="New subscriptions" on={!all} onPress={() => setAll(false)} />
-          <Radio first={false} label={`All ${subs.length} subscriptions`} on={all} onPress={() => setAll(true)} />
-        </View>
-      </Section>
-      {/* Free trials (K43t): one nudge the day before a trial ends. A switch, so it applies at once; Save is for the reminder above. */}
-      <Section title="Free trials">
-        <View style={[group, { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 16 }]}>
-          <Text variant="body" style={{ flex: 1 }}>
-            Remind me the day before
+    <AaveScreen title="Reminders" primary={{ label: 'Save', onPress: () => setAsking(true) }}>
+      <Ruler days={r.daysBefore} logo={next && { slug: next.brand, name: next.name }} onPick={(daysBefore) => setR({ ...r, daysBefore })} />
+
+      <Segmented aave options={hours.map((h) => h.label)} value={hour} fill onChange={(v) => setR({ ...r, hour: hours.find((h) => h.label === v)!.h })} />
+
+      {next && nudge && (
+        <View style={{ gap: 10 }}>
+          <View accessibilityLabel={`Preview: ${nudge.title}. ${nudge.body}`} style={{ flexDirection: 'row', gap: 12, padding: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aFill }}>
+            <BrandIcon slug={next.brand} label={next.name} size={40} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                <Text color={c.aText2} style={{ fontFamily: fonts.body, fontSize: 12, lineHeight: 16 }}>
+                  subtrack
+                </Text>
+                <Text color={c.aText3} style={{ fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 }}>
+                  {`${nudge.at.toLocaleDateString('en-GB', { weekday: 'short' })} ${r.hour}:00`}
+                </Text>
+              </View>
+              <Text variant="body" color={c.aText} numberOfLines={1}>
+                {nudge.title}
+              </Text>
+              <Text variant="caption" color={c.aText2} numberOfLines={2}>
+                {nudge.body}
+              </Text>
+            </View>
+          </View>
+          <Text variant="caption" color={c.aText3} style={{ paddingHorizontal: 4 }}>
+            For new plans. Each plan can change it.
           </Text>
-          <Toggle value={trials} label="Remind me the day before a free trial ends" onChange={(v) => updateSettings({ trials: v })} />
         </View>
-      </Section>
+      )}
+
+      {/* Free trials (K43t): one nudge the day before a trial ends. A switch, so it applies at once; Save is for the reminder above. */}
+      <ARow first label="Free trial ends" value="Day before" right={<Toggle aave value={trials} label="Remind me the day before a free trial ends" onChange={(v) => updateSettings({ trials: v })} />} />
+
       <Dialog
         open={asking}
         title="Save default reminder?"
@@ -94,9 +154,10 @@ export default function DefaultReminder() {
           setAsking(false);
           setDefaultReminder(r, all);
           showToast(all ? `Reminders updated for ${subs.length} subscriptions` : 'Default reminder saved');
-          closeRef.current?.();
-        }}
-      />
-    </SettingsScreen>
+          goBack('/settings');
+        }}>
+        {subs.length > 0 && <Segmented options={choices} value={choices[all ? 1 : 0]} fill onChange={(v) => setAll(v === choices[1])} />}
+      </Dialog>
+    </AaveScreen>
   );
 }

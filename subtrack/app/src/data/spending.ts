@@ -3,8 +3,10 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { brandForMerchant } from '@/data/brands';
+import { useGmailStore } from '@/data/gmail';
 import { identify } from '@/data/review-items';
 import type { Sms } from '@/data/sample-sms';
+import { inbox, useInboxRead } from '@/data/sms-inbox';
 import { useData } from '@/data/store';
 import {
   applyRefunds,
@@ -30,6 +32,7 @@ import {
 import { parseEmail, parseRefund, type Email } from '@/domain/email-parser';
 import { latestBalances, parseBalance, parseCashOut, parseCredit, parseRefundSms, parseSms, shopReceipt, type Balance } from '@/domain/sms-parser';
 import { refreshRate } from '@/data/fx';
+import { sourcesFor } from '@/domain/sources';
 import { cedi, original } from '@/domain/money';
 import { getSettings } from '@/data/settings';
 import type { PaymentSource, Subscription, Transaction } from '@/domain/types';
@@ -154,16 +157,40 @@ export function useChargeGroups() {
   const expenses = useSpending((s) => s.expenses);
   return useMemo(() => chargeGroups(expenses), [expenses]);
 }
+/** Charged twice (or more) in the week up to `today`: each group once, on its latest charge (K27t). */
+export function useRecentTwice(today: string) {
+  const groups = useChargeGroups();
+  const expenses = useSpending((s) => s.expenses);
+  return useMemo(() => {
+    const weekAgo = new Date(Date.parse(today) - 7 * 86_400_000).toISOString().slice(0, 10);
+    return expenses.flatMap((e) => {
+      const group = groups.get(e.id);
+      return group && e.date >= weekAgo && group.at(-1)!.id === e.id ? [{ e, group }] : [];
+    });
+  }, [expenses, groups, today]);
+}
 /** The same, for code outside components (the payment notifications). */
 export const chargeGroupsNow = () => chargeGroups(get().expenses);
 /** "2:20 and 2:24 pm", "2:20, 2:24 and 2:28 pm": the times of some payments, the am/pm said once when they share it. */
 export function timesOf(list: Expense[]): string {
-  const t = list.map((e) => (e.at ? timeOf(e.at) : ''));
+  const t = list.flatMap((e) => (e.at ? [timeOf(e.at)] : []));
   const tail = t.at(-1)?.slice(-2);
   const short = t.map((x, i) => (i < t.length - 1 && tail && x.endsWith(tail) ? x.slice(0, -3) : x));
   return short.length > 1 ? `${short.slice(0, -1).join(', ')} and ${short.at(-1)}` : (short[0] ?? '');
 }
 export const useCategories = () => useSpending((s) => s.categories);
+/** The text or receipt email a payment was read from, while it's still on the phone (the last inbox read and the receipts Gmail kept). */
+export function useSource(e: Expense | undefined) {
+  const one = useMemo(() => (e ? [e] : []), [e]);
+  return useSources(one).get(e?.id ?? '');
+}
+/** The same for several payments at once, by id (each message is parsed once). Found again when the inbox read lands. */
+export function useSources(list: Expense[]) {
+  const mail = useGmailStore((s) => s.mail);
+  const read = useInboxRead();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` stands for the inbox cache, which isn't state
+  return useMemo(() => sourcesFor(list, inbox(), Object.values(mail).flatMap((b) => b.kept), getSettings().home), [list, mail, read]);
+}
 /** What a payment cost as charged: dollars or the other currency when it was one, else the home amount. */
 export const chargedAs = (e: Expense) => (e.usd !== undefined ? original(e.usd, 'USD') : e.fx ? original(e.fx.amount, e.fx.currency as never) : cedi(e.amount));
 /** "4:12 pm" from an ISO datetime, in the phone's time zone. */

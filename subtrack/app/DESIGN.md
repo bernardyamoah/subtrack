@@ -1,5 +1,15 @@
 # subtrack design system: Ink card
 
+> **Next system (2026-12-11): Aave.** Every app screen is redrawn on the "App · Aave" page of `design/subtrack.pen` (61 light, 61 dark). Home and the tab bar are built on it; every other screen is drawn only, and this file still describes them as the shipped Ink card app until the build moves over. The new rules:
+> - **Layout:** Home is a light canvas with the month ring as its one loud element: a 300px ring (track `a-fill`, the month gone by in `a-text`, today a violet dot), each charge's logo on its day (the next one large on an `a-violet-soft` halo), and what's left to pay in the middle (52px, weight 500). Under it one stacked ink card for what needs a look and the next three charges as flat rows. Flows that decide one thing at a time (Review, Sort spending) use one dark card with ticks on top.
+> - **Tab bar:** flat full-width bar, top hairline, violet + pill in the middle.
+> - **Colour:** one accent, violet `#998EFF` (`a-violet`), with `#0F0F10` text on it. All colours are `a-` tokens with light and dark values. No shadows. One lavender wash (`a-wash`) on the splash.
+> - **Type:** Geist at 400 and 500 only.
+> - **Shape:** 20 for cards and groups, 24 for featured cards, 28 for sheets and dialogs, pills for buttons and chips, 12 for logos.
+> - **Logo:** the Stack mark from `design/icon/icon.svg`, with a violet bar instead of sun. Tokens `a-mark-*`. SVGs: `design/assets/icon/mark-violet.svg` and `mark-violet-dark.svg`.
+> - **Built so far:** Home and the tab bar are built on Aave; tokens are `a*` keys in `src/theme/tokens.ts`.
+
+
 Replaces Mood A (Tactile & Playful). Chosen 21 Nov 2026.
 
 Source of truth for values: `src/theme/tokens.ts`. This file explains the rules;
