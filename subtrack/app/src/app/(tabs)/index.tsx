@@ -1,6 +1,6 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
-import { BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { BackHandler, Linking, Pressable, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { TAB_H } from '@/components/tab-bar';
 import { showToast } from '@/components/toast';
+import { cancelLink } from '@/data/cancel-links';
 import { markRead, pruneKeptNeeds, useNotifications } from '@/data/notifications';
 import { usePrefs } from '@/data/prefs';
 import { setAmountsHidden, useAmountsHidden } from '@/data/privacy';
@@ -327,7 +328,10 @@ function CancelSheet({ sub, onClose }: { sub: Subscription; onClose: () => void 
           <Pressable
             onPress={() => {
               onClose();
-              router.push(`/sub/${sub.id}`);
+              // With a cancel page: open it, and the plan page asks "Cancelled it?" for the way back.
+              const link = cancelLink(sub.brand);
+              if (link) Linking.openURL(link).catch(() => {});
+              router.push({ pathname: '/sub/[id]', params: link ? { id: sub.id, cancel: '1' } : { id: sub.id } });
             }}
             accessibilityRole="button"
             accessibilityLabel="How to cancel"

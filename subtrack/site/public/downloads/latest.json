@@ -1,10 +1,10 @@
 {
-  "version": "1.0.36",
-  "versionCode": 37,
-  "file": "subtrack-1.0.36.apk",
-  "url": "/downloads/subtrack-1.0.36.apk",
-  "size": 36920752,
-  "sha256": "4750102fe737c89eae2ff8bf22b5776f21488e47b5df533b0128853fafb3e6f5",
+  "version": "1.0.37",
+  "versionCode": 38,
+  "file": "subtrack-1.0.37.apk",
+  "url": "/downloads/subtrack-1.0.37.apk",
+  "size": 36924464,
+  "sha256": "1d5262938929e3a0406644cd679a2395987519fe0b31baff14e0761a3fc3a173",
   "minAndroid": "7",
   "date": "2026-12-11"
 }

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AHeading, APill, ARoundButton } from '@/components/aave';
@@ -12,6 +12,7 @@ import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
+import { cancelLink, cancelLinkLabel } from '@/data/cancel-links';
 import { categoryLabels } from '@/data/categories';
 import { chargeSummary, monthYear } from '@/data/charges';
 import { useAmountsHidden } from '@/data/privacy';
@@ -29,8 +30,15 @@ import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { layout, radius, space } from '@/theme/tokens';
 
-/** A flat fact row (C01c): the label in `aText2`, the value in `aText` (or its own tone), a chevron when it opens something. */
-function InfoRow({ label, value, tone, a11y, onPress, first }: { label: string; value: string; tone?: string; a11y?: string; onPress?: () => void; first?: boolean }) {
+// The platform's own subscriptions page: plans billed through the store are cancelled there.
+const store = Platform.select({
+  android: { label: 'Google Play subscriptions', url: 'https://play.google.com/store/account/subscriptions' },
+  ios: { label: 'App Store subscriptions', url: 'https://apps.apple.com/account/subscriptions' },
+});
+const open = (url: string) => Linking.openURL(url).catch(() => {});
+
+/** A flat fact row (C01c): the label in `aText2`, the value in `aText` (or its own tone), a chevron when it opens something (an arrow when it leaves the app). */
+function InfoRow({ label, value, tone, a11y, onPress, first, external }: { label: string; value: string; tone?: string; a11y?: string; onPress?: () => void; first?: boolean; external?: boolean }) {
   const { c } = useTheme();
   const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 48, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline };
   const body = (
@@ -41,7 +49,7 @@ function InfoRow({ label, value, tone, a11y, onPress, first }: { label: string; 
       <Text variant="body" color={tone ?? c.aText} numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
         {value}
       </Text>
-      {onPress && <Icon ios="chevron.right" android="chevron_right" size={16} color={c.aText3} />}
+      {onPress && (external ? <Icon ios="arrow.up.right.square" android="open_in_new" size={16} color={c.aText3} /> : <Icon ios="chevron.right" android="chevron_right" size={16} color={c.aText3} />)}
     </>
   );
   if (!onPress)
@@ -51,7 +59,7 @@ function InfoRow({ label, value, tone, a11y, onPress, first }: { label: string; 
       </View>
     );
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y ?? `${label}: ${value}`} style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}>
+    <Pressable onPress={onPress} accessibilityRole={external ? 'link' : 'button'} accessibilityLabel={a11y ?? `${label}: ${value}`} style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}>
       {body}
     </Pressable>
   );
@@ -66,14 +74,15 @@ export default function SubscriptionDetail() {
   'use no memo'; // cedi() reads the hide-amounts flag at call time
   const today = useToday();
   useAmountsHidden(); // re-render when amounts are hidden or shown
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `cancel=1` (Home's "How to cancel" after opening the cancel page) asks "Cancelled it?" on arrival.
+  const { id, cancel } = useLocalSearchParams<{ id: string; cancel?: string }>();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const subs = useSubscriptions();
   const sub = subs.find((s) => s.id === id);
   const priceChanges = usePriceChanges();
   const [menu, setMenu] = useState(false);
-  const [ask, setAsk] = useState<'delete' | 'cancel' | null>(null);
+  const [ask, setAsk] = useState<'delete' | 'cancel' | null>(cancel ? 'cancel' : null);
   const r = reminderFor(useReminders(), id);
   const reminder = remindLabel(r);
   const reminderOn = r.on;
@@ -106,6 +115,8 @@ export default function SubscriptionDetail() {
   // K04c: what cancelling saves a year, and the other plans that do the same job (opens the overlap sheet).
   const overlap = cutList(subs, today).find((x) => x.kind === 'overlap' && x.subs.some((o) => o.id === sub.id));
   const others = overlap?.kind === 'overlap' ? overlap.subs.filter((o) => o.id !== sub.id) : [];
+
+  const link = cancelLink(sub.brand);
 
   const per = { weekly: 'a week', monthly: 'a month', yearly: 'a year' } as const;
   const more = overlap?.kind === 'overlap' ? overlapTitle(overlap.category, others.length).replace(/^(\d+) /, '$1 more ') : '';
@@ -189,6 +200,8 @@ export default function SubscriptionDetail() {
               onPress={() => router.push({ pathname: '/overlap/[category]', params: { category: overlap.category } })}
             />
           )}
+          {link && <InfoRow label={link.startsWith('sms:') ? 'Cancel' : 'Cancel page'} value={cancelLinkLabel(link)} external onPress={() => open(link)} />}
+          {store && <InfoRow label={store.label} value={cancelLinkLabel(store.url)} external onPress={() => open(store.url)} />}
         </View>
 
         {!(trial && !summary.charges.length) && (
@@ -244,7 +257,11 @@ export default function SubscriptionDetail() {
             tone="aInk"
             label={trial ? `Cancel before ${new Date(sub.trialEnds! + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'I cancelled it'}
             style={{ flex: 1 }}
-            onPress={() => setAsk('cancel')}
+            onPress={() => {
+              // With a cancel page, a trial's button goes there first; "Cancelled it?" waits for the way back.
+              if (trial && link) open(link);
+              setAsk('cancel');
+            }}
           />
         </View>
       </View>
