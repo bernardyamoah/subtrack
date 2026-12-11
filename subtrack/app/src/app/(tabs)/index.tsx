@@ -27,6 +27,7 @@ import { cedi, daysUntil, leftAfter, monthRing, ringDayLabel, withoutPlan } from
 import { fitFont } from '@/domain/rings';
 import { nextPayday } from '@/domain/safe';
 import { twiceLabel } from '@/domain/spending';
+import { weekdayDate } from '@/domain/today';
 import { onTrial } from '@/domain/trials';
 import type { Subscription } from '@/domain/types';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
@@ -84,23 +85,31 @@ function Header({ month }: { month: string }) {
 }
 
 /** Safe to spend today as a pill under the figure; nothing without a balance to work it from. */
-function SafePill() {
+/** `payday`: the next payday's date, when one is set; it goes on its own line under the pill, so the pill never wraps. */
+function SafePill({ payday }: { payday: string | null }) {
   const { c } = useTheme();
   const { ready, safe } = useSafe();
   if (!ready) return null;
   const over = !!safe && safe.left < 0;
   const label = !safe ? 'Set payday' : over ? 'Over today' : `Safe today ${cedi(safe.left)}`;
   return (
-    <Pressable
-      onPress={() => router.push(safe ? '/safe' : '/safe/payday')}
-      accessibilityRole="button"
-      accessibilityLabel={over ? `Over today by ${cedi(-safe.left)}` : label}
-      hitSlop={8}
-      style={({ pressed }) => ({ height: 32, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: over ? c.aDangerSoft : c.aVioletSoft, opacity: pressed ? 0.7 : 1 })}>
-      <Text variant="body" color={over ? c.aDanger : c.aVioletText} style={{ fontSize: 13, lineHeight: 18 }}>
-        {label}
-      </Text>
-    </Pressable>
+    <View style={{ alignItems: 'center', gap: 6 }}>
+      <Pressable
+        onPress={() => router.push(safe ? '/safe' : '/safe/payday')}
+        accessibilityRole="button"
+        accessibilityLabel={over ? `Over today by ${cedi(-safe.left)}` : label}
+        hitSlop={8}
+        style={({ pressed }) => ({ height: 32, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: over ? c.aDangerSoft : c.aVioletSoft, opacity: pressed ? 0.7 : 1 })}>
+        <Text variant="body" color={over ? c.aDanger : c.aVioletText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 13, lineHeight: 18 }}>
+          {label}
+        </Text>
+      </Pressable>
+      {safe && payday && (
+        <Text variant="caption" color={c.aText3} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>
+          Payday {weekdayDate(payday)}
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -383,7 +392,7 @@ export default function Home() {
   // Leaving Home (a tab switch, a pushed screen) drops the preview.
   useFocusEffect(useCallback(() => () => setPreview(null), []));
   const openPreview = (id: string) => {
-    haptic.thud();
+    haptic.buzz();
     setScrub(null);
     setPreview(id);
   };
@@ -395,10 +404,10 @@ export default function Home() {
     : previewed
       ? { label: `If you cancel ${previewed.name}`, figure: withoutPlan(ring, previewed.id), sub: `left this month, was ${cedi(ring.left)}` }
       : { label: 'Left to pay', figure: ring.left, sub: `of ${cedi(ring.total)} · ${ring.count} ${ring.count === 1 ? 'plan' : 'plans'}` };
-  // The middle is 220 wide (clear of the logos). Sized from the month's total, which no centre figure exceeds, so
-  // the size holds still while scrubbing and every figure stays whole on one line.
-  const size = fitFont(cedi(ring.total), 220, 52);
-  const figureStyle = { fontFamily: fonts.body, fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.05 };
+  // The figure fits 200 wide (inside the dial's charge ticks). Sized from the month's total, which no centre figure
+  // exceeds, so the size holds still while scrubbing and every figure stays whole on one line.
+  const size = fitFont(cedi(ring.total), 200, 40);
+  const figureStyle = { fontFamily: fonts.body, fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.04 };
 
   const upcoming = [...subscriptions].filter((s) => s.nextCharge >= todayIso).sort((a, b) => a.nextCharge.localeCompare(b.nextCharge));
 
@@ -458,7 +467,7 @@ export default function Home() {
               onLongPressPlan={openPreview}
               payday={paydayDay}>
               <View style={{ alignItems: 'center', gap: 6, maxWidth: 220 }}>
-                <Text variant="bodyRegular" color={c.aText2} numberOfLines={2} style={{ fontSize: 14, lineHeight: 18, textAlign: 'center' }}>
+                <Text variant="bodyRegular" color={c.aText3} numberOfLines={2} style={{ fontSize: 13, lineHeight: 17, textAlign: 'center' }}>
                   {centre.label}
                 </Text>
                 {/* Scrub and preview figures change under the finger, so they show at once rather than count. */}
@@ -469,12 +478,12 @@ export default function Home() {
                 ) : (
                   <CountUp value={ring.left} color={c.aText} style={figureStyle} />
                 )}
-                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ textAlign: 'center' }}>
+                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
                   {centre.sub}
                 </Text>
                 {!after && !previewed && (
                   <View style={{ marginTop: 8 }}>
-                    <SafePill />
+                    <SafePill payday={pay} />
                   </View>
                 )}
               </View>

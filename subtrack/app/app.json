@@ -2,7 +2,7 @@
   "expo": {
     "name": "subtrack",
     "slug": "subtrack",
-    "version": "1.0.38",
+    "version": "1.0.39",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "subtrack",
@@ -13,7 +13,7 @@
       "supportsTablet": false
     },
     "android": {
-      "versionCode": 39,
+      "versionCode": 40,
       "adaptiveIcon": {
         "backgroundColor": "#F2F2F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

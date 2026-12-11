@@ -55,3 +55,50 @@ export function arcAt(arcs: Arc[], x: number, y: number, o: number, r: number, r
  * medium figures at the rings' tight tracking, with room to spare.
  */
 export const fitFont = (text: string, width: number, max: number, min = 14) => Math.max(min, Math.min(max, Math.floor(width / (text.length * 0.6))));
+
+/** Home's month dial, in its 300 box: `r` is the scrub thumb's circle, `orbit` the logos'. */
+export const DIAL = { size: 300, mid: 150, r: 142.5, orbit: 150 };
+export type Box = { left: number; top: number; width: number; height: number };
+
+/** A `size` square centred on a circle of radius `r` round the dial's middle, at a fraction of the way round from the top. */
+export const dialAt = (frac: number, size: number, r = DIAL.r): Box => {
+  const t = 2 * Math.PI * frac - Math.PI / 2;
+  return { left: DIAL.mid + r * Math.cos(t) - size / 2, top: DIAL.mid + r * Math.sin(t) - size / 2, width: size, height: size };
+};
+
+// The centre figure's column, which no pill may cover.
+const CENTRE: Box = { left: 40, top: 70, width: 220, height: 160 };
+export const hits = (a: Box, b: Box) => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+// On a 360dp screen: 30 spare beside the ring, a little above it, nothing below it (the deck sits there).
+const onScreen = (b: Box) => b.left > -26 && b.left + b.width < DIAL.size + 26 && b.top > -8 && b.top + b.height <= DIAL.size;
+
+/**
+ * Where a 24-high pill `w` wide goes for a thing at a fraction of the way round: at radius `out`, else beside it
+ * along the circle of radius `r`, `step` either way, whichever first stays on screen, off the centre and clear of
+ * everything `taken`. Null when none fits: the pill is dropped.
+ */
+function placePill(frac: number, w: number, out: number, r: number, step: number, taken: Box[]): Box | null {
+  const t = 2 * Math.PI * frac - Math.PI / 2;
+  const { mid } = DIAL;
+  const box = (x: number, y: number) => ({ left: x - w / 2, top: y - 12, width: w, height: 24 });
+  const tries = [box(mid + out * Math.cos(t), mid + out * Math.sin(t)), ...[1, -1].map((d) => box(mid + r * Math.cos(t) - d * step * Math.sin(t), mid + r * Math.sin(t) + d * step * Math.cos(t)))];
+  const b = tries.find((x) => onScreen(x) && !hits(x, CENTRE) && !taken.some((y) => hits(x, y)));
+  if (b) taken.push(b);
+  return b ?? null;
+}
+
+export type DialChip = { f: number; size: number };
+
+/** The dial's pills: each mark's price rise and trial tag, every one clear of the logo chips (with 4 to spare) and of the pills before it. */
+export function dialPills(chips: DialChip[], marks: (DialChip & { rise: boolean; trial: boolean })[]) {
+  const taken = chips.map(({ f, size }) => dialAt(f, size + 8, DIAL.orbit));
+  return {
+    marks: marks.map(({ f, size, rise, trial }) => {
+      const reach = size / 2 + 6;
+      return {
+        rise: rise ? placePill(f, 56, DIAL.orbit + reach + 12, DIAL.orbit, reach + 28, taken) : null,
+        trial: trial ? placePill(f, 92, DIAL.orbit + reach + 12, DIAL.orbit, reach + 46, taken) : null,
+      };
+    }),
+  };
+}
