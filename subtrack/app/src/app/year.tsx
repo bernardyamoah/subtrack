@@ -3,12 +3,13 @@
  * priciest in danger and this month in violet. The chevrons step through the years; months still to
  * come are projected from each plan's cycle.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
-import { ScreenHeader } from '@/components/header';
+import { ARoundButton } from '@/components/aave';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { useAmountsHidden } from '@/data/privacy';
@@ -18,7 +19,7 @@ import { cedi } from '@/domain/money';
 import { yearMonths } from '@/domain/year';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { fonts, layout, space } from '@/theme/tokens';
+import { fonts, layout, motion, space } from '@/theme/tokens';
 
 const SIZE = 84;
 const STROKE = 7;
@@ -27,10 +28,20 @@ const R = (SIZE - STROKE) / 2;
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const name = (m: number, style: 'short' | 'long') => (style === 'short' ? SHORT[m] : new Date(Date.UTC(2000, m, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }));
 
-/** An arc `frac` of the way round from the top, clockwise. */
+const LEN = 2 * Math.PI * R;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const out = Easing.bezier(...motion.easing.out);
+
+/** An arc `frac` of the way round from the top, clockwise. A new year grows or shrinks it (300ms ease-out); reduced motion sets it. */
 function Arc({ frac, color }: { frac: number; color: string }) {
-  const len = 2 * Math.PI * R;
-  return <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={color} strokeWidth={STROKE} fill="none" strokeDasharray={[len * frac, len]} strokeLinecap="round" transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} />;
+  const reduce = useReducedMotion();
+  const p = useSharedValue(frac);
+  useEffect(() => {
+    p.set(reduce ? frac : withTiming(frac, { duration: motion.surface, easing: out }));
+  }, [frac, reduce, p]);
+  // No round-cap dot for an empty month.
+  const props = useAnimatedProps(() => ({ strokeDashoffset: LEN * (1 - p.get()), strokeOpacity: p.get() > 0.005 ? 1 : 0 }));
+  return <AnimatedCircle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={color} strokeWidth={STROKE} fill="none" strokeDasharray={[LEN, LEN]} strokeLinecap="round" transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} animatedProps={props} />;
 }
 
 /** A round 40 px chevron button. */
@@ -71,7 +82,9 @@ export default function YearOfRings() {
       key={hidden ? 'hidden' : 'shown'}
       style={{ backgroundColor: c.aCanvas }}
       contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: 24 }}>
-      <ScreenHeader onBack={() => goBack()} />
+      <View style={{ height: 44, justifyContent: 'center' }}>
+        <ARoundButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
+      </View>
 
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -96,7 +109,7 @@ export default function YearOfRings() {
               <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}>
                 <Svg width={SIZE} height={SIZE} style={{ position: 'absolute' }}>
                   <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={c.aFill} strokeWidth={STROKE} fill="none" />
-                  {amount > 0 && <Arc frac={amount / max} color={arc} />}
+                  <Arc frac={amount > 0 ? amount / max : 0} color={arc} />
                 </Svg>
                 <Text color={m === current ? c.aVioletText : c.aText} style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 18 }}>
                   {name(m, 'short')}

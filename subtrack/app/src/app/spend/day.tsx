@@ -1,14 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ScreenHeader } from '@/components/header';
-import { Button } from '@/components/button';
+import { AaveScreen, ARoundButton } from '@/components/aave';
 import { DayReceipt } from '@/components/day-receipt';
 import type { ReceiptRef } from '@/components/receipt';
 import { useReceiptPages } from '@/components/receipt-pages';
-import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { useSafe } from '@/data/safe';
@@ -18,20 +15,27 @@ import { useToday } from '@/data/today';
 import { pageFile } from '@/domain/receipt-pages';
 import { weekdayDate } from '@/domain/today';
 import { shareReceipts } from '@/lib/share-receipt';
-import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { layout, space } from '@/theme/tokens';
 
 // The page behind the paper slip, fixed so the saved image never follows the app theme.
 const PAGE = '#F2F2F0';
 
-/** 33c Day slip (K55): one day's payments as a till roll slip, from Safe to spend or a day on Spending. */
+/** Its children laid out but moved off-screen and hidden from screen readers while `away`. */
+function OffScreen({ away, children }: { away: boolean; children: ReactNode }) {
+  if (!away) return <View>{children}</View>;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {children}
+    </View>
+  );
+}
+
+/** 33c Day slip (E10): one day's payments as a till roll slip, from Safe to spend or a day on Spending. */
 export default function DaySlip() {
   const { date: param } = useLocalSearchParams<{ date?: string }>();
   const today = useToday();
   const date = param ?? today;
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
   const expenses = useExpenses();
   const { safe } = useSafe();
   const ref = useRef<ReceiptRef>(null);
@@ -55,52 +59,43 @@ export default function DaySlip() {
       await shareReceipts(items, 'Your day on subtrack');
       showToast('Slip saved');
     } catch {
-      showToast('Couldn’t save the slip');
+      showToast('Couldn’t save the slip', { tone: 'error' });
     } finally {
       setBusy(false);
     }
   };
 
+  const label = pages ? `Save ${pages.length} images` : 'Save image';
+  const has = list.length > 0;
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Screen tabBar={false}>
-        <ScreenHeader title={title} onBack={() => goBack()} />
-        {list.length ? (
-          // The slip is always paper here: it's what gets saved (receipts/SPEC.md).
-          <View style={{ paddingBottom: 96 }}>
-            {/* The whole slip: measured for pages, and the image itself when it fits on one. Off-screen when it
-                doesn't, so the pages below are what you see and what gets saved. */}
-            <View pointerEvents={pages ? 'none' : 'auto'} style={pages ? { position: 'absolute', left: -10000, top: 0 } : null} accessibilityElementsHidden={!!pages} importantForAccessibility={pages ? 'no-hide-descendants' : 'auto'}>
-              <DayReceipt ref={ref} measure={measure} list={list} date={date} bg={PAGE} safe={safeLine} />
-            </View>
-            {pages?.map((p, i) => (
-              <DayReceipt
-                key={`${pages.length}:${i}`}
-                ref={(r) => {
-                  pageRefs.current[i] = r;
-                }}
-                page={p}
-                onHeight={onPageHeight}
-                list={list}
-                date={date}
-               
-                safe={safeLine}
-              />
-            ))}
-          </View>
-        ) : (
-          <Text variant="body" soft style={{ textAlign: 'center', paddingTop: 40 }}>
-            No payments
-          </Text>
-        )}
-      </Screen>
-      {list.length > 0 && (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, backgroundColor: c.canvas }}>
-          <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-            <Button label={pages ? `Save ${pages.length} images` : 'Save image'} icon={{ ios: 'square.and.arrow.down', android: 'download' }} onPress={save} disabled={busy} />
-          </View>
+    <AaveScreen title={title} back="/spend" actions={has && <ARoundButton ios="square.and.arrow.up" android="ios_share" label={label} onPress={save} />} primary={has ? { label, onPress: save, disabled: busy } : undefined}>
+      {has ? (
+        // The slip is always paper here: it's what gets saved (receipts/SPEC.md).
+        <View>
+          {/* The whole slip: measured for pages, and the image itself when it fits on one. Off-screen when it
+              doesn't, so the pages below are what you see and what gets saved. */}
+          <OffScreen away={!!pages}>
+            <DayReceipt ref={ref} measure={measure} list={list} date={date} bg={PAGE} safe={safeLine} />
+          </OffScreen>
+          {pages?.map((p, i) => (
+            <DayReceipt
+              key={`${pages.length}:${i}`}
+              ref={(r) => {
+                pageRefs.current[i] = r;
+              }}
+              page={p}
+              onHeight={onPageHeight}
+              list={list}
+              date={date}
+              safe={safeLine}
+            />
+          ))}
         </View>
+      ) : (
+        <Text variant="body" color={c.aText2} style={{ textAlign: 'center', paddingTop: 40 }}>
+          No payments
+        </Text>
       )}
-    </View>
+    </AaveScreen>
   );
 }

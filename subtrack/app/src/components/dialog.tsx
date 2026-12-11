@@ -69,9 +69,9 @@ export function Dialog({
           )}
           {children}
           {changes && changes.length > 0 && (
-            <View style={{ borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: c.fill, overflow: 'hidden' }}>
+            <View style={{ borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: c.aFill, overflow: 'hidden' }}>
               {changes.map((ch, i) => (
-                <View key={ch.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
+                <View key={ch.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
                   <Text variant="caption" soft style={{ width: 82 }}>
                     {ch.label}
                   </Text>

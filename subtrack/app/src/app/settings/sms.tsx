@@ -2,15 +2,11 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
 
-import { AaveScreen, AHeading, APill, ARow, ATile } from '@/components/aave';
+import { AaveScreen, AHeading, APill, ARow, AStatus, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Dialog } from '@/components/dialog';
 import { Icon } from '@/components/icon';
 import { MessageText } from '@/components/message-text';
-import { InkCard } from '@/components/ink';
-import { PressCard } from '@/components/press-card';
-import { Group, Row } from '@/components/settings-list';
-import { SettingsScreen } from '@/components/settings-screen';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
@@ -26,21 +22,10 @@ import { agoLabel, sendTest, useShortcutLast, whenLabel } from '@/lib/shortcut';
 import { useData } from '@/data/store';
 import type { PaymentSource } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, radius } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
 /** The senders read where you are, by name ("MTN MoMo", "Ecobank"). */
 const sendersIn = (country: string) => sendersFor(country).map((id) => ({ id, name: sourceLabels[id].replace(/ card$/, '') }));
-
-/** The status card's one action (DESIGN.md › InkCard on a settings sub-page): a sun button inside the card. */
-function CardAction({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <PressCard onPress={onPress} fill={accent.sun} accessibilityLabel={label} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-      <Text variant="body" color={accent.onSun}>
-        {label}
-      </Text>
-    </PressCard>
-  );
-}
 
 /** "MTN MoMo", "Ecobank": the wallet or bank a sender ID belongs to, or the ID itself. */
 const senderName = (sender: string) => {
@@ -58,7 +43,6 @@ export default function SmsSettings() {
  * senders that have texted so far, and the setup again. No Stop: turning it off means deleting the automation.
  */
 function ShortcutSettings() {
-  const { c } = useTheme();
   const last = useShortcutLast();
   const [texted, setTexted] = useState<{ name: string; slug: string; at: number }[]>([]);
   useEffect(() => {
@@ -75,31 +59,18 @@ function ShortcutSettings() {
   }, [last?.count]);
 
   return (
-    <SettingsScreen title="Payment texts">
-      <InkCard>
-        <View style={{ gap: 4 }}>
-          <Text variant="heading" color={c.heroInk} accessibilityRole="header">
-            {last ? 'Shortcut working' : 'No texts yet'}
-          </Text>
-          {last ? (
-            <Text variant="caption" color={c.heroSoft}>
-              Last text {agoLabel(last.at)} · {senderName(last.sender)}
-            </Text>
-          ) : null}
-        </View>
-        <CardAction label="Send a test" onPress={sendTest} />
-      </InkCard>
+    <AaveScreen title="Payment texts">
+      <AStatus title={last ? 'Shortcut working' : 'No texts yet'} detail={last ? `Last text ${agoLabel(last.at)} · ${senderName(last.sender)}` : undefined} action={{ label: 'Send a test', onPress: sendTest }} />
       {texted.length > 0 && (
-        <Group title="Senders">
+        <View style={{ gap: 4 }}>
+          <AHeading>Senders</AHeading>
           {texted.map((x, i) => (
-            <Row key={x.name} first={!i} lead={<BrandIcon slug={x.slug} label={x.name} size={36} />} label={x.name} value={whenLabel(x.at, false)} />
+            <ARow key={x.name} first={!i} lead={<BrandIcon slug={x.slug} label={x.name} size={36} />} label={x.name} value={whenLabel(x.at, false)} />
           ))}
-        </Group>
+        </View>
       )}
-      <Group>
-        <Row first lead={null} label="Set up again" onPress={() => router.push('/onboarding/shortcut?again=1')} />
-      </Group>
-    </SettingsScreen>
+      <ARow first lead={<ATile ios="arrow.clockwise" android="refresh" />} label="Set up again" onPress={() => router.push('/onboarding/shortcut?again=1')} />
+    </AaveScreen>
   );
 }
 

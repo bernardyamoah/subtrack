@@ -1,18 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
 
-import { ScreenHeader } from '@/components/header';
+import { ARow, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
 import { CategoryPicker } from '@/components/category-picker';
 import { DateDrawer } from '@/components/date-drawer';
 import { logoFor, paidFrom, timeOf } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
-import { InkCard } from '@/components/ink';
+import { Menu } from '@/components/menu';
 import { MessageText } from '@/components/message-text';
-import { PressCard } from '@/components/press-card';
 import { SourcePicker } from '@/components/source-picker';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -25,38 +23,30 @@ import { cedi, homeCurrency, original } from '@/domain/money';
 import { isGateway, SUBSCRIPTIONS, TO_SORT } from '@/domain/spending';
 import { weekdayDate } from '@/domain/today';
 import { goBack } from '@/navigation/go-back';
+import { Band, BandIcon, BandPage } from '@/screens/band';
+import { figure, group } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { fonts, layout, radius, space } from '@/theme/tokens';
+import { fonts, radius } from '@/theme/tokens';
 
 const DAY = 86_400_000;
 
-/** A 36 px glyph tile for a detail row. */
-function Glyph({ ios, android }: { ios: string; android: string }) {
-  const { c } = useTheme();
-  return (
-    <View style={{ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon ios={ios as never} android={android as never} size={20} color={c.ink} />
-    </View>
-  );
-}
-
 /**
- * 33 Payment detail (K50): the ink card holds the payment (what, when, how much) and the text it
- * came from when that's still on the phone. Below: where it's filed, what paid, a note, "always
- * file here", and remove. A refunded charge is crossed out with when it came back and "Not
- * refunded" (K50r); a charge made twice minutes apart leads with the alert and "Both mine" (K50t).
+ * 33 Payment detail (E03): the band holds the payment (what, when, how much; the figure opens where the amount came
+ * from). Below: where it's filed, what paid, a note, the text it came from when that's still on the phone, "always
+ * file here"; remove sits in the band's menu. A refunded charge is crossed out with when it came back and "Not
+ * refunded" (E04); a charge made twice minutes apart says so on the band and offers "Both mine" (E05).
  */
 export default function PaymentDetail() {
   'use no memo';
   const { id } = useLocalSearchParams<{ id: string }>();
   const today = useToday();
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
   const e = useSpending((s) => s.expenses.find((x) => x.id === id));
   const rules = useSpending((s) => s.rules);
   const categories = useCategories();
   const subs = useSubscriptions();
   const [picking, setPicking] = useState<'category' | 'source' | 'date' | null>(null);
+  const [more, setMore] = useState(false);
   const [note, setNote] = useState(e?.note ?? '');
   const groups = useChargeGroups();
   const hidden = useAmountsHidden();
@@ -64,7 +54,7 @@ export default function PaymentDetail() {
   // The message it came from, if it's still in the inbox we read (the text is never stored).
   const message = useSource(e);
 
-  if (!e) return <View style={{ flex: 1, backgroundColor: c.canvas }} />;
+  if (!e) return <View style={{ flex: 1, backgroundColor: c.aCanvas }} />;
   const cat = categoryOf(e.category, categories);
   const plan = e.subId ? subs.find((s) => s.id === e.subId) : undefined;
   const logo = logoFor(e, plan?.brand);
@@ -99,166 +89,127 @@ export default function PaymentDetail() {
     showToast(manual ? 'Payment deleted' : 'Removed from your spending', { tone: 'deleted', undo: () => restoreSpending(before) });
   };
 
-  const row = (lead: ReactNode, label: string, value: string, onPress?: () => void, first = false) => (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${label}: ${value}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
-      {lead}
-      <Text variant="body" style={{ flex: 1 }}>
-        {label}
-      </Text>
-      <Text variant="label">{value}</Text>
-      {onPress && <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />}
-    </Pressable>
-  );
-  const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
+  const note$ = () => updateExpense(e.id, { note: note.trim() || undefined });
+  const on = { color: c.aBandText2, fontSize: 13, lineHeight: 18 } as const;
+  const shown = `${e.usd || e.fx ? '≈ ' : ''}${cedi(e.amount)}`;
 
-  return (
-    <ScrollView
-      style={{ backgroundColor: c.canvas }}
-      contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: 16 }}
-      keyboardShouldPersistTaps="handled">
-      <ScreenHeader onBack={() => goBack()} />
-
-      <InkCard>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          {logo ? (
-            <BrandIcon slug={logo} label={e.name} size={44} />
-          ) : (
-            <View style={{ width: 44, height: 44, borderRadius: radius.sm, backgroundColor: c.heroFill, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon ios={cat.ios as never} android={cat.android as never} size={22} color={c.heroInk} />
-            </View>
-          )}
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="heading" color={c.heroInk} numberOfLines={2} accessibilityRole="header">
-              {e.name}
-            </Text>
-            <Text variant="caption" color={c.heroSoft}>
-              {when}
-            </Text>
+  const band = (
+    <Band actions={<BandIcon ios="ellipsis" android="more_horiz" label="More" onPress={() => setMore(true)} />}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        {logo ? (
+          <BrandIcon slug={logo} label={e.name} size={44} />
+        ) : (
+          <View style={{ width: 44, height: 44, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.aBandFill, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon ios={cat.ios as never} android={cat.android as never} size={22} color={c.aBandText} />
           </View>
-        </View>
-        <Pressable onPress={() => router.push({ pathname: '/source/[id]', params: { id: e.id, from: 'spend' } })} accessibilityRole="button" accessibilityLabel={`${cedi(e.amount)}. Where this amount came from`} style={{ gap: 4 }}>
-          <Text variant="display" color={e.refunded ? c.heroSoft : c.heroInk} style={e.refunded ? { textDecorationLine: 'line-through' } : undefined}>
-            {e.usd || e.fx ? '≈ ' : ''}
-            {cedi(e.amount)}
+        )}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="body" color={c.aBandText} numberOfLines={2} accessibilityRole="header" style={{ fontSize: 17, lineHeight: 22 }}>
+            {e.name}
           </Text>
-          {e.usd || e.fx ? (
-            <Text variant="caption" color={c.heroSoft}>
-              {(() => {
-                const paid = e.fx ?? { amount: e.usd!, currency: 'USD' };
-                // original() always shows the figure, so it's masked here while amounts are hidden.
-                if (hidden) return '••••';
-                return `${original(paid.amount, paid.currency)} at ${original(Math.round((e.amount / paid.amount) * 100) / 100, homeCurrency())} each`;
-              })()}
-            </Text>
-          ) : null}
-        </Pressable>
-        {e.refunded && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', height: 28, paddingLeft: 10, paddingRight: 12, borderRadius: radius.pill, backgroundColor: c.heroFill }}>
-            <Icon ios="arrow.uturn.backward" android="undo" size={14} color={c.heroInk} />
-            <Text variant="label" color={c.heroInk}>
-              {refundedOn ? `Refunded ${refundedOn}` : 'Refunded'}
-            </Text>
-          </View>
-        )}
-        {message && (
-          <View style={{ padding: 14, gap: 6, borderRadius: radius.md, backgroundColor: c.heroFill }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-              <Text variant="micro" color={c.heroSoft}>
-                {message.sender}
-              </Text>
-              <Text variant="micro" color={c.heroSoft}>
-                {weekdayDate(message.at.slice(0, 10))}
-              </Text>
-            </View>
-            {message.subject && (
-              <MessageText variant="caption" color={c.heroInk}>
-                {message.subject}
-              </MessageText>
-            )}
-            <MessageText variant="caption" color={c.heroInk} numberOfLines={message.kind === 'email' ? 6 : undefined}>
-              {message.text}
-            </MessageText>
-          </View>
-        )}
-      </InkCard>
-
-      {others.length > 0 && (
-        <View style={group}>
-          <Pressable
-            onPress={() => router.push(`/twice/${twins!.at(-1)!.id}`)}
-            accessibilityRole="button"
-            accessibilityLabel={`${others.length === 1 ? 'Charged twice' : `Charged ${others.length + 1} times`}. Same amount at ${times}. See the charges`}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
-            {/* The alert tile (DESIGN.md): danger-soft with a danger glyph; the title stays ink. */}
-            <View style={{ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.dangerSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon ios="doc.on.doc" android="content_copy" size={20} color={c.danger} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="body">{others.length === 1 ? 'Charged twice?' : `Charged ${others.length + 1} times?`}</Text>
-              <Text variant="caption" soft numberOfLines={2}>
-                Same amount at {times}
-              </Text>
-            </View>
-            <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
-          </Pressable>
-          <Pressable
-            onPress={allMine}
-            accessibilityRole="button"
-            accessibilityLabel={others.length === 1 ? 'Both mine' : 'All mine'}
-            style={({ pressed }) => ({ height: 52, alignItems: 'center', justifyContent: 'center', borderTopWidth: 1, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
-            <Text variant="body">{others.length === 1 ? 'Both mine' : 'All mine'}</Text>
-          </Pressable>
+          <Text variant="caption" color={c.aBandText2}>
+            {when}
+          </Text>
+        </View>
+      </View>
+      <Pressable onPress={() => router.push({ pathname: '/source/[id]', params: { id: e.id, from: 'spend' } })} accessibilityRole="button" accessibilityLabel={`${cedi(e.amount)}. Where this amount came from`} style={{ gap: 4 }}>
+        <Text color={e.refunded ? c.aBandText2 : c.aBandText} numberOfLines={1} style={[figure(shown, 52), e.refunded ? { textDecorationLine: 'line-through' } : null]}>
+          {shown}
+        </Text>
+        {e.usd || e.fx ? (
+          <Text variant="caption" style={on}>
+            {(() => {
+              const paid = e.fx ?? { amount: e.usd!, currency: 'USD' };
+              // original() always shows the figure, so it's masked here while amounts are hidden.
+              if (hidden) return '••••';
+              return `${original(paid.amount, paid.currency)} at ${original(Math.round((e.amount / paid.amount) * 100) / 100, homeCurrency())} each`;
+            })()}
+          </Text>
+        ) : null}
+      </Pressable>
+      {e.refunded && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.aBandFill }}>
+          <Icon ios="arrow.uturn.backward" android="undo" size={16} color={c.aSuccess} />
+          <Text variant="body" color={c.aSuccess} style={{ fontSize: 14, lineHeight: 18 }}>
+            {refundedOn ? `Refunded ${refundedOn}` : 'Refunded'}
+          </Text>
         </View>
       )}
+      {others.length > 0 && (
+        <Pressable
+          onPress={() => router.push(`/twice/${twins!.at(-1)!.id}`)}
+          accessibilityRole="button"
+          accessibilityLabel={`${others.length === 1 ? 'Charged twice' : `Charged ${others.length + 1} times`}. Same amount at ${times}. See the charges`}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.aBandFill, opacity: pressed ? 0.7 : 1 })}>
+          <Icon ios="doc.on.doc" android="content_copy" size={16} color={c.aViolet} />
+          <Text variant="body" color={c.aViolet} numberOfLines={2} style={{ flex: 1, fontSize: 14, lineHeight: 18 }}>
+            {others.length === 1 ? 'Charged twice?' : `Charged ${others.length + 1} times?`} Same amount at {times}
+          </Text>
+          <Icon ios="chevron.right" android="chevron_right" size={16} color={c.aBandText2} />
+        </Pressable>
+      )}
+    </Band>
+  );
 
-      <View style={group}>
-        {row(<Glyph ios="tag" android="sell" />, 'Category', cat.label, e.category === SUBSCRIPTIONS ? undefined : () => setPicking('category'), true)}
-        {row(<Glyph ios="creditcard" android="credit_card" />, 'Paid from', paidFrom(e.source), manual ? () => setPicking('source') : undefined)}
-        {manual && row(<Glyph ios="calendar" android="calendar_today" />, 'Date', weekdayDate(e.date), () => setPicking('date'))}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: c.hairline }}>
-          <Glyph ios="pencil" android="edit" />
+  return (
+    <BandPage band={band} gap={16}>
+      <View style={[group(c), { paddingHorizontal: 16 }]}>
+        <ARow first lead={<ATile ios="tag" android="sell" />} label="Category" value={cat.label} onPress={e.category === SUBSCRIPTIONS ? undefined : () => setPicking('category')} />
+        <ARow lead={<ATile ios="creditcard" android="credit_card" />} label="Paid from" value={paidFrom(e.source)} onPress={manual ? () => setPicking('source') : undefined} />
+        {manual && <ARow lead={<ATile ios="calendar" android="calendar_today" />} label="Date" value={weekdayDate(e.date)} onPress={() => setPicking('date')} />}
+        {e.refunded && <ARow lead={<ATile ios="sum" android="functions" />} label="Counts in totals" value="No" />}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderTopWidth: 1, borderTopColor: c.aHairline }}>
+          <ATile ios="pencil" android="edit" />
           <TextInput
             value={note}
             onChangeText={setNote}
-            onEndEditing={() => updateExpense(e.id, { note: note.trim() || undefined })}
-            onBlur={() => updateExpense(e.id, { note: note.trim() || undefined })}
+            onEndEditing={note$}
+            onBlur={note$}
             placeholder="Add a note"
-            placeholderTextColor={c.inkSoft}
+            placeholderTextColor={c.aText3}
+            cursorColor={c.aViolet}
+            selectionColor={c.aViolet}
             maxLength={60}
             enterKeyHint="done"
             accessibilityLabel="Note"
-            style={{ flex: 1, paddingVertical: 12, fontFamily: fonts.body, fontSize: 15, color: c.ink }}
+            style={{ flex: 1, paddingVertical: 12, fontFamily: fonts.body, fontSize: 15, color: c.aText }}
           />
         </View>
       </View>
 
+      {message && (
+        <View style={[group(c), { padding: 16, gap: 6 }]}>
+          <Text variant="caption" color={c.aText3} style={{ fontSize: 12, lineHeight: 16 }}>
+            {message.sender} · {weekdayDate(message.at.slice(0, 10))}
+          </Text>
+          {message.subject && (
+            <MessageText variant="caption" color={c.aText}>
+              {message.subject}
+            </MessageText>
+          )}
+          <MessageText variant="bodyRegular" color={c.aText2} style={{ fontSize: 14, lineHeight: 20 }} numberOfLines={message.kind === 'email' ? 6 : undefined}>
+            {message.text}
+          </MessageText>
+        </View>
+      )}
+
       {(plan || canRule) && (
-        <View style={group}>
-          {plan && row(null, `A charge for your ${plan.name} plan`, '', () => router.push(`/sub/${plan.id}`), true)}
+        <View style={[group(c), { paddingHorizontal: 16 }]}>
+          {plan && <ARow first label={`A charge for your ${plan.name} plan`} onPress={() => router.push(`/sub/${plan.id}`)} />}
           {canRule && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, borderTopWidth: plan ? 1 : 0, borderTopColor: c.hairline }}>
-              <Text variant="body" style={{ flex: 1 }}>
-                Always file {e.name} under {cat.label}
-              </Text>
-              <Toggle value={always} label={`Always file ${e.name} under ${cat.label}`} onChange={(v) => (v ? fileExpense(e.id, e.category, true) : forgetRule(e.merchant!))} />
-            </View>
+            <ARow
+              first={!plan}
+              label={`Always file ${e.name} under ${cat.label}`}
+              right={<Toggle aave value={always} label={`Always file ${e.name} under ${cat.label}`} onChange={(v) => (v ? fileExpense(e.id, e.category, true) : forgetRule(e.merchant!))} />}
+            />
           )}
         </View>
       )}
 
-      {e.refunded && <Button label="Not refunded" tone="secondary" onPress={notRefunded} />}
+      {e.refunded && <Button label="Not refunded" tone="aFill" onPress={notRefunded} />}
+      {others.length > 0 && <Button label={others.length === 1 ? 'Both mine' : 'All mine'} tone="aFill" onPress={allMine} />}
 
-      <PressCard onPress={remove} accessibilityLabel={manual ? 'Delete payment' : 'Remove from spending'} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-        <Text variant="body" color={c.danger}>
-          {manual ? 'Delete payment' : 'Remove from spending'}
-        </Text>
-      </PressCard>
-
+      <Menu open={more} onClose={() => setMore(false)} items={[{ label: manual ? 'Delete payment' : 'Remove from spending', ios: 'trash', android: 'delete', destructive: true, onPress: remove }]} />
       <CategoryPicker
         open={picking === 'category'}
         value={e.category}
@@ -271,6 +222,6 @@ export default function PaymentDetail() {
       />
       <SourcePicker open={picking === 'source'} value={e.source} onPick={(s) => updateExpense(e.id, { source: s })} onClose={() => setPicking(null)} />
       <DateDrawer open={picking === 'date'} title="When" value={e.date} min={new Date(Date.parse(today) - 365 * DAY).toISOString().slice(0, 10)} max={today} onPick={(d) => updateExpense(e.id, { date: d })} onClose={() => setPicking(null)} />
-    </ScrollView>
+    </BandPage>
   );
 }

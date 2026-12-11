@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { AaveScreen, ARow } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
@@ -18,7 +19,9 @@ import { planReminders } from '@/domain/reminder-plan';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { fonts, radius } from '@/theme/tokens';
+import { fonts, motion, radius } from '@/theme/tokens';
+
+const out = Easing.bezier(...motion.easing.out);
 
 const STOP_LABEL: Record<(typeof RULER)[number], string> = { 7: 'A week', 2: '2 days', 1: '1 day', 0: 'Day of' };
 const hours: { h: Reminder['hour']; label: string }[] = [
@@ -36,6 +39,19 @@ function Ruler({ days, onPick, logo }: { days: number; onPick: (d: Reminder['day
   const span = Math.max(0, w - HANDLE);
   const x = (i: number) => HANDLE / 2 + (span * i) / (RULER.length - 1);
   const TOP = 40;
+  // The bell and the violet run slide to a new stop (200ms ease-out); they land without sliding the first time. Reduced motion: they jump.
+  const reduce = useReducedMotion();
+  const shift = useSharedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!w || at < 0) return;
+    const to = (span * at) / (RULER.length - 1);
+    if (!placed.current || reduce) {
+      placed.current = true;
+      shift.set(to);
+    } else shift.set(withTiming(to, { duration: motion.base, easing: out }));
+  }, [at, span, w, reduce, shift]);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: shift.get() }] }));
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Remind me" onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: TOP + HANDLE + 24 }}>
       {w > 0 && (
@@ -46,7 +62,11 @@ function Ruler({ days, onPick, logo }: { days: number; onPick: (d: Reminder['day
             </View>
           )}
           <View style={{ position: 'absolute', top: TOP + HANDLE / 2 - 2, left: x(0), width: span, height: 4, borderRadius: 2, backgroundColor: c.aFill }} />
-          {at >= 0 && <View style={{ position: 'absolute', top: TOP + HANDLE / 2 - 2, left: x(at), width: x(RULER.length - 1) - x(at), height: 4, borderRadius: 2, backgroundColor: c.aViolet }} />}
+          {at >= 0 && (
+            <View pointerEvents="none" style={{ position: 'absolute', top: TOP + HANDLE / 2 - 2, left: x(0), width: span, height: 4, borderRadius: 2, overflow: 'hidden' }}>
+              <Animated.View style={[{ width: span, height: 4, borderRadius: 2, backgroundColor: c.aViolet }, slide]} />
+            </View>
+          )}
           {RULER.map((d, i) => {
             const on = i === at;
             return (
@@ -62,17 +82,16 @@ function Ruler({ days, onPick, logo }: { days: number; onPick: (d: Reminder['day
                 accessibilityLabel={d ? `${STOP_LABEL[d]} before` : 'On the day'}
                 style={{ position: 'absolute', top: TOP, left: x(i) - HANDLE / 2, width: HANDLE, alignItems: 'center' }}>
                 <View style={{ width: HANDLE, height: HANDLE, alignItems: 'center', justifyContent: 'center' }}>
-                  {on ? (
-                    <View style={{ width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, backgroundColor: c.aViolet, borderWidth: 4, borderColor: c.aCanvas, alignItems: 'center', justifyContent: 'center' }}>
-                      <Icon ios="bell.fill" android="notifications" size={18} color={c.aOnViolet} />
-                    </View>
-                  ) : (
-                    <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: i > at && at >= 0 ? c.aViolet : c.aBorder }} />
-                  )}
+                  <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: i > at && at >= 0 ? c.aViolet : c.aBorder }} />
                 </View>
               </Pressable>
             );
           })}
+          {at >= 0 && (
+            <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: TOP, left: 0, width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, backgroundColor: c.aViolet, borderWidth: 4, borderColor: c.aCanvas, alignItems: 'center', justifyContent: 'center' }, slide]}>
+              <Icon ios="bell.fill" android="notifications" size={18} color={c.aOnViolet} />
+            </Animated.View>
+          )}
           {RULER.map((d, i) => (
             <Text
               key={d}

@@ -38,7 +38,7 @@ export function EmptyState({
           {action && <Button label={action.label} onPress={action.onPress} />}
           {secondary && (
             <Pressable accessibilityRole="button" onPress={secondary.onPress} style={({ pressed }) => ({ height: 52, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-              <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
+              <Text variant="body" style={{ fontFamily: fonts.body }}>
                 {secondary.label}
               </Text>
             </Pressable>

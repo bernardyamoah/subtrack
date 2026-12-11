@@ -1,50 +1,19 @@
 import { router } from 'expo-router';
-import { PermissionsAndroid } from 'react-native';
+import { PermissionsAndroid, View } from 'react-native';
 
-import { CardStack, KeepCard, LogoStrip, Mark, Message, OnboardingStep, QuietLink, useStackColors } from '@/components/onboarding';
+import { Icon } from '@/components/icon';
+import { Text } from '@/components/text';
 import { markConnected, nextAfter, stepLabel } from '@/data/onboarding';
 import { format } from '@/domain/currency';
+import { ACaption, AStep, BandMessage, KeptRow } from '@/screens/onboarding-step';
+import { useTheme } from '@/theme/theme';
+import { radius } from '@/theme/tokens';
 
 // The sample texts are in cedis whatever the home currency: they are Ghanaian texts.
 const ghs = (n: number) => format(n, 'GHS');
 
-/** Who the texts come from: wallets first, then banks. Real logos. */
-// M2 (BRIEF.md › O, stack stories): the text is read. The three facts we keep are marked in reading order, each
-// landing on the ink card a beat later; then the rest of the text fades, because we leave it.
-const MARK = { amount: 280, shop: 400, time: 520, rest: 660 } as const;
-const KEEP_AT = { figure: 300, chips: [420, 540] };
-const SMS = 'Payment made for GHS 42.00 to BOLT. Current Balance: GHS 318.50. Fee charged: GHS 0.00.';
-
-function SmsRead({ fg }: { fg: string }) {
-  return (
-    <Message
-      brand="mtnmomo"
-      from="MTN MoMo"
-      when="08:10"
-      whenAt={MARK.time}
-      fg={fg}
-      text={SMS}
-      body={
-        <>
-          Payment made for{' '}
-          <Mark at={MARK.amount} fg={fg}>
-            GHS 42.00
-          </Mark>{' '}
-          to{' '}
-          <Mark at={MARK.shop} fg={fg}>
-            BOLT
-          </Mark>
-          .{' '}
-          <Mark at={MARK.rest} dim fg={fg}>
-            Current Balance: GHS 318.50. Fee charged: GHS 0.00.
-          </Mark>
-        </>
-      }
-    />
-  );
-}
-
-const senders = ['mtnmomo', 'telecelcash', 'atmoney', 'ecobank', 'gcb', 'stanbic', 'absa', 'fidelity', 'calbank'];
+const SMS = 'Payment made for GHS 42.00 to BOLT. Current Balance: GHS 318.00. Transaction ID: 77310492.';
+const sms = <BandMessage brand="mtnmomo" from="MTN MoMo" when="08:10" text={SMS} lines={2} />;
 
 /** Asks for READ_SMS on Android; elsewhere (web preview) it just continues with the sample inbox. */
 async function requestSms() {
@@ -60,46 +29,37 @@ export default function Permission() {
   return process.env.EXPO_OS === 'ios' ? <ShortcutIntro /> : <SmsPermission />;
 }
 
-/**
- * I02 Texts (iOS): the same stack, but the ink card is what the Shortcut sends over. Set up → the I03 pager;
- * skipped → the next source.
- */
-function ShortcutIntro() {
-  const colors = useStackColors();
+/** What we keep from the sample text: Bolt, when, the amount. */
+function Kept({ label }: { label: string }) {
   return (
-    <OnboardingStep
+    <>
+      <ACaption>{label}</ACaption>
+      <KeptRow name="Bolt" detail="Today 08:10 · MTN MoMo" amount={ghs(42)} a11y={`${label}: the amount, ${ghs(42)}, the shop, Bolt, and the time, today 08:10`} />
+    </>
+  );
+}
+
+/** I02 Texts (iOS): the same text, but what we keep is what the Shortcut sends over. Set up → the I03 pager. */
+function ShortcutIntro() {
+  return (
+    <AStep
       step={stepLabel('sms')}
       within={0.2}
       title="iPhone keeps texts private. A Shortcut sends payments here."
-      action="Set up Shortcut"
-      onAction={() => router.push('/onboarding/shortcut')}
-      secondary={<QuietLink label="Skip for now" onPress={() => router.push(nextAfter('sms'))} />}
-      hero={
-        <CardStack
-          staged
-          back={[
-            { tone: 'far', inset: 50, radius: 18 },
-            {
-              tone: 'near',
-              inset: 20,
-              radius: 22,
-              content: <SmsRead fg={colors.near.fg} />,
-            },
-          ]}
-          front={<KeepCard label="Sent by your Shortcut" figure={ghs(42)} chips={['Bolt', 'Today 08:10']} at={KEEP_AT} a11y={`Sent by your Shortcut: ${ghs(42)} to Bolt, today 08:10`} />}
-        />
-      }>
-      <LogoStrip label="Works with" slugs={senders} />
-    </OnboardingStep>
+      band={sms}
+      primary={{ label: 'Set up Shortcut', onPress: () => router.push('/onboarding/shortcut') }}
+      secondary={{ label: 'Skip for now', onPress: () => router.push(nextAfter('sms')) }}>
+      <Kept label="Sent by your Shortcut" />
+    </AStep>
   );
 }
 
 /**
- * K12 SMS permission (O04). The raw text on the grey card behind, all we keep from it on the ink card in front,
- * and a strip of the senders we read. Allowed: next source or the scan; denied: sms-denied.
+ * G04 SMS permission (O04). The raw text on the band, what we keep from it under it, and what we skip. Allowed:
+ * next source or the scan; denied: sms-denied.
  */
 function SmsPermission() {
-  const colors = useStackColors();
+  const { c } = useTheme();
   const allow = async () => {
     if (!(await requestSms())) return router.push('/onboarding/sms-denied');
     markConnected('sms');
@@ -107,28 +67,19 @@ function SmsPermission() {
   };
 
   return (
-    <OnboardingStep
+    <AStep
       step={stepLabel('sms')}
       title="Here’s exactly what we read."
-      action="Allow SMS access"
-      onAction={allow}
-      secondary={<QuietLink label="Not now" onPress={() => router.push(nextAfter('sms'))} />}
-      hero={
-        <CardStack
-          staged
-          back={[
-            { tone: 'far', inset: 50, radius: 18 },
-            {
-              tone: 'near',
-              inset: 20,
-              radius: 22,
-              content: <SmsRead fg={colors.near.fg} />,
-            },
-          ]}
-          front={<KeepCard figure={ghs(42)} chips={['Bolt', 'Today 08:10']} at={KEEP_AT} a11y={`All we keep: the amount, ${ghs(42)}, the shop, Bolt, and the time, today 08:10`} />}
-        />
-      }>
-      <LogoStrip label="Senders we read" slugs={senders} />
-    </OnboardingStep>
+      band={sms}
+      primary={{ label: 'Allow SMS access', onPress: allow }}
+      secondary={{ label: 'Not now', onPress: () => router.push(nextAfter('sms')) }}>
+      <Kept label="What we keep" />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14 }}>
+        <Icon ios="eye.slash" android="visibility_off" size={20} color={c.aText2} />
+        <Text variant="bodyRegular" color={c.aText2} style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
+          Personal chats and OTPs: skipped.
+        </Text>
+      </View>
+    </AStep>
   );
 }

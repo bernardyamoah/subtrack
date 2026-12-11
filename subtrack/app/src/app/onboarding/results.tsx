@@ -1,14 +1,16 @@
 import { screenPendingWithAi } from '@/data/ai-sort';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Animated, { Easing, FadeIn, useReducedMotion, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { askForReminders } from '@/data/phone-sync';
 import { BrandIcon } from '@/components/brand-icon';
+import { APill } from '@/components/aave';
 import { Button } from '@/components/button';
-import { bigFigure, CardStack, HeroChip, QuietLink, titleStyle } from '@/components/onboarding';
+import { CountUp } from '@/components/count-up';
 import { Mascot } from '@/components/mascot';
 import { Text } from '@/components/text';
 import { brandBySlug, brandForMerchant } from '@/data/brands';
@@ -17,59 +19,33 @@ import { useExpenses } from '@/data/spending';
 import { addScanResults } from '@/data/store';
 import { SUBSCRIPTIONS, titleCase, TO_SORT } from '@/domain/spending';
 import { cedi, monthlyEquivalent } from '@/domain/money';
-import type { Subscription } from '@/domain/types';
+import { LineButton } from '@/screens/onboarding-step';
+import { BAND_R, bandTitle } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { accent, layout, motion, radius, space } from '@/theme/tokens';
-
-// Results group by kind; the small categories share the last group.
-const groups: { title: string; cats: Subscription['category'][] }[] = [
-  { title: 'Streaming', cats: ['streaming'] },
-  { title: 'Internet and data', cats: ['internet'] },
-  { title: 'AI and work', cats: ['ai-work'] },
-  { title: 'Health, music and more', cats: ['health', 'music', 'cloud', 'other'] },
-];
+import { fonts, layout, motion, radius, space } from '@/theme/tokens';
 
 const out = Easing.bezier(...motion.easing.out);
 
-/** The last group names only what it holds: "Health and music" when that's all, else "Health and more" (O08). */
-const titleFor = (title: string, items: Subscription[]) =>
-  title.startsWith('Health') ? (items.every((s) => s.category === 'health' || s.category === 'music') ? 'Health and music' : 'Health and more') : title;
-
 const popular = ['netflix', 'spotify', 'youtube', 'chatgpt', 'icloud', 'dstv'];
 
-/** Up to three of a group's logos, overlapping left to right (the last on top), each ringed in the row's surface so they separate. */
-function Logos({ slugs }: { slugs: { slug: string; label: string }[] }) {
-  const { c } = useTheme();
-  const top = slugs.slice(0, 3);
-  return (
-    <View style={{ width: 72, height: 40, flexDirection: 'row' }}>
-      {top.map((s, i) => (
-        <View key={s.slug + i} style={{ marginLeft: i ? -22 : 0, borderRadius: 12, borderWidth: 2, borderColor: c.surface, borderCurve: 'continuous' }}>
-          <BrandIcon slug={s.slug} label={s.label} size={36} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** The five still confetti pieces round the stack's top (DESIGN.md › Confetti; O08). Decoration only. */
+/** The five still confetti pieces round the band's figure (DESIGN.md › Confetti; O08), in Aave's violet. Decoration only. */
 function StillConfetti() {
   const { c } = useTheme();
   const piece = (style: object, key: string) => <View key={key} style={[{ position: 'absolute' }, style]} />;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {piece({ left: 58, top: 22, width: 5, height: 16, borderRadius: 2.5, backgroundColor: c.ink, transform: [{ rotate: '25deg' }] }, 'a')}
-      {piece({ left: 20, top: 56, width: 14, height: 10, borderRadius: 3, backgroundColor: accent.sun, transform: [{ rotate: '-18deg' }] }, 'b')}
-      {piece({ right: 52, top: 30, width: 10, height: 10, borderRadius: 3, backgroundColor: c.inkFaint, transform: [{ rotate: '14deg' }] }, 'c')}
-      {piece({ right: 44, top: 58, width: 8, height: 8, borderRadius: 4, backgroundColor: accent.sun }, 'd')}
-      {piece({ right: 6, top: 90, width: 5, height: 16, borderRadius: 2.5, backgroundColor: accent.sun, transform: [{ rotate: '-35deg' }] }, 'e')}
+    <View pointerEvents="none" style={{ position: 'absolute', right: 0, top: 0, width: 200, height: 120 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {piece({ left: 58, top: 22, width: 5, height: 16, borderRadius: 2.5, backgroundColor: c.aBandText2, transform: [{ rotate: '25deg' }] }, 'a')}
+      {piece({ left: 20, top: 56, width: 14, height: 10, borderRadius: 3, backgroundColor: c.aViolet, transform: [{ rotate: '-18deg' }] }, 'b')}
+      {piece({ right: 52, top: 30, width: 10, height: 10, borderRadius: 3, backgroundColor: c.aBandFill, transform: [{ rotate: '14deg' }] }, 'c')}
+      {piece({ right: 44, top: 58, width: 8, height: 8, borderRadius: 4, backgroundColor: c.aViolet }, 'd')}
+      {piece({ right: 6, top: 90, width: 5, height: 16, borderRadius: 2.5, backgroundColor: c.aViolet, transform: [{ rotate: '-35deg' }] }, 'e')}
     </View>
   );
 }
 
 /** Nothing found: the searching mascot, then the fastest ways forward. Kept sparse on purpose. */
 function Empty() {
-  const { c } = useTheme();
+  const { c, mode } = useTheme();
   const insets = useSafeAreaInsets();
   const leave = () => {
     finishOnboarding();
@@ -82,10 +58,12 @@ function Empty() {
 
   return (
     <View style={{ flex: 1 }}>
+      {/* No band here: the status bar follows the canvas. */}
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: insets.top + 24, paddingHorizontal: space.gutter, paddingBottom: 170, gap: 24 }}>
         <Animated.View entering={FadeIn.duration(motion.base)} style={{ alignItems: 'center', gap: 20 }}>
           <Mascot state="searching" size="lg" />
-          <Text accessibilityRole="header" style={[titleStyle, { textAlign: 'center' }]}>
+          <Text accessibilityRole="header" color={c.aText} style={[bandTitle, { textAlign: 'center' }]}>
             No subscriptions found yet
           </Text>
         </Animated.View>
@@ -100,27 +78,26 @@ function Empty() {
                 accessibilityRole="button"
                 accessibilityLabel={`Add ${b?.name ?? slug}`}
                 hitSlop={{ top: 4, bottom: 4 }}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.fill : c.surface })}>
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: radius.pill, backgroundColor: c.aSurface, opacity: pressed ? 0.7 : 1 })}>
                 <BrandIcon slug={slug} size={28} />
-                <Text variant="body">{name}</Text>
+                <Text variant="body" color={c.aText}>
+                  {name}
+                </Text>
               </Pressable>
             );
           })}
         </View>
       </ScrollView>
-      <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 24, gap: 4, alignItems: 'center' }}>
-        <View style={{ alignSelf: 'stretch' }}>
-          <Button
-            label="Add one yourself"
-            onPress={() => {
-              leave();
-              router.push('/new/brand');
-            }}
-          />
-        </View>
-        <Pressable accessibilityRole="button" onPress={() => router.replace('/onboarding/permission')} style={{ minHeight: 48, minWidth: 160, alignItems: 'center', justifyContent: 'center' }}>
-          <Text variant="body">{process.env.EXPO_OS === 'ios' ? 'Set up Shortcut' : 'Allow access to texts'}</Text>
-        </Pressable>
+      <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 24, gap: 10 }}>
+        <Button
+          tone="aInk"
+          label="Add one yourself"
+          onPress={() => {
+            leave();
+            router.push('/new/brand');
+          }}
+        />
+        <LineButton label={process.env.EXPO_OS === 'ios' ? 'Set up Shortcut' : 'Allow access to texts'} onPress={() => router.replace('/onboarding/permission')} />
       </View>
     </View>
   );
@@ -136,6 +113,7 @@ export default function Results() {
   const found = scan.found;
   const subs = found.map((f) => f.sub);
   const total = subs.reduce((n, s) => n + monthlyEquivalent(s), 0);
+  const [all, setAll] = useState(false);
 
   const toCheck = scan.review.length;
   // Everything else the scan read went into the spending log. The plans found here (and the
@@ -150,12 +128,12 @@ export default function Results() {
   }, [expenses, scan]);
   if (!found.length && !toCheck) return <Empty />;
 
-  // The first-run payoff: the card fades in, then the groups land one after another (60ms apart),
-  // rising 8px from 0.96 with opacity, 240ms ease-out. Reduced motion: opacity only.
-  const shown = groups.map((g) => ({ g, items: subs.filter((s) => g.cats.includes(s.category)) })).filter((x) => x.items.length);
-  const groupIn = (i: number) => () => {
+  // The first-run payoff: the band's figure fades in, then the rows land one after another (60ms apart), rising
+  // 8px from 0.96 with opacity, 240ms ease-out. Reduced motion: opacity only.
+  const listed = all ? subs : subs.slice(0, 4);
+  const rowIn = (i: number) => () => {
     'worklet';
-    const wait = 160 + i * 60;
+    const wait = 160 + Math.min(i, 6) * 60;
     return {
       initialValues: { opacity: 0, transform: [{ translateY: reduce ? 0 : 8 }, { scale: reduce ? 1 : 0.96 }] },
       animations: {
@@ -185,83 +163,93 @@ export default function Results() {
     askForReminders();
   };
 
+  const n = subs.length;
+  const small = { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, letterSpacing: 0 } as const;
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 24, paddingHorizontal: space.gutter, paddingBottom: 24, gap: space.section, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-        {/* O08: the stack holds the total; five still confetti pieces round its top. */}
-        <Animated.View entering={FadeIn.duration(motion.base)} style={{ paddingTop: 72 }}>
+      <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }}>
+        {/* G10: the band holds the count and what it costs; five still confetti pieces round it. */}
+        <View style={{ backgroundColor: c.aBand, borderBottomLeftRadius: BAND_R, borderBottomRightRadius: BAND_R, borderCurve: 'continuous', paddingTop: insets.top + 32, paddingBottom: 28, paddingHorizontal: space.gutter + 4 }}>
           <StillConfetti />
-          <CardStack
-            back={[
-              { tone: 'far', inset: 60, radius: 18 },
-              { tone: 'near', inset: 33, radius: 22, tab: 22 },
-            ]}
-            front={
-              <>
-                <View style={{ gap: 4 }} accessible accessibilityLabel={found.length ? `Found ${subs.length} subscription${subs.length === 1 ? '' : 's'}, ${cedi(total)} a month` : `${toCheck} to check`}>
-                  {found.length ? (
-                    <Text variant="caption" color={c.heroSoft}>
-                      {/* iOS reads only Gmail here (BRIEF.md › I05); plans paid by MoMo arrive later as texts come in. */}
-                      {process.env.EXPO_OS === 'ios' ? `Found ${subs.length} in Gmail` : `Found ${subs.length} subscription${subs.length === 1 ? '' : 's'}`}
-                    </Text>
-                  ) : null}
-                  <Text color={c.heroInk} style={bigFigure}>
-                    {found.length ? cedi(total) : `${toCheck} to check`}
-                  </Text>
-                </View>
-                {found.length > 0 && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 }}>
-                    <Text variant="body" color={c.heroSoft}>
-                      a month
-                    </Text>
-                    {toCheck > 0 && <HeroChip tone="sun" label={`${toCheck} to check`} />}
-                  </View>
-                )}
-              </>
-            }
-          />
-        </Animated.View>
+          <Animated.View entering={FadeIn.duration(motion.base)} style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', gap: 6 }}>
+            <View accessible accessibilityLabel={found.length ? `Found ${n} plan${n === 1 ? '' : 's'}, ${cedi(total)} a month, ${cedi(total * 12)} a year` : `${toCheck} to check`} style={{ gap: 2 }}>
+              <Text variant="bodyRegular" color={c.aBandText2}>
+                {/* iOS reads only Gmail here (BRIEF.md › I05); plans paid by MoMo arrive later as texts come in. */}
+                {found.length ? (process.env.EXPO_OS === 'ios' ? 'We found in Gmail' : 'We found') : 'Waiting for you'}
+              </Text>
+              <Text color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 56, lineHeight: 62, letterSpacing: -2.8 }}>
+                {found.length ? `${n} plan${n === 1 ? '' : 's'}` : `${toCheck} to check`}
+              </Text>
+            </View>
+            {found.length > 0 && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <CountUp value={total} color={c.aViolet} style={small} />
+                <Text color={c.aViolet} style={small}>
+                  {' a month · '}
+                </Text>
+                <CountUp value={total * 12} color={c.aViolet} style={small} />
+                <Text color={c.aViolet} style={small}>
+                  {' a year'}
+                </Text>
+              </View>
+            )}
+            {found.length > 0 && toCheck > 0 && (
+              <View style={{ flexDirection: 'row', paddingTop: 8 }}>
+                <APill label={`${toCheck} to check`} bg={c.aViolet} fg={c.aOnViolet} />
+              </View>
+            )}
+          </Animated.View>
+        </View>
 
-        {shown.length > 0 && (
-          <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-            {shown.map(({ g, items }, i) => {
-              const sum = items.reduce((n, s) => n + monthlyEquivalent(s), 0);
-              const names = items.map((s) => s.name).join(', ');
-              return (
-                <Animated.View key={g.title} entering={groupIn(i)}>
+        <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: space.gutter, paddingTop: 24, gap: 12 }}>
+          {listed.length > 0 && (
+            <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+              {listed.map((s, i) => (
+                <Animated.View key={s.id} entering={rowIn(i)}>
                   <View
                     accessible
-                    accessibilityLabel={`${titleFor(g.title, items)}: ${names}. ${cedi(sum)} a month`}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
-                    <Logos slugs={items.map((s) => ({ slug: s.brand, label: s.name }))} />
+                    accessibilityLabel={`${s.name}, ${s.sourceLabel}. ${cedi(s.amount)} ${s.cycle}`}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 16, minHeight: 72, paddingVertical: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
+                    <BrandIcon slug={s.brand} label={s.name} size={44} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <Text variant="body" numberOfLines={1}>
-                        {titleFor(g.title, items)}
+                      <Text variant="body" color={c.aText} style={{ fontSize: 16, lineHeight: 22 }} numberOfLines={1}>
+                        {s.name}
                       </Text>
-                      <Text variant="caption" soft numberOfLines={1}>
-                        {names}
+                      <Text variant="caption" color={c.aText2} numberOfLines={1}>
+                        {s.sourceLabel}
                       </Text>
                     </View>
-                    <Text variant="body">{cedi(sum)}</Text>
+                    <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                      <Text variant="body" color={c.aText} style={{ fontSize: 16, lineHeight: 22 }}>
+                        {cedi(s.amount)}
+                      </Text>
+                      <Text variant="caption" color={c.aText2}>
+                        {s.cycle[0].toUpperCase() + s.cycle.slice(1)}
+                      </Text>
+                    </View>
                   </View>
                 </Animated.View>
-              );
-            })}
-          </View>
-        )}
-
-        {found.length > 0 && others > 0 && (
-          // The rest of what the scan read: not the headline here, just where it went.
-          <Text variant="caption" soft style={{ paddingHorizontal: 4 }}>
-            Plus {others} other payment{others === 1 ? '' : 's'} in your spending{toSort ? `, ${toSort} to sort` : ''}
-          </Text>
-        )}
-      </ScrollView>
-      <View style={{ paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + (found.length > 0 && toCheck > 0 ? 12 : 24), gap: 4, alignItems: 'center', width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-        <View style={{ alignSelf: 'stretch' }}>
-          <Button label={found.length ? 'See my subscriptions' : 'Review them now'} onPress={() => done(!found.length)} />
+              ))}
+            </View>
+          )}
+          {!all && subs.length > listed.length && (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Show ${subs.length - listed.length} more`} onPress={() => setAll(true)} style={({ pressed }) => ({ minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+              <Text variant="bodyRegular" color={c.aText2} style={{ fontSize: 14 }}>
+                + {subs.length - listed.length} more
+              </Text>
+            </Pressable>
+          )}
+          {found.length > 0 && others > 0 && (
+            // The rest of what the scan read: not the headline here, just where it went.
+            <Text variant="caption" color={c.aText3} style={{ paddingHorizontal: 4, textAlign: 'center' }}>
+              Plus {others} other payment{others === 1 ? '' : 's'} in your spending{toSort ? `, ${toSort} to sort` : ''}
+            </Text>
+          )}
         </View>
-        {found.length > 0 && toCheck > 0 && <QuietLink label={`Review the ${toCheck} now`} onPress={() => done(true)} />}
+      </ScrollView>
+      <View style={{ paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, gap: 10, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+        <Button tone="aInk" label={found.length ? 'See my subscriptions' : 'Review them now'} onPress={() => done(!found.length)} />
+        {found.length > 0 && toCheck > 0 && <LineButton label={`Review the ${toCheck} now`} onPress={() => done(true)} />}
       </View>
     </View>
   );

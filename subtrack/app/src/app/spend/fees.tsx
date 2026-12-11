@@ -1,12 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 
-import { ScreenHeader } from '@/components/header';
 import { BrandIcon } from '@/components/brand-icon';
 import { paidFrom } from '@/components/expense-row';
-import { InkCard, InkFigure, Section } from '@/components/ink';
 import { Text } from '@/components/text';
 import { useAmountsHidden } from '@/data/privacy';
 import { useExpenses } from '@/data/spending';
@@ -15,9 +12,9 @@ import { cedi } from '@/domain/money';
 import { FEE_LABEL, feeKinds } from '@/domain/safe';
 import { FEES, inMonth, monthOf, total } from '@/domain/spending';
 import { monthName } from '@/domain/today';
-import { goBack } from '@/navigation/go-back';
+import { Band, BandPage, Heading, StatTile } from '@/screens/band';
+import { figure, group } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { layout, radius, space } from '@/theme/tokens';
 
 const prevMonth = (key: string, n: number) => {
   const d = new Date(key + '-01T00:00:00Z');
@@ -26,15 +23,15 @@ const prevMonth = (key: string, n: number) => {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * 35 Fees (K53): what moving money cost this month, on the ink card with its share of all
- * spending. Then by kind (E-levy, transfer fees, bank charges), by account, and the months before.
+ * 35 Fees (E08): what moving money cost this month on the band, with the year so far, its share of all spending and
+ * the split by kind (E-levy, transfer fees, bank charges). Then by account, and the months before.
  */
 export default function Fees() {
+  'use no memo';
   const { month: m } = useLocalSearchParams<{ month?: string }>();
   const today = useToday();
   const month = m ?? monthOf(today);
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
   useAmountsHidden();
   const expenses = useExpenses();
   const fees = useMemo(() => expenses.filter((e) => e.category === FEES), [expenses]);
@@ -45,58 +42,74 @@ export default function Fees() {
   const year = total(fees.filter((e) => e.date.slice(0, 4) === month.slice(0, 4)));
   const kinds = feeKinds(list);
   const accounts = [...list.reduce((acc, e) => acc.set(e.source, (acc.get(e.source) ?? 0) + e.amount), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
-  // The months before this one, newest first (this month is the figure on the card).
+  // The months before this one, newest first (this month is the figure on the band).
   const earlier = Array.from({ length: 5 }, (_, k) => prevMonth(month, k + 1)).map((k) => ({ key: k, value: total(inMonth(fees, k)) }));
 
   const rows = (items: { key: string; lead?: ReactNode; label: string; sub?: string; value: number }[]) => (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+    <View style={[group(c), { paddingHorizontal: 16 }]}>
       {items.map((r, i) => (
-        <View key={r.key} accessibilityLabel={`${r.label}${r.sub ? `, ${r.sub}` : ''}: ${cedi(r.value)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: r.lead || r.sub ? 12 : 10, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
+        <View key={r.key} accessible accessibilityLabel={`${r.label}${r.sub ? `, ${r.sub}` : ''}: ${cedi(r.value)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: r.lead || r.sub ? 12 : 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
           {r.lead}
           <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="body">{r.label}</Text>
+            <Text variant="body" color={c.aText}>
+              {r.label}
+            </Text>
             {r.sub ? (
-              <Text variant="caption" soft>
+              <Text variant="caption" color={c.aText2}>
                 {r.sub}
               </Text>
             ) : null}
           </View>
-          <Text variant="label">{cedi(r.value)}</Text>
+          <Text variant="body" color={c.aText}>
+            {cedi(r.value)}
+          </Text>
         </View>
       ))}
     </View>
   );
 
+  const band = (
+    <Band>
+      <View style={{ gap: 4 }}>
+        <Text variant="bodyRegular" color={c.aBandText2} accessibilityRole="header" style={{ fontSize: 14, lineHeight: 18 }}>
+          Fees and E-levy in {monthName(month, 'long')}
+        </Text>
+        <Text color={c.aBandText} numberOfLines={1} style={figure(cedi(sum))}>
+          {cedi(sum)}
+        </Text>
+        <Text variant="body" color={c.aViolet} style={{ fontSize: 14, lineHeight: 18 }}>
+          {cedi(year)} so far in {month.slice(0, 4)}
+        </Text>
+      </View>
+      {/* By kind, three to a row. */}
+      {[0, 3].map((at) =>
+        kinds.length > at ? (
+          <View key={at} style={{ flexDirection: 'row', gap: 8 }}>
+            {kinds.slice(at, at + 3).map((k) => (
+              <StatTile key={k.kind} onBand label={`${FEE_LABEL[k.kind]} · ${k.kind === 'bank' ? count(k.count, 'charge', 'charges') : count(k.count, 'payment', 'payments')}`} value={cedi(k.amount)} />
+            ))}
+          </View>
+        ) : null,
+      )}
+      <Text variant="caption" color={c.aBandText2}>
+        {count(list.length, 'payment', 'payments')}
+        {share > 0 ? ` · ${share < 10 ? share.toFixed(1) : Math.round(share)}% of spending` : ''}
+      </Text>
+    </Band>
+  );
+
   return (
-    <ScrollView style={{ backgroundColor: c.canvas }} contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: space.section }}>
-      <ScreenHeader title="Fees" onBack={() => goBack()} />
-
-      <InkCard>
-        <InkFigure label={`Fees in ${monthName(month, 'long')}`} value={cedi(sum)} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <Text variant="caption" color={c.heroSoft}>
-            {count(list.length, 'payment', 'payments')}
-          </Text>
-          {share > 0 && (
-            <Text variant="label" color={c.heroInk}>
-              {share < 10 ? share.toFixed(1) : Math.round(share)}% of spending
-            </Text>
-          )}
-        </View>
-      </InkCard>
-
-      {kinds.length > 0 && (
-        <Section title="By kind">{rows(kinds.map((k) => ({ key: k.kind, label: FEE_LABEL[k.kind], sub: k.kind === 'bank' ? count(k.count, 'charge', 'charges') : count(k.count, 'payment', 'payments'), value: k.amount })))}</Section>
-      )}
+    <BandPage band={band}>
       {accounts.length > 0 && (
-        <Section title="By account">
+        <View style={{ gap: 12 }}>
+          <Heading title="By account" />
           {rows(accounts.map(([s, v]) => ({ key: s, lead: <BrandIcon slug={s} label={paidFrom(s as never)} size={36} />, label: paidFrom(s as never), value: Math.round(v * 100) / 100 })))}
-        </Section>
+        </View>
       )}
-      {/* The year so far sits on the heading, once. */}
-      <Section title="Earlier months" right={`${cedi(year)} in ${month.slice(0, 4)}`}>
+      <View style={{ gap: 12 }}>
+        <Heading title="Earlier months" />
         {rows(earlier.map((x) => ({ key: x.key, label: monthName(x.key, 'long'), value: x.value })))}
-      </Section>
-    </ScrollView>
+      </View>
+    </BandPage>
   );
 }

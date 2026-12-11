@@ -13,13 +13,13 @@ import { fonts, radius } from '@/theme/tokens';
 export function ReadBox({ read, items, children, title }: { read: boolean; items: string[]; children?: ReactNode; title?: string }) {
   const { c } = useTheme();
   return (
-    <View style={{ padding: 16, gap: 12, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
-      <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
+    <View style={{ padding: 16, gap: 12, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aSurface }}>
+      <Text variant="body" style={{ fontFamily: fonts.body }}>
         {title ?? (read ? 'We read' : 'We never read')}
       </Text>
       {items.map((t) => (
         <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Icon ios={read ? 'checkmark.circle' : 'xmark.circle'} android={read ? 'check_circle' : 'cancel'} size={18} color={read ? c.success : c.danger} />
+          <Icon ios={read ? 'checkmark.circle' : 'xmark.circle'} android={read ? 'check_circle' : 'cancel'} size={18} color={read ? c.aSuccess : c.aDanger} />
           <Text variant="caption" style={{ flex: 1 }}>
             {t}
           </Text>

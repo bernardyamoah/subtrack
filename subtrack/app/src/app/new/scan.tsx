@@ -6,18 +6,20 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { brands } from '@/data/brands';
 import { parseReceipt, rowsFromLines } from '@/domain/receipt-parser';
-import { accent, motion, palette, radius } from '@/theme/tokens';
+import { fonts, motion, palette, radius } from '@/theme/tokens';
 import { goBack } from '@/navigation/go-back';
 
-// The camera stays dark in both themes, like every camera app: it always takes the dark Ink palette.
+// The camera stays dark in both themes, like every camera app: it always takes the dark Aave palette.
 const K = palette.dark;
-/** The off-white of the receipt and the shutter. */
-const PAPER = K.ink;
+const L = palette.light;
+/** The shutter's white. */
+const PAPER = K.aText;
 
 /** Static receipt shown when the camera isn't available (web preview, permission denied). */
 function SampleReceipt() {
@@ -25,30 +27,30 @@ function SampleReceipt() {
     ['Total charged', 'GHS 85.00'],
     ['Billing date', '21 Nov 2026'],
     ['Next billing', '21 Nov 2027'],
-    ['Visa •• 4471', ''],
+    ['Card', 'Visa •• 4471'],
   ];
   return (
-    <View style={{ width: 220, padding: 16, gap: 8, borderRadius: radius.md - 4, backgroundColor: PAPER }}>
-      <Text variant="heading" color={accent.onSun}>
+    <View style={{ width: 300, maxWidth: '100%', padding: 24, gap: 12, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1.5, borderColor: K.aViolet, backgroundColor: L.aSurface }}>
+      <Text color={L.aText} style={{ fontFamily: fonts.body, fontSize: 17, lineHeight: 22, marginBottom: 4 }}>
         Super Duolingo
       </Text>
       {rows.map(([l, v]) => (
-        <View key={l} style={{ flexDirection: 'row', gap: 10 }}>
-          <Text variant="caption" color={accent.onSun}>
+        <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+          <Text color={L.aText2} style={mono}>
             {l}
           </Text>
-          {v ? (
-            <Text variant="caption" color={accent.onSun}>
-              {v}
-            </Text>
-          ) : null}
+          <Text color={L.aText} style={mono}>
+            {v}
+          </Text>
         </View>
       ))}
     </View>
   );
 }
 
-/** K24 Receipt scanner: dark chrome around a rounded viewfinder; the gallery tile and the shutter under it. */
+const mono = { fontFamily: fonts.monoRegular, fontSize: 13, lineHeight: 18 };
+
+/** Receipt scanner: dark in both themes, plain glyphs on top, the viewfinder, then the gallery tile and the shutter. */
 export default function Scanner() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
@@ -88,34 +90,36 @@ export default function Scanner() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: K.canvas, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, paddingHorizontal: 20, gap: 24 }} accessibilityLabel="Scan a receipt">
+    <View style={{ flex: 1, backgroundColor: K.aCanvas, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, paddingHorizontal: 20, gap: 24 }} accessibilityLabel="Scan a receipt">
+      <StatusBar style="light" />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack()} style={styles.chromeBtn}>
-          <Icon ios="xmark" android="close" size={20} color={K.ink} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack()} style={styles.barBtn}>
+          <Icon ios="xmark" android="close" size={24} color={K.aText} />
         </Pressable>
-        <Pressable accessibilityRole="switch" accessibilityState={{ checked: flash }} accessibilityLabel="Flash" onPress={() => setFlash((f) => !f)} style={styles.chromeBtn}>
-          <Icon ios={flash ? 'bolt.fill' : 'bolt'} android={flash ? 'flash_on' : 'flash_off'} size={20} color={K.ink} />
+        <Pressable accessibilityRole="switch" accessibilityState={{ checked: flash }} accessibilityLabel="Flash" onPress={() => setFlash((f) => !f)} style={styles.barBtn}>
+          <Icon ios={flash ? 'bolt.fill' : 'bolt'} android={flash ? 'flash_on' : 'flash_off'} size={24} color={flash ? K.aViolet : K.aText} />
         </Pressable>
       </View>
 
-      <View style={{ flex: 1, borderRadius: radius.xl, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: K.surface, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+      <View style={{ flex: 1, borderRadius: radius.xl, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: K.aCanvas, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
         {live && <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={flash} />}
         {live ? <View style={{ height: 140 }} /> : <SampleReceipt />}
-        {/* Hold steady, then the sun pill while the photo is read. */}
+        {/* Hold steady, then the violet pill while the photo is read. */}
         <Animated.View
           key={reading ? 'reading' : 'steady'}
           entering={FadeIn.duration(motion.base)}
           accessibilityLiveRegion="polite"
-          style={{ height: 32, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: reading ? accent.sun : K.heroFill }}>
-          <Text variant="label" color={reading ? accent.onSun : K.heroInk}>
+          style={{ height: 36, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: reading ? K.aViolet : K.aBandFill }}>
+          {reading && <Icon ios="checkmark" android="check" size={16} color={K.aOnViolet} />}
+          <Text variant="body" color={reading ? K.aOnViolet : K.aText}>
             {reading ? 'Got it. Reading the receipt' : 'Hold steady'}
           </Text>
         </Animated.View>
       </View>
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Choose from gallery" accessibilityState={{ disabled: reading }} disabled={reading} onPress={pickScreenshot} style={styles.chromeBtn}>
-          <Icon ios="photo" android="image" size={20} color={K.ink} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Choose from gallery" accessibilityState={{ disabled: reading }} disabled={reading} onPress={pickScreenshot} style={styles.tile}>
+          <Icon ios="photo" android="image" size={22} color={K.aText} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -133,5 +137,6 @@ export default function Scanner() {
 }
 
 const styles = StyleSheet.create({
-  chromeBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: K.heroFill, alignItems: 'center', justifyContent: 'center' },
+  barBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 48, height: 48, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: K.aBandFill, alignItems: 'center', justifyContent: 'center' },
 });

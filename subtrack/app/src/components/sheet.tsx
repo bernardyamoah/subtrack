@@ -46,7 +46,7 @@ export function Sheet({
   onDismiss?: () => void;
 }) {
   const { c } = useTheme();
-  const float = useFloat();
+  const float = useFloat(c.aHairline);
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
   const reduce = useReducedMotion();
@@ -107,7 +107,7 @@ export function Sheet({
               alignSelf: 'center',
               maxHeight: '94%',
               height: tall ? '88%' : undefined,
-              backgroundColor: c.surface,
+              backgroundColor: c.aRaised,
               borderTopLeftRadius: radius.lg,
               borderTopRightRadius: radius.lg,
               borderCurve: 'continuous',
@@ -119,7 +119,7 @@ export function Sheet({
           ]}>
           <GestureDetector gesture={drag}>
             <View style={{ paddingTop: 8, paddingBottom: title ? 4 : 8, alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: c.fill }} />
+              <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: c.aFill }} />
               {title && (
                 <Text variant="heading" accessibilityRole="header">
                   {title}

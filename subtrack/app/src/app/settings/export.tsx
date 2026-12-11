@@ -1,5 +1,6 @@
 import { useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, Share, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AaveScreen } from '@/components/aave';
 import { EmptyState } from '@/components/empty-state';
@@ -23,7 +24,7 @@ import { inMonth, monthOf } from '@/domain/spending';
 import { haptic } from '@/lib/haptics';
 import { download, saveReceipts, shareReceipt, shareReceipts } from '@/lib/share-receipt';
 import { useTheme } from '@/theme/theme';
-import { fonts, radius } from '@/theme/tokens';
+import { fonts, motion, radius } from '@/theme/tokens';
 
 type Format = 'CSV' | 'JSON' | 'Receipt';
 type Kind = 'Plans' | 'Spending' | 'Each plan';
@@ -239,7 +240,8 @@ function FileCard({ file, body, format }: { file: string; body: string; format: 
         </Text>
       </View>
       {receipt ? null : (
-        <View accessibilityLabel={`First lines of ${file}`} style={{ padding: 12, gap: 6 }}>
+        // A new format or range fades its lines in (150ms) rather than swapping them.
+        <Animated.View key={`${format}-${file}`} entering={FadeIn.duration(motion.fast)} accessibilityLabel={`First lines of ${file}`} style={{ padding: 12, gap: 6 }}>
           {rows.map((l) =>
             format === 'CSV' ? (
               <View key={l.at} style={{ flexDirection: 'row', gap: 8 }}>
@@ -255,7 +257,7 @@ function FileCard({ file, body, format }: { file: string; body: string; format: 
               </Text>
             ),
           )}
-        </View>
+        </Animated.View>
       )}
     </View>
   );
@@ -297,7 +299,7 @@ export default function Export() {
         if (done) showToast(done);
       } else if (await deliverText(file, body, format === 'CSV' ? 'text/csv' : 'application/json')) showToast(`Exported ${subs.length} plans · ${payments} payments`);
     } catch {
-      showToast("Couldn't make the file. Try again.", { tone: 'deleted' });
+      showToast("Couldn't make the file. Try again.", { tone: 'error' });
     } finally {
       setBusy(false);
     }

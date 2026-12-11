@@ -16,7 +16,7 @@ function List({ value, onPick, onClose }: { value: Source; onPick: (s: Source) =
   const { c } = useTheme();
   const { close } = useSheet();
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: c.hairline, overflow: 'hidden' }}>
+    <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: c.aHairline, overflow: 'hidden' }}>
       {options.map((o, i) => {
         const on = o.id === value;
         return (
@@ -31,13 +31,13 @@ function List({ value, onPick, onClose }: { value: Source; onPick: (s: Source) =
                 onPick(o.id);
               });
             }}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline, backgroundColor: pressed ? c.aFill : 'transparent' })}>
             <Text variant="body" style={{ flex: 1 }}>
               {o.label}
             </Text>
             {on && (
-              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon ios="checkmark" android="check" size={14} color={c.canvas} />
+              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.aInk, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon ios="checkmark" android="check" size={14} color={c.aOnInk} />
               </View>
             )}
           </Pressable>

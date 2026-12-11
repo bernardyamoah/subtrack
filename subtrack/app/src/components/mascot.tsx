@@ -5,7 +5,6 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { useTheme } from '@/theme/theme';
-import { accent } from '@/theme/tokens';
 
 /**
  * "Stack", the app icon's stack with a face (DESIGN.md › Mascot and sprites). One pose per mood:
@@ -46,7 +45,8 @@ const tones: Record<'light' | 'dark', Tone> = {
 };
 const FACE = '#F5F5F2';
 const TRACK = '#4A4A4F';
-const SUN = accent.sun;
+// The Aave violet (aViolet), the mark's bar colour, where the Ink mascot had the yellow sun.
+const SUN = '#998EFF';
 
 // ── The entrance: one clock, every part reads its own rows from it ───────────────────────────────
 const OUT = Easing.bezierFn(0.23, 1, 0.32, 1);

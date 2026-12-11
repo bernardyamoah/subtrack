@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, Text as RNText, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandIcon } from '@/components/brand-icon';
+import { ARow, AHeading } from '@/components/aave';
 import { Button } from '@/components/button';
 import { ChipRow } from '@/components/chip-row';
-import { ScreenHeader } from '@/components/header';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { categoryLabels } from '@/data/categories';
@@ -18,6 +18,7 @@ import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, motion, radius, space } from '@/theme/tokens';
+import { BarIcon, Group, Pill, Pinned } from '@/screens/band';
 
 type Brand = (typeof brands)[number];
 
@@ -34,11 +35,12 @@ const filters: { id: string; label: string; match: (b: Brand) => boolean }[] = [
   { id: 'local', label: 'Africa and local', match: (b) => !!b.local },
 ];
 
+
 /**
- * M21 Pick a service: a large title, a pill search, category pills, and the services as a grid of app icons (60 px
- * logos, the name under each, no box); the picked one gets an ink ring and a check. "Add your own" for anything
- * not listed. Searching (M21s, M21n) turns the screen into results: Best match, Also, then always "Add “…” as a new
- * service"; nothing found, "Add “…”" comes first with "Did you mean" under it. A result goes straight on to
+ * Pick a service (Aave): the question as the title, a pill search, category tabs on a hairline, and the services as
+ * a three-up grid of tiles (logo, name, category); the picked one turns violet. "Add your own" sits beside Next.
+ * Searching turns the screen into results: the count, then one group (best match first) with "Add “…” as a new
+ * service" last; nothing found, a card to add it yourself with "Did you mean" under it. A result goes straight on to
  * Details; the search key takes the best match.
  */
 export default function PickBrand() {
@@ -50,9 +52,9 @@ export default function PickBrand() {
   const [filter, setFilter] = useState('popular');
   const [focused, setFocused] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  // Four icons a row inside the gutters (the page stops growing at layout.maxWidth).
+  // Three tiles a row inside the gutters (the page stops growing at layout.maxWidth).
   const { width } = useWindowDimensions();
-  const cell = Math.floor((Math.min(width, layout.maxWidth) - space.gutter * 2) / 4);
+  const cell = Math.floor((Math.min(width, layout.maxWidth) - space.gutter * 2 - 16) / 3);
 
   const typed = query.trim();
   const searching = focused || !!typed;
@@ -73,8 +75,22 @@ export default function PickBrand() {
 
   const search = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingLeft: 16, paddingRight: typed ? 8 : 16, borderRadius: radius.pill, backgroundColor: c.fill }}>
-        <Icon ios="magnifyingglass" android="search" size={20} color={c.inkSoft} />
+      <View
+        style={{
+          flex: 1,
+          minWidth: 0,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
+          height: 52,
+          paddingLeft: 18,
+          paddingRight: typed ? 8 : 18,
+          borderRadius: radius.pill,
+          backgroundColor: c.aSurface,
+          borderWidth: 1.5,
+          borderColor: focused ? c.aViolet : c.aSurface,
+        }}>
+        <Icon ios="magnifyingglass" android="search" size={20} color={c.aText2} />
         <TextInput
           ref={input}
           value={query}
@@ -82,37 +98,43 @@ export default function PickBrand() {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onSubmitEditing={() => (found.hits[0] ? pick(found.hits[0].item) : typed ? addTyped() : undefined)}
-          placeholder="Search services"
-          placeholderTextColor={c.inkSoft}
+          placeholder="Netflix, gym, data…"
+          placeholderTextColor={c.aText3}
+          selectionColor={c.aViolet}
+          cursorColor={c.aViolet}
           accessibilityLabel="Search services"
           autoCapitalize="none"
           autoCorrect={false}
           enterKeyHint="search"
-          style={{ flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 15, color: c.ink, paddingVertical: 0 }}
+          style={{ flex: 1, minWidth: 0, fontFamily: fonts.regular, fontSize: 16, color: c.aText, paddingVertical: 0 }}
         />
         {typed ? (
-          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={8} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.hairline, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon ios="xmark" android="close" size={14} color={c.inkSoft} />
+          <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={8} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon ios="xmark" android="close" size={14} color={c.aText2} />
           </Pressable>
         ) : null}
       </View>
       {searching && (
         <Pressable onPress={cancel} accessibilityRole="button" hitSlop={10} style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-          <Text variant="body">Cancel</Text>
+          <Text variant="body" color={c.aText}>
+            Cancel
+          </Text>
         </Pressable>
       )}
     </View>
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + (searching ? 12 : 4), paddingHorizontal: space.gutter, paddingBottom: 140, gap: searching ? 12 : 20, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + (searching ? 12 : 4), paddingHorizontal: space.gutter, paddingBottom: 140, gap: searching ? 16 : 20, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
         {!searching && (
-          <View style={{ gap: 4 }}>
-            <View style={{ height: 44, flexDirection: 'row', justifyContent: 'flex-end', marginHorizontal: -6 }}>
-              <CloseButton />
+          <View style={{ gap: 8 }}>
+            <View style={{ height: 44, flexDirection: 'row', marginLeft: -10 }}>
+              <BarIcon ios="xmark" android="close" label="Close" color={c.aText} onPress={() => goBack()} />
             </View>
-            <ScreenHeader title="Pick a service" />
+            <Text accessibilityRole="header" color={c.aText} style={{ fontFamily: fonts.body, fontSize: 32, lineHeight: 38, letterSpacing: -1.2, paddingHorizontal: 4 }}>
+              What are you paying for?
+            </Text>
           </View>
         )}
         {search}
@@ -121,69 +143,55 @@ export default function PickBrand() {
           <Results hits={found.hits} near={found.near} typed={typed} onPick={pick} onAdd={addTyped} />
         ) : (
           <>
-            <ChipRow>
-              {filters.map((f) => {
-                const on = f.id === filter;
-                return (
-                  <Pressable
-                    key={f.id}
-                    onPress={() => {
-                      haptic.select();
-                      setFilter(f.id);
-                    }}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on }}
-                    hitSlop={{ top: 6, bottom: 6 }}
-                    style={{ height: 36, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: on ? c.ink : c.surface }}>
-                    <Text variant="label" color={on ? c.canvas : c.ink}>
-                      {f.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ChipRow>
+            <View style={{ borderBottomWidth: 1, borderBottomColor: c.aHairline }}>
+              <ChipRow>
+                {filters.map((f) => {
+                  const on = f.id === filter;
+                  return (
+                    <Pressable
+                      key={f.id}
+                      onPress={() => {
+                        haptic.select();
+                        setFilter(f.id);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: on }}
+                      style={{ height: 40, justifyContent: 'center', paddingHorizontal: 4, marginRight: 8, borderBottomWidth: 2, borderBottomColor: on ? c.aViolet : 'transparent' }}>
+                      <Text variant="body" color={on ? c.aText : c.aText2}>
+                        {f.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ChipRow>
+            </View>
             {/* A new filter swaps the whole grid: a 150ms crossfade instead of a teleport. */}
-            <Animated.View key={filter} entering={FadeIn.duration(motion.fast)} style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 20, paddingTop: 4 }}>
+            <Animated.View key={filter} entering={FadeIn.duration(motion.fast)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {grid.map((b) => (
-                <AppIcon key={b.slug} b={b} width={cell} on={selected === b.slug} onPress={() => setSelected(b.slug === selected ? null : b.slug)} />
+                <Tile key={b.slug} b={b} width={cell} on={selected === b.slug} onPress={() => setSelected(b.slug === selected ? null : b.slug)} />
               ))}
             </Animated.View>
-            <Pressable
-              onPress={() => go({})}
-              accessibilityRole="button"
-              accessibilityLabel="Add your own"
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
-              <View style={{ width: 40, height: 40, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon ios="plus" android="add" size={20} color={c.ink} />
-              </View>
-              <Text variant="body" style={{ flex: 1 }}>
-                Add your own
-              </Text>
-              <Icon ios="chevron.right" android="chevron_right" size={20} color={c.inkSoft} />
-            </Pressable>
           </>
         )}
       </ScrollView>
       {!searching && (
-        <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 24 }}>
-          <Button label="Next" disabled={!selected} onPress={() => (selected ? go({ brand: selected }) : undefined)} />
-        </View>
+        <Pinned bg={c.aCanvas}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Pill label="Add your own" fill={c.aCanvas} text={c.aText} outline={c.aBorder} onPress={() => go({})} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button tone="aInk" label="Next" disabled={!selected} onPress={() => (selected ? go({ brand: selected }) : undefined)} />
+            </View>
+          </View>
+        </Pinned>
       )}
     </View>
   );
 }
 
-function CloseButton() {
-  const { c } = useTheme();
-  return (
-    <Pressable onPress={() => goBack()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={2} style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-      <Icon ios="xmark" android="close" size={24} color={c.ink} />
-    </Pressable>
-  );
-}
-
-/** One service in the grid: a 60 px logo (radius 17) and its name; picked, a 2.5 px ink ring and a check badge. */
-function AppIcon({ b, width, on, onPress }: { b: Brand; width: number; on: boolean; onPress: () => void }) {
+/** One service in the grid: an `aSurface` tile (radius 20) with a 40 px logo, the name and its category; picked, violet. */
+function Tile({ b, width, on, onPress }: { b: Brand; width: number; on: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const tracked = isTracked(b.slug);
   return (
@@ -195,152 +203,120 @@ function AppIcon({ b, width, on, onPress }: { b: Brand; width: number; on: boole
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
       accessibilityLabel={`${b.name}${tracked ? ', already tracked' : ''}`}
-      style={({ pressed }) => ({ width, alignItems: 'center', gap: 8, transform: [{ scale: pressed ? motion.pressScale : 1 }] })}>
-      <View style={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}>
-        {on && <View style={{ position: 'absolute', inset: 0, borderRadius: 22, borderCurve: 'continuous', borderWidth: 2.5, borderColor: c.ink }} />}
-        <BrandIcon slug={b.slug} label={b.name} size={60} />
-        {on && (
-          <View style={{ position: 'absolute', top: -2, right: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: c.ink, borderWidth: 2, borderColor: c.canvas, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon ios="checkmark" android="check" size={12} color={c.canvas} />
-          </View>
-        )}
-      </View>
-      <View style={{ alignSelf: 'stretch', alignItems: 'center', paddingHorizontal: 4 }}>
-        <Text variant="micro" color={c.ink} numberOfLines={1} style={{ alignSelf: 'stretch', fontFamily: on ? fonts.bodySemi : fonts.body, textAlign: 'center' }}>
+      style={({ pressed }) => ({
+        width,
+        gap: 10,
+        padding: 14,
+        borderRadius: radius.lg,
+        borderCurve: 'continuous',
+        borderWidth: 1,
+        borderColor: on ? c.aViolet : c.aSurface,
+        backgroundColor: on ? c.aVioletSoft : c.aSurface,
+        transform: [{ scale: pressed ? motion.pressScale : 1 }],
+      })}>
+      <BrandIcon slug={b.slug} label={b.name} size={40} />
+      <View style={{ gap: 2 }}>
+        <Text variant="body" color={c.aText} numberOfLines={1}>
           {b.name}
         </Text>
-        {tracked && (
-          <Text variant="micro" soft style={{ fontSize: 10, lineHeight: 13 }}>
-            Tracked
-          </Text>
-        )}
+        <Text variant="caption" color={on ? c.aVioletText : c.aText2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>
+          {tracked ? 'Tracked' : categoryLabels[b.category].label}
+        </Text>
       </View>
     </Pressable>
   );
 }
 
-/** M21s / M21n: Best match, Also, "Add “…”" last; nothing found, "Add “…”" first and "Did you mean" under it. */
+/** Results: the count, then one group (best match first, "Add “…”" last); nothing found, the add card and "Did you mean". */
 function Results({ hits, near, typed, onPick, onAdd }: { hits: Hit<Brand>[]; near: Brand[]; typed: string; onPick: (b: Brand) => void; onAdd: () => void }) {
   const { c } = useTheme();
-  const add = (
-    <Group>
-      <ResultRow
-        first
-        lead={
-          <View style={{ width: 44, height: 44, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon ios="plus" android="add" size={22} color={c.ink} />
-          </View>
-        }
-        title={hits.length ? `Add “${asName(typed)}” as a new service` : `Add “${asName(typed)}”`}
-        sub={hits.length ? undefined : 'Name it, set the price'}
-        strong={!hits.length}
-        onPress={onAdd}
-      />
-    </Group>
-  );
+  const name = asName(typed);
   if (!hits.length)
     return (
-      <Animated.View entering={FadeIn.duration(motion.fast)} style={{ gap: 12 }}>
-        {add}
+      <View style={{ gap: 20 }}>
+        <View style={{ alignItems: 'center', gap: 6, padding: 24, backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous' }}>
+          <View style={{ width: 64, height: 64, marginBottom: 10, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aVioletSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Text color={c.aVioletText} style={{ fontFamily: fonts.body, fontSize: 24, lineHeight: 30 }}>
+              {name[0]?.toUpperCase()}
+            </Text>
+          </View>
+          <Text color={c.aText} style={{ fontFamily: fonts.body, fontSize: 17, lineHeight: 22, textAlign: 'center' }}>
+            Add “{name}” yourself
+          </Text>
+          <Text variant="caption" color={c.aText2} style={{ textAlign: 'center', marginBottom: 14 }}>
+            Name, price and day. Logo from the first letter.
+          </Text>
+          <View style={{ alignSelf: 'stretch' }}>
+            <Button tone="aInk" label={`Add ${name}`} onPress={onAdd} />
+          </View>
+        </View>
         {near.length > 0 && (
-          <Section label="Did you mean">
-            {near.map((b, i) => (
-              <BrandRow key={b.slug} b={b} first={i === 0} onPress={() => onPick(b)} />
-            ))}
-          </Section>
+          <View style={{ gap: 8 }}>
+            <View style={{ paddingHorizontal: 4 }}>
+              <AHeading>Did you mean</AHeading>
+            </View>
+            <Group>
+              {near.map((b, i) => (
+                <BrandRow key={b.slug} b={b} first={i === 0} onPress={() => onPick(b)} />
+              ))}
+            </Group>
+          </View>
         )}
-      </Animated.View>
+      </View>
     );
-  const [best, ...also] = hits;
-  return (
-    <View style={{ gap: 12 }}>
-      <Section label="Best match">
-        <BrandRow b={best.item} mark={best.mark} first onPress={() => onPick(best.item)} />
-      </Section>
-      {also.length > 0 && (
-        <Section label="Also">
-          {also.slice(0, 8).map((h, i) => (
-            <BrandRow key={h.item.slug} b={h.item} mark={h.mark} first={i === 0} onPress={() => onPick(h.item)} />
-          ))}
-        </Section>
-      )}
-      {add}
-    </View>
-  );
-}
-
-function Group({ children }: { children: ReactNode }) {
-  const { c } = useTheme();
-  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>{children}</View>;
-}
-
-function Section({ label, children }: { label: string; children: ReactNode }) {
+  const shown = hits.slice(0, 9);
   return (
     <View style={{ gap: 8 }}>
-      <Text variant="caption" soft style={{ paddingHorizontal: 4, paddingTop: 4 }}>
-        {label}
+      <Text variant="caption" color={c.aText3} style={{ paddingHorizontal: 4 }}>
+        {hits.length === 1 ? '1 match' : `${hits.length} matches`}
       </Text>
-      <Group>{children}</Group>
+      <Group>
+        {shown.map((h, i) => (
+          <BrandRow key={h.item.slug} b={h.item} mark={h.mark} first={i === 0} onPress={() => onPick(h.item)} />
+        ))}
+        <ARow
+          lead={
+            <View style={{ width: 40, height: 40, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon ios="plus" android="add" size={20} color={c.aText} />
+            </View>
+          }
+          label={`Add “${name}” as a new service`}
+          onPress={onAdd}
+        />
+      </Group>
     </View>
   );
 }
 
-/** A result: 44 px logo, the name with the matched letters bold and the rest soft, its category; "Tracked" if you have it. */
+/** A result: 40 px logo, the name with the matched letters in `aText` and the rest in `aText2`, its category; "Tracked" if you have it. */
 function BrandRow({ b, mark, first, onPress }: { b: Brand; mark?: [number, number]; first?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const tracked = isTracked(b.slug);
-  const name = mark ? (
-    <>
-      <RNText style={{ fontFamily: fonts.regular, color: c.inkSoft }}>{b.name.slice(0, mark[0])}</RNText>
-      <RNText style={{ fontFamily: fonts.bodySemi, color: c.ink }}>{b.name.slice(mark[0], mark[1])}</RNText>
-      <RNText style={{ fontFamily: fonts.regular, color: c.inkSoft }}>{b.name.slice(mark[1])}</RNText>
-    </>
-  ) : (
-    b.name
-  );
-  return (
-    <ResultRow
-      first={first}
-      lead={<BrandIcon slug={b.slug} label={b.name} size={44} />}
-      title={name}
-      a11y={`${b.name}, ${categoryLabels[b.category].label}${tracked ? ', already tracked' : ''}`}
-      sub={categoryLabels[b.category].label}
-      right={
-        tracked ? (
-          <View style={{ height: 28, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: c.fill, justifyContent: 'center' }}>
-            <Text variant="micro" soft style={{ fontFamily: fonts.bodySemi }}>
-              Tracked
-            </Text>
-          </View>
-        ) : null
-      }
-      onPress={onPress}
-    />
-  );
-}
-
-function ResultRow({ lead, title, sub, right, first, strong, a11y, onPress }: { lead: ReactNode; title: ReactNode; sub?: string; right?: ReactNode; first?: boolean; strong?: boolean; a11y?: string; onPress: () => void }) {
-  const { c } = useTheme();
+  const category = categoryLabels[b.category].label;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={a11y ?? (typeof title === 'string' ? title : undefined)}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
-      {lead}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 68, paddingVertical: 12, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="body" numberOfLines={1} style={strong ? { fontFamily: fonts.bodySemi } : undefined}>
-            {title}
-          </Text>
-          {sub ? (
-            <Text variant="caption" soft numberOfLines={1}>
-              {sub}
-            </Text>
-          ) : null}
-        </View>
-        {right}
+      accessibilityLabel={`${b.name}, ${category}${tracked ? ', already tracked' : ''}`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline, opacity: pressed ? 0.6 : 1 })}>
+      <BrandIcon slug={b.slug} label={b.name} size={40} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="body" color={c.aText} numberOfLines={1}>
+          {mark ? (
+            <>
+              <RNText style={{ color: c.aText2 }}>{b.name.slice(0, mark[0])}</RNText>
+              {b.name.slice(mark[0], mark[1])}
+              <RNText style={{ color: c.aText2 }}>{b.name.slice(mark[1])}</RNText>
+            </>
+          ) : (
+            b.name
+          )}
+        </Text>
+        <Text variant="caption" color={c.aText2} numberOfLines={1}>
+          {tracked ? `${category} · Tracked` : category}
+        </Text>
       </View>
+      <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
     </Pressable>
   );
 }

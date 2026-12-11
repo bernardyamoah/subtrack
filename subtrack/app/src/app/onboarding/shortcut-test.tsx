@@ -2,9 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { CardStack, KeepCard, Message, OnboardingStep, QuietLink, useStackColors } from '@/components/onboarding';
 import { Mascot } from '@/components/mascot';
 import { brandBySlug, sourceLabels } from '@/data/brands';
 import { markConnected, nextAfter, stepLabel } from '@/data/onboarding';
@@ -15,7 +13,7 @@ import { parseSms, sourceForSender } from '@/domain/sms-parser';
 import type { Sms } from '@/data/sample-sms';
 import { sendTest, useShortcutLast, whenLabel, type ShortcutLast } from '@/lib/shortcut';
 import { goBack } from '@/navigation/go-back';
-import { motion } from '@/theme/tokens';
+import { ACaption, AStep, BandMessage, KeptRow } from '@/screens/onboarding-step';
 
 /** The text that just came in: the payment text it was, when the inbox has it, or only who sent it (a test from yourself). */
 type Arrived = { sender: string; body: string; at: number; text?: Sms };
@@ -27,13 +25,12 @@ async function findText(last: NonNullable<ShortcutLast>): Promise<Sms | undefine
 }
 
 /**
- * I04 Test the Shortcut. Waiting (I04a): the searching mascot while the person texts themselves "GHS 1 test". As
+ * I04 Test the Shortcut. Waiting (I04a): the searching mascot under the band while the person texts themselves "GHS 1 test". As
  * soon as any text comes through the Shortcut (checked every 2 s, and on return from Messages), I04b shows it.
  * `?again=1` when set up again from Settings: Next goes back there instead of on through onboarding.
  */
 export default function ShortcutTest() {
   const { again } = useLocalSearchParams<{ again?: string }>();
-  const colors = useStackColors();
   const last = useShortcutLast(2000);
   // Only a text that arrives after this screen opened counts: setting up again shouldn't pass on an old one.
   const before = useRef(last);
@@ -61,19 +58,11 @@ export default function ShortcutTest() {
 
   if (!arrived)
     return (
-      <OnboardingStep
-        step={step}
-        within={0.9}
-        title="Text yourself “GHS 1 test”."
-        hero={
-          <View style={{ alignItems: 'center' }}>
-            <Mascot state="searching" size="xl" />
-          </View>
-        }
-        action="Send a test"
-        onAction={sendTest}
-        secondary={<QuietLink label="I’ll wait" onPress={next} />}
-      />
+      <AStep step={step} within={0.9} title="Text yourself “GHS 1 test”." primary={{ label: 'Send a test', onPress: sendTest }} secondary={{ label: 'I’ll wait', onPress: next }}>
+        <View style={{ alignItems: 'center', paddingTop: 24 }}>
+          <Mascot state="searching" size="xl" />
+        </View>
+      </AStep>
     );
 
   const tx = arrived.text ? parseSms(arrived.text.sender, arrived.text.body, arrived.text.receivedAt) : null;
@@ -84,25 +73,17 @@ export default function ShortcutTest() {
   const figure = tx ? format(tx.amount, tx.currency as CurrencyCode) : from;
   const shop = tx ? (brandBySlug(tx.merchant.toLowerCase())?.name ?? titleCase(tx.merchant)) : null;
 
+  const label = tx ? 'First payment in' : 'First text in';
   return (
-    <OnboardingStep
+    <AStep
       step={step}
       within={1}
       title="It works."
-      hero={
-        <Animated.View entering={FadeIn.duration(motion.base)}>
-          <CardStack
-            back={[
-              { tone: 'far', inset: 50, radius: 18 },
-              // A test from yourself isn't a payment: the text still shows behind, so you can see it came through.
-              { tone: 'near', inset: 20, radius: 22, content: <Message brand={source ?? undefined} from={from} when={time} fg={colors.near.fg} text={arrived.text?.body ?? arrived.body} lines={4} /> },
-            ]}
-            front={<KeepCard label={tx ? 'First payment in' : 'First text in'} figure={figure} chips={shop ? [shop, when] : [when]} a11y={tx ? `First payment in: ${figure} to ${shop}, ${when}` : `First text in from ${from}, ${when}`} />}
-          />
-        </Animated.View>
-      }
-      action="Next"
-      onAction={next}
-    />
+      // A test from yourself isn't a payment: the text still shows, so you can see it came through.
+      band={<BandMessage brand={source ?? undefined} from={from} when={time} text={arrived.text?.body ?? arrived.body} lines={4} />}
+      primary={{ label: 'Next', onPress: next }}>
+      <ACaption>{label}</ACaption>
+      <KeptRow name={shop ?? from} detail={shop ? `${when} · ${from}` : when} amount={tx ? figure : undefined} a11y={tx ? `${label}: ${figure} to ${shop}, ${when}` : `${label} from ${from}, ${when}`} />
+    </AStep>
   );
 }

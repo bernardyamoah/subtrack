@@ -6,14 +6,11 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { BrandIcon } from '@/components/brand-icon';
 import { CategoryIcon } from '@/components/category-icon';
 import { SpendBars } from '@/components/charts/spend-bars';
-import { CountUp } from '@/components/count-up';
 import { EmptyState } from '@/components/empty-state';
-import { ScreenHeader } from '@/components/header';
 import { ExpenseRow } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
-import { Chip, InkCard, Section } from '@/components/ink';
+import { AaveScreen, AHeading, APill } from '@/components/aave';
 import { Menu } from '@/components/menu';
-import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { ToSortRow } from '@/components/to-sort-row';
@@ -28,9 +25,11 @@ import { cedi, monthlyEquivalent } from '@/domain/money';
 import { byCategory, inMonth, monthOf, total } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
 import { weekdayDate } from '@/domain/today';
+import { shareArcs } from '@/domain/rings';
+import { SegmentRing } from '@/features/rings/segment-ring';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, motion, radius } from '@/theme/tokens';
+import { motion, radius } from '@/theme/tokens';
 
 type Range = 'Week' | 'Month' | 'Year';
 type Scope = 'Subscriptions' | 'All spending';
@@ -40,8 +39,6 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const factor: Record<Range, number> = { Week: 12 / 52, Month: 1, Year: 12 };
 const rangeLabel: Record<Range, string> = { Week: 'This week', Month: 'This month', Year: 'This year' };
 const spentLabel: Record<Range, string> = { Week: 'Spent this week', Month: 'Spent this month', Year: 'Spent this year' };
-// Single-hue legend (DESIGN.md › Charts): the largest row is sun, the rest ink at stepped opacity.
-const STEPS = ['FF', '59', '47', '33', '24'];
 
 /** Change of the latest period on the one before it: "+21% on 2025". Nothing when there's no earlier figure. */
 function versus(series: Point[], range: Range) {
@@ -53,7 +50,7 @@ function versus(series: Point[], range: Range) {
   return `${pct >= 0 ? '+' : '−'}${Math.abs(pct)}% on ${on}`;
 }
 
-/** "Subscriptions ⌄" beside the title (M03): switches what the screen counts. Only there when spending is logged. */
+/** "Subscriptions ⌄" under the title (M03): switches what the screen counts. Only there when spending is logged. */
 function ScopeChip({ scope, onPress }: { scope: Scope; onPress: () => void }) {
   const { c } = useTheme();
   return (
@@ -62,90 +59,99 @@ function ScopeChip({ scope, onPress }: { scope: Scope; onPress: () => void }) {
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={`Showing ${scope.toLowerCase()}. Change`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill, backgroundColor: pressed ? c.hairline : c.fill })}>
-      <Text variant="label" color={c.ink}>
+      style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill, backgroundColor: c.aFill, opacity: pressed ? 0.7 : 1 })}>
+      <Text variant="body" color={c.aText} style={{ fontSize: 14 }}>
         {scope === 'Subscriptions' ? 'Subscriptions' : 'All spending'}
       </Text>
-      <Icon ios="chevron.down" android="expand_more" size={16} color={c.inkSoft} />
+      <Icon ios="chevron.down" android="expand_more" size={16} color={c.aText3} />
     </Pressable>
   );
 }
 
-/** A figure tile (M03): label over a 24 px figure, half the width, radius 24. */
+/** A figure tile (M03): label over a 22 px figure, half the width, `aSurface`, radius 20. */
 function Tile({ label, value, tone }: { label: string; value: string; tone?: string }) {
   const { c } = useTheme();
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, gap: 4, padding: 16, borderRadius: 24, borderCurve: 'continuous', backgroundColor: c.surface }}>
-      <Text variant="caption" soft numberOfLines={1}>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, gap: 4, padding: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aSurface }}>
+      <Text variant="caption" color={c.aText2} numberOfLines={1}>
         {label}
       </Text>
-      <Text variant="title" color={tone ?? c.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 20, lineHeight: 26, letterSpacing: -0.3 }}>
+      <Text variant="body" color={tone ?? c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 22, lineHeight: 28, letterSpacing: -0.8 }}>
         {value}
       </Text>
     </View>
   );
 }
 
-/** The one ink card: the range's total and its bars (M03); a foot line only on All spending. */
-function TotalCard({ label, amount, series, foot = [null, null] }: { label: string; amount: number; series: Point[]; foot?: [string | null, string | null] }) {
+type Row = { key: string; label: string; value: number };
+
+/**
+ * The one loud element (B03c): where the money goes as a ring of categories, the total in the middle, then the
+ * legend with each share and amount. The ring sweeps in once on mount.
+ */
+function WhereItGoes({ rows, label, amount, foot }: { rows: Row[]; label: string; amount: number; foot: string }) {
+  'use no memo'; // cedi() reads the hide-amounts flag at call time
   const { c } = useTheme();
+  const tones = [c.aViolet, c.aText, c.aText3, c.aVioletSoft, c.aBorder, c.aVioletText, c.aFill];
+  const sum = rows.reduce((n, r) => n + r.value, 0);
+  const arcs = shareArcs(
+    rows.map((r) => r.value),
+    0.012,
+  ).flatMap((a, i) => (a ? [{ ...a, key: rows[i].key, color: tones[i % tones.length] }] : []));
+  // About eight characters fit across the middle at 44; longer figures step down to stay on one line.
+  const len = cedi(amount).length;
+  const size = len <= 9 ? 44 : len <= 11 ? 36 : 30;
   return (
-    <InkCard>
-      <View style={{ gap: 4 }}>
-        <Text variant="caption" color={c.heroSoft}>
-          {label}
-        </Text>
-        <CountUp value={amount} color={c.heroInk} />
-      </View>
-      <SpendBars data={series} ink={c.heroInk} />
-      {(foot[0] || foot[1]) && (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-          <Text variant="caption" color={c.heroSoft}>
-            {foot[0] ?? ''}
+    <View style={{ gap: 20 }}>
+      <SegmentRing arcs={arcs} size={280} stroke={22} motion="sweep">
+        <View accessible accessibilityLabel={`${label}: ${cedi(amount)}, ${foot}`} style={{ alignItems: 'center', gap: 2, paddingHorizontal: 40 }}>
+          <Text variant="caption" color={c.aText2}>
+            {label}
           </Text>
-          {foot[1] && (
-            <Text variant="label" color={c.heroInk}>
-              {foot[1]}
-            </Text>
-          )}
+          <Text variant="body" color={c.aText} numberOfLines={1} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
+            {cedi(amount)}
+          </Text>
+          <Text variant="caption" color={c.aText3} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>
+            {foot}
+          </Text>
+        </View>
+      </SegmentRing>
+      {rows.length > 0 && (
+        <View>
+          {rows.map((r, i) => (
+            <View
+              key={r.key}
+              accessible
+              accessibilityLabel={`${r.label}, ${sum ? Math.round((r.value / sum) * 100) : 0} percent, ${cedi(r.value)}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
+              <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: tones[i % tones.length] }} />
+              <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
+                {r.label}
+              </Text>
+              <Text variant="caption" color={c.aText3}>
+                {sum ? Math.round((r.value / sum) * 100) : 0}%
+              </Text>
+              <Text variant="body" color={c.aText} style={{ minWidth: 88, textAlign: 'right' }}>
+                {cedi(r.value)}
+              </Text>
+            </View>
+          ))}
         </View>
       )}
-    </InkCard>
+    </View>
   );
 }
 
-/** "Where it goes": a list with the amount and a thin single-hue bar, largest first. */
-function WhereItGoes({ rows, unit }: { rows: { key: string; label: string; value: number }[]; unit: string }) {
+/** How the range moved, as quiet bars under the ring. */
+function OverTime({ series }: { series: Point[] }) {
+  'use no memo'; // SpendBars' figures read the hide-amounts flag at call time
   const { c } = useTheme();
-  const max = Math.max(...rows.map((r) => r.value), 1);
-  if (!rows.length) return null;
+  if (!series.some((p) => p.value > 0)) return null;
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
-        <Text variant="section" accessibilityRole="header">
-          Where it goes
-        </Text>
-        <Text variant="caption" soft>
-          {unit}
-        </Text>
-      </View>
-      <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-        {rows.map((r, i) => (
-          <Fragment key={r.key}>
-            {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
-            <View accessible accessibilityLabel={`${r.label}, ${cedi(r.value)} ${unit}`} style={{ paddingVertical: 14, paddingHorizontal: 16, gap: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-                <Text variant="body" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {r.label}
-                </Text>
-                <Text variant="body" style={{ fontFamily: fonts.bodySemi }}>
-                  {cedi(r.value)}
-                </Text>
-              </View>
-              <View style={{ height: 6, width: `${Math.max(4, (r.value / max) * 100)}%`, borderRadius: 3, backgroundColor: i === 0 ? accent.sun : `${c.ink}${STEPS[Math.min(i, STEPS.length - 1)]}` }} />
-            </View>
-          </Fragment>
-        ))}
+    <View style={{ gap: 12 }}>
+      <AHeading>Over time</AHeading>
+      <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16 }}>
+        <SpendBars data={series} ink={c.aText} />
       </View>
     </View>
   );
@@ -159,6 +165,7 @@ const monthName = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateStri
  * say, no section.
  */
 function WorthALook({ cuts }: { cuts: Cut[] }) {
+  'use no memo'; // cedi() reads the hide-amounts flag at call time
   const { c } = useTheme();
   if (!cuts.length) return null;
   const row = (cut: Cut) => {
@@ -170,7 +177,7 @@ function WorthALook({ cuts }: { cuts: Cut[] }) {
             <View style={{ position: 'absolute', left: 0, top: 0 }}>
               <BrandIcon slug={cut.subs[0].brand} label={cut.subs[0].name} size={34} />
             </View>
-            <View style={{ position: 'absolute', left: 12, top: 12, borderRadius: 12, borderWidth: 2, borderColor: c.surface }}>
+            <View style={{ position: 'absolute', left: 12, top: 12, borderRadius: 12, borderWidth: 2, borderColor: c.aCanvas }}>
               <BrandIcon slug={cut.subs[1].brand} label={cut.subs[1].name} size={34} />
             </View>
           </View>
@@ -202,35 +209,24 @@ function WorthALook({ cuts }: { cuts: Cut[] }) {
     };
   };
   // The tag on each row (M03): what kind of saving it is, in its own tint.
-  const tags = { overlap: ['Overlap', c.successSoft, c.success], rise: ['Price up', c.dangerSoft, c.danger], quiet: ['Quiet', c.fill, c.ink] } as const;
+  const tags = { overlap: ['Overlap', c.aVioletSoft, c.aVioletText], rise: ['Price up', c.aDangerSoft, c.aDanger], quiet: ['Quiet', c.aFill, c.aText] } as const;
   return (
-    <View style={{ gap: 8 }}>
-      <Text variant="section" accessibilityRole="header" style={{ paddingHorizontal: 4 }}>
-        Worth a look
-      </Text>
-      <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+    <View style={{ gap: 4 }}>
+      <AHeading>Worth a look</AHeading>
+      <View>
         {cuts.map((cut, i) => {
           const r = row(cut);
           return (
-            <Pressable
-              key={cut.key}
-              onPress={r.go}
-              accessibilityRole="button"
-              accessibilityLabel={r.label}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+            <Pressable key={cut.key} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.6 : 1 })}>
               {r.lead}
-              <View style={{ flex: 1, gap: 4, minHeight: 80, justifyContent: 'center', paddingVertical: 14, paddingRight: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
+              <View style={{ flex: 1, gap: 4, minHeight: 76, justifyContent: 'center', paddingVertical: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <Text variant="body" style={{ fontFamily: fonts.bodySemi, flexShrink: 1 }} numberOfLines={1}>
+                  <Text variant="body" color={c.aText} style={{ flexShrink: 1 }} numberOfLines={1}>
                     {r.title}
                   </Text>
-                  <View style={{ height: 28, paddingHorizontal: 10, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: tags[r.tag][1] }}>
-                    <Text variant="micro" color={tags[r.tag][2]} style={{ fontFamily: fonts.bodySemi }}>
-                      {tags[r.tag][0]}
-                    </Text>
-                  </View>
+                  <APill label={tags[r.tag][0]} bg={tags[r.tag][1]} fg={tags[r.tag][2]} />
                 </View>
-                <Text variant="caption" soft numberOfLines={1}>
+                <Text variant="caption" color={c.aText3} numberOfLines={1}>
                   {r.detail}
                 </Text>
               </View>
@@ -250,23 +246,35 @@ function RiseRow({ lead, title, detail, pct, label, onPress }: { lead: ReactNode
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 80, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : c.surface })}>
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        minHeight: 80,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        borderRadius: radius.lg,
+        borderCurve: 'continuous',
+        backgroundColor: c.aSurface,
+        opacity: pressed ? 0.7 : 1,
+      })}>
       {lead}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="body" numberOfLines={1}>
+        <Text variant="body" color={c.aText} numberOfLines={1}>
           {title}
         </Text>
-        <Text variant="caption" soft>
+        <Text variant="caption" color={c.aText3}>
           {detail}
         </Text>
       </View>
-      <Chip tone="danger" label={`+${pct}%`} />
-      <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
+      <APill label={`+${pct}%`} bg={c.aDangerSoft} fg={c.aDanger} />
+      <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
     </Pressable>
   );
 }
 
 export default function Insights() {
+  'use no memo'; // cedi() reads the hide-amounts flag at call time
   const { c } = useTheme();
   const today = useToday();
   useAmountsHidden(); // re-render when amounts are hidden or shown
@@ -354,9 +362,8 @@ export default function Insights() {
   const couldSave = cuts.reduce((n, x) => n + (x.kind === 'overlap' ? x.upTo : 0), 0) / 12;
 
   return (
-    <Screen>
-      <ScreenHeader title="Insights" actions={scopeChip} />
-      {(subscriptions.length > 0 || all) && <Segmented fill options={['Week', 'Month', 'Year'] as const} value={range} onChange={setRange} />}
+    <AaveScreen tab title="Insights" actions={(subscriptions.length > 0 || all) && <Segmented aave small options={['Week', 'Month', 'Year'] as const} value={range} onChange={setRange} />}>
+      {scopeChip}
 
       <Menu
         open={picking}
@@ -390,14 +397,19 @@ export default function Insights() {
           <EmptyState state="searching" title="Nothing to chart yet" action={{ label: 'Add a subscription', onPress: () => router.push('/add') }} />
         ) : (
           <>
-            <TotalCard label={rangeLabel[range]} amount={monthly * factor[range]} series={series[range]} />
+            <WhereItGoes
+              rows={subRows.map((r) => ({ ...r, value: Math.round(r.value * factor[range]) }))}
+              label="Plans cost you"
+              amount={monthly * factor[range]}
+              foot={range === 'Month' ? 'a month' : `${range === 'Year' ? 'a year' : 'a week'} · ${cedi(Math.round(monthly))} a month`}
+            />
             {range === 'Year' && (
               <Pressable
                 onPress={() => router.push('/year')}
                 accessibilityRole="button"
                 accessibilityLabel="Year of rings"
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.aHairline, opacity: pressed ? 0.6 : 1 })}>
-                <Text color={c.aText} style={{ flex: 1, fontFamily: fonts.body, fontSize: 15, lineHeight: 20 }}>
+                <Text variant="body" color={c.aText} style={{ flex: 1 }}>
                   Year of rings
                 </Text>
                 <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
@@ -411,17 +423,17 @@ export default function Insights() {
               </View>
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <Tile label="Due this week" value={cedi(dueWeek)} />
-                <Tile label="Could save" value={cedi(Math.round(couldSave))} tone={couldSave > 0 ? c.success : undefined} />
+                <Tile label="Could save" value={cedi(Math.round(couldSave))} tone={couldSave > 0 ? c.aSuccess : undefined} />
               </View>
             </View>
 
             <WorthALook cuts={cuts} />
 
-            <WhereItGoes rows={subRows} unit="a month" />
+            <OverTime series={series[range]} />
           </>
         )}
       </Animated.View>
-    </Screen>
+    </AaveScreen>
   );
 }
 
@@ -445,13 +457,12 @@ function AllSpending({
   latest: Expense[];
   categories: Category[];
 }) {
+  'use no memo'; // cedi() reads the hide-amounts flag at call time
   const { c } = useTheme();
   const pct = rise ? Math.round(((rise.now - rise.before) / rise.before) * 100) : 0;
   return (
     <>
-      <TotalCard label={spentLabel[range]} amount={amount} series={series} foot={[null, versus(series, range)]} />
-
-      <WhereItGoes rows={rows} unit={rangeLabel[range].toLowerCase()} />
+      <WhereItGoes rows={rows} label={spentLabel[range]} amount={amount} foot={versus(series, range) ?? rangeLabel[range]} />
 
       {rise && (
         <RiseRow
@@ -466,30 +477,24 @@ function AllSpending({
 
       <ToSortRow count={toSort} />
 
+      <OverTime series={series} />
+
       {latest.length > 0 && (
-        <Section>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 }}>
-            <Text variant="section" accessibilityRole="header">
-              Latest payments
-            </Text>
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <AHeading>Latest payments</AHeading>
             <Pressable onPress={() => router.push('/spend')} accessibilityRole="button" accessibilityLabel="See all payments" hitSlop={14}>
-              <Text variant="caption" soft>
+              <Text variant="caption" color={c.aText3}>
                 See all
               </Text>
             </Pressable>
           </View>
-          <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+          <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
             {latest.map((e, i) => (
-              <ExpenseRow
-                key={e.id}
-                e={e}
-                categories={categories}
-                first={i === 0}
-                sub={`${categoryOf(e.category, categories).label} · ${weekdayDate(e.date)}`}
-              />
+              <ExpenseRow key={e.id} e={e} categories={categories} first={i === 0} sub={`${categoryOf(e.category, categories).label} · ${weekdayDate(e.date)}`} />
             ))}
           </View>
-        </Section>
+        </View>
       )}
     </>
   );

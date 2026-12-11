@@ -1,39 +1,42 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal, Pressable, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ScreenHeader } from '@/components/header';
 import { Button } from '@/components/button';
 import { CategoryIcon } from '@/components/category-icon';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
+import { PressCard } from '@/components/press-card';
 import { Sheet, useSheet } from '@/components/sheet';
 import { Text } from '@/components/text';
+import { useAmountsHidden } from '@/data/privacy';
 import { addCategory, categoryColors, categoryIcons, moveCategory, updateCategory, useCategories, useExpenses, type Category } from '@/data/spending';
 import { useToday } from '@/data/today';
-import { inMonth, monthOf, SUBSCRIPTIONS } from '@/domain/spending';
+import { cedi } from '@/domain/money';
+import { byCategory, inMonth, monthOf, SUBSCRIPTIONS, total } from '@/domain/spending';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
-import { goBack } from '@/navigation/go-back';
+import { Band, BandPage } from '@/screens/band';
+import { group } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { fonts, layout, radius, space } from '@/theme/tokens';
+import { fonts, radius } from '@/theme/tokens';
 
-const ROW = 52;
+const ROW = 60;
 // After a drop the list re-renders in its new order; rows glide to their new slots instead of snapping.
 const settle = LinearTransition.duration(200).easing(Easing.bezier(0.23, 1, 0.32, 1));
 
 /**
- * 35 Categories (K52): drag the grip to reorder (Subscriptions stays first: it fills itself), tap
- * a row to rename it or change its icon and colour, and add your own with the + in the header.
+ * 35 Categories (E07): the month split across categories on the band, then every category with what went there this
+ * month. Drag the grip to reorder (Subscriptions stays first: it fills itself), tap a row to rename it or change its
+ * icon and colour, and add your own with New category.
  */
 export default function Categories() {
+  'use no memo';
   const q = useLocalSearchParams<{ create?: string; edit?: string }>();
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
   const today = useToday();
+  useAmountsHidden();
   const categories = useCategories();
   const month = inMonth(useExpenses(), monthOf(today));
   const [editing, setEditing] = useState<Category | 'new' | null>(q.create ? 'new' : q.edit ? (categories.find((k) => k.id === q.edit) ?? null) : null);
@@ -41,12 +44,36 @@ export default function Categories() {
   const from = useSharedValue(-1);
   const dy = useSharedValue(0);
   const monthName = new Date(today + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+  const split = byCategory(month);
+  const sum = total(month);
+  // The band's bar: the three biggest, then the rest as one.
+  const tones = [c.aViolet, c.aBandText, c.aBandText2, c.aBandFill];
+  const parts = [...split.slice(0, 3).map((s) => ({ key: s.category, n: s.amount })), { key: 'rest', n: split.slice(3).reduce((n, s) => n + s.amount, 0) }].map((p, i) => ({ ...p, tone: tones[i] })).filter((p) => p.n > 0);
+
+  const band = (
+    <Band>
+      <Text accessibilityRole="header" color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 32, lineHeight: 38, letterSpacing: -1 }}>
+        Categories
+      </Text>
+      {sum > 0 && (
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 4, height: 12 }}>
+            {parts.map((p) => (
+              <View key={p.key} style={{ flex: p.n, borderRadius: 4, backgroundColor: p.tone }} />
+            ))}
+          </View>
+          <Text variant="caption" color={c.aBandText2}>
+            {cedi(sum)} across {split.length} categor{split.length === 1 ? 'y' : 'ies'}
+          </Text>
+        </View>
+      )}
+    </Band>
+  );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 40, gap: space.section }}>
-        <ScreenHeader title="Categories" onBack={() => goBack()} actions={<IconButton ios="plus" android="add" label="New category" onPress={() => setEditing('new')} />} />
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <BandPage band={band} gap={16}>
+        <View style={group(c)}>
           {categories.map((k, i) => (
             <Row
               key={k.id}
@@ -57,12 +84,19 @@ export default function Categories() {
               dy={dy}
               locked={k.id === SUBSCRIPTIONS}
               n={month.filter((e) => e.category === k.id).length}
+              amount={split.find((s) => s.category === k.id)?.amount ?? 0}
               monthName={monthName}
               onPress={() => setEditing(k)}
             />
           ))}
         </View>
-      </ScrollView>
+        <PressCard onPress={() => setEditing('new')} accessibilityLabel="New category" fill="transparent" outline={c.aBorder} style={{ height: 52, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Icon ios="plus" android="add" size={18} color={c.aText} />
+          <Text variant="body" color={c.aText}>
+            New category
+          </Text>
+        </PressCard>
+      </BandPage>
       <Modal visible={editing !== null} transparent animationType="none" onRequestClose={() => setEditing(null)} statusBarTranslucent>
         {editing !== null && (
           <Sheet onDismiss={() => setEditing(null)}>
@@ -74,8 +108,9 @@ export default function Categories() {
   );
 }
 
-function Row({ k, index, count, from, dy, locked, n, monthName, onPress }: { k: Category; index: number; count: number; from: SharedValue<number>; dy: SharedValue<number>; locked: boolean; n: number; monthName: string; onPress: () => void }) {
-  const { c, mode } = useTheme();
+function Row({ k, index, count, from, dy, locked, n, amount, monthName, onPress }: { k: Category; index: number; count: number; from: SharedValue<number>; dy: SharedValue<number>; locked: boolean; n: number; amount: number; monthName: string; onPress: () => void }) {
+  'use no memo';
+  const { c } = useTheme();
   const drop = (a: number, b: number) => {
     haptic.press();
     moveCategory(a, b);
@@ -105,7 +140,8 @@ function Row({ k, index, count, from, dy, locked, n, monthName, onPress }: { k: 
   const style = useAnimatedStyle(() => {
     const f = from.get();
     if (f < 0) return { transform: [{ translateY: 0 }], zIndex: 0 };
-    if (f === index) return { transform: [{ translateY: dy.get() }, { scale: 1.02 }], zIndex: 10, borderRadius: radius.md, boxShadow: c.floatShadow === 'none' ? undefined : c.floatShadow, borderWidth: mode === 'dark' ? 1 : 0, borderColor: c.hairline };
+    // Lifted: a step up to `aRaised` with a hairline edge (no shadows on Aave).
+    if (f === index) return { transform: [{ translateY: dy.get() }, { scale: 1.02 }], zIndex: 10, borderRadius: radius.md, backgroundColor: c.aRaised, borderWidth: 1, borderColor: c.aHairline };
     // Rows between where it was and where it is now slide one slot to make room.
     const to = Math.max(1, Math.min(count - 1, Math.round(f + dy.get() / ROW)));
     const shift = f < index && to >= index ? -ROW : f > index && to <= index ? ROW : 0;
@@ -113,20 +149,31 @@ function Row({ k, index, count, from, dy, locked, n, monthName, onPress }: { k: 
   });
 
   return (
-    <Animated.View layout={settle} style={[{ height: ROW, backgroundColor: c.surface, borderTopWidth: index ? 1 : 0, borderTopColor: c.hairline }, style]}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${k.label}, ${n} in ${monthName}. Edit`} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+    <Animated.View layout={settle} style={[{ height: ROW, backgroundColor: c.aSurface, borderTopWidth: index ? 1 : 0, borderTopColor: c.aHairline }, style]}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${k.label}${n ? `, ${cedi(amount)}, ${n} in ${monthName}` : ''}. Edit`}
+        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.aFill : 'transparent' })}>
         <CategoryIcon category={k} size={36} />
-        <Text variant="body" style={{ flex: 1 }} numberOfLines={1}>
-          {k.label}
-        </Text>
-        {n > 0 && (
-          <Text variant="caption" soft>
-            {n} in {monthName}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="body" color={c.aText} numberOfLines={1}>
+            {k.label}
+          </Text>
+          {n > 0 && (
+            <Text variant="caption" color={c.aText3} style={{ fontSize: 12, lineHeight: 16 }}>
+              {n} in {monthName}
+            </Text>
+          )}
+        </View>
+        {amount > 0 && (
+          <Text variant="body" color={c.aText}>
+            {cedi(amount)}
           </Text>
         )}
         <GestureDetector gesture={grip}>
           <View accessibilityLabel={locked ? 'Always first' : `Drag to reorder ${k.label}`} style={{ width: 48, height: ROW, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon ios={locked ? 'lock' : 'line.3.horizontal'} android={locked ? 'lock' : 'drag_indicator'} size={18} color={c.inkSoft} />
+            <Icon ios={locked ? 'lock' : 'line.3.horizontal'} android={locked ? 'lock' : 'drag_indicator'} size={18} color={c.aText3} />
           </View>
         </GestureDetector>
       </Pressable>
@@ -160,16 +207,18 @@ function Editor({ category, onDone }: { category?: Category; onDone: () => void 
           value={label}
           onChangeText={setLabel}
           placeholder="School fees"
-          placeholderTextColor={c.inkSoft}
+          placeholderTextColor={c.aText3}
+          cursorColor={c.aViolet}
+          selectionColor={c.aViolet}
           maxLength={24}
           enterKeyHint="done"
           onSubmitEditing={save}
           accessibilityLabel="Category name"
-          style={{ flex: 1, height: 52, paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.hairline, fontFamily: fonts.body, fontSize: 17, color: c.ink }}
+          style={{ flex: 1, height: 52, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: c.aSurface, borderWidth: 1, borderColor: c.aHairline, fontFamily: fonts.body, fontSize: 17, color: c.aText }}
         />
       </View>
       <View style={{ gap: 8 }}>
-        <Text variant="caption" soft>
+        <Text variant="caption" color={c.aText2}>
           Icon
         </Text>
         {[0, 1].map((r) => (
@@ -186,8 +235,8 @@ function Editor({ category, onDone }: { category?: Category; onDone: () => void 
                     haptic.select();
                     setIcon(i);
                   }}
-                  style={{ flex: 1, height: 48, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.ink : c.fill }}>
-                  <Icon ios={i.ios as never} android={i.android as never} size={20} color={on ? c.canvas : c.ink} />
+                  style={{ flex: 1, height: 48, borderRadius: radius.tile, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.aInk : c.aFill }}>
+                  <Icon ios={i.ios as never} android={i.android as never} size={20} color={on ? c.aOnInk : c.aText} />
                 </Pressable>
               );
             })}
@@ -195,7 +244,7 @@ function Editor({ category, onDone }: { category?: Category; onDone: () => void 
         ))}
       </View>
       <View style={{ gap: 8 }}>
-        <Text variant="caption" soft>
+        <Text variant="caption" color={c.aText2}>
           Colour
         </Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -212,14 +261,14 @@ function Editor({ category, onDone }: { category?: Category; onDone: () => void 
                   setColor(k);
                 }}
                 hitSlop={4}
-                style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: on ? c.ink : 'transparent' }}>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: k, borderWidth: 1, borderColor: c.logoLine }} />
+                style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: on ? c.aText : 'transparent' }}>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: k, borderWidth: 1, borderColor: c.aHairline }} />
               </Pressable>
             );
           })}
         </View>
       </View>
-      <Button label={category ? 'Save' : 'Add category'} onPress={save} disabled={!ok} />
+      <Button tone="aInk" label={category ? 'Save' : 'Add category'} onPress={save} disabled={!ok} />
     </View>
   );
 }

@@ -13,7 +13,7 @@ import { shownAs } from '@/domain/money';
 import type { PaymentSource } from '@/domain/types';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, radius } from '@/theme/tokens';
+import { fonts, radius } from '@/theme/tokens';
 
 /** "08:10" today, "Yesterday", or "Mon 23 Nov": when the balance was read or typed. */
 const whenOf = (at: string) => {
@@ -34,6 +34,7 @@ function Save({ source, typed, start, counted }: { source: PaymentSource; typed:
   return (
     <View style={{ alignSelf: 'stretch' }}>
       <Button
+        tone="aInk"
         label="Save"
         disabled={!ok}
         onPress={() => {
@@ -69,18 +70,16 @@ export default function AccountSheet() {
   const name = paidFrom(source);
 
   return (
-    <Sheet title={name} footer={<Save source={source} typed={typed} start={start} counted={counted} />}>
-      <View style={{ gap: 16 }}>
-        <View style={{ gap: 4, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 18, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text variant="caption" soft>
-              Balance
-            </Text>
-            <BrandIcon slug={source} label={name} size={28} />
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+    <Sheet footer={<Save source={source} typed={typed} start={start} counted={counted} />}>
+      <View style={{ gap: 20 }}>
+        <View style={{ alignItems: 'center', gap: 8 }}>
+          <BrandIcon slug={source} label={name} size={64} />
+          <Text variant="bodyRegular" color={c.aText2} accessibilityRole="header" style={{ marginTop: 6 }}>
+            {name}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'stretch' }}>
             {as.prefix ? (
-              <Text variant="heading" soft>
+              <Text color={c.aText} style={{ fontFamily: fonts.body, fontSize: 44, lineHeight: 52, letterSpacing: -2.2 }}>
                 {as.prefix.trim()}
               </Text>
             ) : null}
@@ -89,34 +88,39 @@ export default function AccountSheet() {
               onChangeText={(t) => setTyped(t.replace(/[^\d.,]/g, ''))}
               keyboardType="decimal-pad"
               placeholder="0.00"
-              placeholderTextColor={c.inkFaint}
-              selectionColor={accent.sun}
-              cursorColor={c.ink}
+              placeholderTextColor={c.aText3}
+              selectionColor={c.aViolet}
+              cursorColor={c.aViolet}
               accessibilityLabel={`${name} balance`}
               selectTextOnFocus
-              style={{ flex: 1, minWidth: 80, fontFamily: fonts.display, fontSize: 40, letterSpacing: -1.2, color: c.ink, fontVariant: ['tabular-nums'], paddingVertical: 0 }}
+              style={{ minWidth: 80, maxWidth: '80%', fontFamily: fonts.body, fontSize: 44, lineHeight: 52, letterSpacing: -2.2, color: c.aText, fontVariant: ['tabular-nums'], paddingVertical: 0 }}
             />
             {as.suffix ? (
-              <Text variant="heading" soft>
+              <Text color={c.aText} style={{ fontFamily: fonts.body, fontSize: 44, lineHeight: 52, letterSpacing: -2.2 }}>
                 {as.suffix.trim()}
               </Text>
             ) : null}
           </View>
-          <Text variant="caption" soft>
-            {b ? `${b.manual ? 'Set by you' : 'From the last alert'} · ${whenOf(b.at)}` : 'No balance yet'}
-          </Text>
+          <View style={{ height: 24, paddingHorizontal: 10, borderRadius: radius.sm, backgroundColor: c.aFill, justifyContent: 'center' }}>
+            <Text variant="caption" color={c.aText2} style={{ fontSize: 12, lineHeight: 16 }}>
+              {b ? `${b.manual ? 'Set by you' : 'From the last alert'} · ${whenOf(b.at)}` : 'No balance yet'}
+            </Text>
+          </View>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 20, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aSurface }}>
           <View style={{ flex: 1, gap: 2, paddingVertical: 12 }}>
-            <Text variant="body">Count in Safe to spend</Text>
+            <Text variant="body" color={c.aText}>
+              Count in Safe to spend
+            </Text>
             {lastOne ? (
-              <Text variant="caption" soft accessibilityLiveRegion="polite">
+              <Text variant="caption" color={c.aText2} accessibilityLiveRegion="polite">
                 One account has to count
               </Text>
             ) : null}
           </View>
           <Toggle
+            aave
             value={counted}
             label="Count in Safe to spend"
             onChange={(v) => {

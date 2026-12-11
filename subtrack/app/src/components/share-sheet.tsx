@@ -102,7 +102,7 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
   const slot = Math.min(PRINTER.slot, paperW + 20);
   // Dark: the preview drops the page colour; the saved images keep it.
   const dark = mode === 'dark';
-  const panelBg = empty ? c.fill : dark ? c.canvas : PAGE;
+  const panelBg = empty ? c.aFill : dark ? c.aCanvas : PAGE;
   // On screen the page is clear, so the paper alone comes out of the slot; the panel is the page colour. The hanging
   // page has a straight top. The saved images keep their page colour.
   const onScreen: OnCanvas = { page: 'transparent' };
@@ -161,7 +161,7 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
       }
     } catch {
       const what_ = multi ? 'images' : 'image';
-      showToast(what === 'share' ? `Couldn’t share the ${what_}. Try again.` : `Couldn’t save the ${what_}. Try again.`, { tone: 'deleted' });
+      showToast(what === 'share' ? `Couldn’t share the ${what_}. Try again.` : `Couldn’t save the ${what_}. Try again.`, { tone: 'error' });
     } finally {
       setBusy(null);
     }

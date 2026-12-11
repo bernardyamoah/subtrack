@@ -5,6 +5,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { AaveScreen, AHeading, ARow } from '@/components/aave';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
@@ -25,7 +26,7 @@ const SEAM = 6;
  * (the stack is keyed on it), so it lands back here on top of Settings.
  */
 function showIn(code: string, home: string) {
-  if (code !== home && !homePer(code)) return showToast('No rate for that currency yet');
+  if (code !== home && !homePer(code)) return showToast('No rate for that currency yet', { tone: 'error' });
   haptic.select();
   updateSettings({ showIn: code });
   showToast(`Showing amounts in ${code === home ? currency(code).name.toLowerCase() : currency(code).name}`);
@@ -50,17 +51,12 @@ function Half({ label, amount, code, top, onChip }: { label: string; amount: str
           {amount}
         </Text>
         {onChip ? (
-          <Pressable
-            onPress={onChip}
-            accessibilityRole="button"
-            accessibilityLabel={`${label}: ${currency(code).name}. Change`}
-            hitSlop={6}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 36, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.aSurface, opacity: pressed ? 0.7 : 1 })}>
+          <PressCard onPress={onChip} accessibilityLabel={`${label}: ${currency(code).name}. Change`} hitSlop={6} fill={c.aSurface} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 36, paddingHorizontal: 12, borderRadius: radius.pill }}>
             <Text variant="body" color={c.aText}>
               {code}
             </Text>
             <Icon ios="chevron.down" android="expand_more" size={16} color={c.aText3} />
-          </Pressable>
+          </PressCard>
         ) : (
           // Home is set once, from the country at onboarding: shown, not changed here.
           <View accessibilityLabel={`${label}: ${currency(code).name}`} style={{ height: 36, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.aSurface, justifyContent: 'center' }}>
@@ -187,17 +183,18 @@ export default function Currency() {
           {[s.home, ...often].map((code) => {
             const on = code === s.showIn;
             return (
-              <Pressable
+              <PressCard
                 key={code}
                 onPress={() => !on && showIn(code, s.home)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={currency(code).name}
-                style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.aVioletSoft : c.aFill, opacity: pressed ? 0.7 : 1 })}>
+                fill={on ? c.aVioletSoft : c.aFill}
+                style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center' }}>
                 <Text variant="body" color={on ? c.aVioletText : c.aText}>
                   {`${currency(code).short.trim()} ${code}`}
                 </Text>
-              </Pressable>
+              </PressCard>
             );
           })}
         </View>

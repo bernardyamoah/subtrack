@@ -9,10 +9,7 @@ import { Confetti } from '@/components/confetti';
 import { Dialog } from '@/components/dialog';
 import { paidFrom } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
-import { InkCard, InkFigure } from '@/components/ink';
 import { Mascot } from '@/components/mascot';
-import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { askAi, noteAsked, useAiSuggest } from '@/data/ai-sort';
@@ -26,8 +23,9 @@ import { idFor, isGateway, legacyId, titleCase, TO_SORT, type Expense } from '@/
 import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
+import { figure, group } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, layout, motion, radius, space } from '@/theme/tokens';
+import { fonts, layout, motion, radius, space } from '@/theme/tokens';
 
 const OUT = Easing.bezier(...motion.easing.out);
 // Where unsorted places usually go now that people are filed on their own.
@@ -44,6 +42,16 @@ const PEEK = 3;
 // On the end screen: when the card lands and the confetti goes, counted from the coin appearing.
 const LANDED_AT = 420;
 const month = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+
+/** A plain 24 glyph in a 44 hit area, as in the bar over the deck. */
+function BarIcon({ ios, android, label, onPress }: { ios: 'xmark' | 'arrow.uturn.backward'; android: 'close' | 'undo'; label: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <Icon ios={ios} android={android} size={22} color={c.aText} />
+    </Pressable>
+  );
+}
 
 type Place = { key: string; merchant?: string; gateway: boolean; items: Expense[] };
 
@@ -69,6 +77,7 @@ function placesOf(waiting: Expense[], split: Set<string>): Place[] {
  * they get no rule, and can be split into single payments. "Rest under Other" clears the tail.
  */
 export default function ToSort() {
+  'use no memo';
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
@@ -162,7 +171,7 @@ export default function ToSort() {
       choices,
     );
     setThinking(false);
-    if (!picks) return showToast('AI isn’t available right now');
+    if (!picks) return showToast('AI isn’t available right now', { tone: 'error' });
     setAiRan(true);
     const ids = new Set(choices.map((k) => k.id));
     const sure = picks.filter((x) => x.category && ids.has(x.category) && x.category !== 'other' && x.confidence >= SURE);
@@ -222,145 +231,168 @@ export default function ToSort() {
     : !aiRan && askable.length > 1
       ? { label: thinking ? 'Sorting…' : 'Sort with AI', a11y: 'Sort the rest with AI', onPress: thinking ? undefined : startAi }
       : null;
-  const group = { backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
   // The next place comes in from scale 0.96 and clear, 200 ms ease-out; reduced motion keeps only the fade.
   const cardIn = () => {
     'worklet';
     const t = { duration: motion.base, easing: OUT };
     return { initialValues: { opacity: 0, transform: [{ scale: reduce ? 1 : 0.96 }] }, animations: { opacity: withTiming(1, t), transform: [{ scale: withTiming(1, t) }] } };
   };
+  const textBtn = (label: string, a11y: string, onPress: () => void) => (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={12} style={({ pressed }) => ({ height: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <Text variant="body" color={c.aText2} style={{ fontSize: 14, lineHeight: 18 }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 10, paddingBottom: place ? 120 : insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          {history.length ? <IconButton ios="arrow.uturn.backward" android="undo" label="Undo" onPress={undo} /> : <View style={{ width: 48 }} />}
-          <Text variant="heading" accessibilityRole="header">
-            Sort
-          </Text>
-          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingBottom: place && queue.length > 1 ? 120 : insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 88 }}>
+              <BarIcon ios="xmark" android="close" label="Close" onPress={() => goBack()} />
+              {history.length > 0 && <BarIcon ios="arrow.uturn.backward" android="undo" label="Undo" onPress={undo} />}
+            </View>
+            <Text variant="body" color={c.aText2} accessibilityRole="header" style={{ fontSize: 14, lineHeight: 18 }}>
+              {place ? `${Math.min(done + 1, total)} of ${total}` : 'Sort'}
+            </Text>
+            <View style={{ minWidth: 88, alignItems: 'flex-end' }}>{place ? textBtn('Later', 'Skip for now', skip) : null}</View>
+          </View>
+          {place && (
+            <View accessible accessibilityLabel={`${done} of ${total} sorted`} style={{ height: 4, borderRadius: 2, backgroundColor: c.aFill, overflow: 'hidden' }}>
+              <View style={{ width: `${total ? Math.round((done / total) * 100) : 0}%`, height: 4, borderRadius: 2, backgroundColor: c.aInk }} />
+            </View>
+          )}
         </View>
 
         {!place ? (
           <AllSorted before={before} places={total} categories={categories} />
         ) : (
-          <>
-            <InkCard>
-              <InkFigure value={`${waiting.length} payment${waiting.length === 1 ? '' : 's'}`} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <Text variant="caption" color={c.heroSoft} style={{ flexShrink: 1 }}>
-                  {cedi(waiting.reduce((n, e) => n + e.amount, 0))} · {Math.min(done + 1, total)} of {total}
+          <Animated.View
+            key={place.key}
+            entering={cardIn}
+            // Filed: it fades away while the next one comes in.
+            exiting={process.env.EXPO_OS === 'web' ? undefined : FadeOut.duration(motion.fast)}
+            style={{ gap: 14 }}>
+            <View accessible accessibilityLabel={`${name}, ${cedi(sum)}`} style={{ backgroundColor: c.aBand, borderRadius: radius.xl, borderCurve: 'continuous', paddingVertical: 28, paddingHorizontal: 20, alignItems: 'center', gap: 6 }}>
+              <Text variant="body" color={c.aBandText} numberOfLines={1} style={{ fontSize: 17, lineHeight: 22 }}>
+                {name}
+              </Text>
+              <Text variant="caption" color={c.aBandText2} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>
+                {place.items.length > 1 ? `${place.items.length} payments · ${span}` : span}
+                {canName && place.items.length > 1 ? '' : ` · ${paidFrom(place.items[0].source)}`}
+              </Text>
+              <Text color={c.aBandText} selectable numberOfLines={1} style={[figure(cedi(sum)), { marginTop: 8 }]}>
+                {cedi(sum)}
+              </Text>
+              <Text variant="caption" color={c.aBandText2} style={{ fontSize: 12, lineHeight: 16 }}>
+                {waiting.length} payment{waiting.length === 1 ? '' : 's'} to sort · {cedi(waiting.reduce((n, e) => n + e.amount, 0))}
+              </Text>
+            </View>
+
+            {action && (
+              <Pressable
+                onPress={action.onPress}
+                disabled={!action.onPress}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={action.a11y}
+                style={({ pressed }) => ({ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: c.aVioletSoft, opacity: pressed || thinking ? 0.7 : 1 })}>
+                <Icon ios="sparkles" android="auto_awesome" size={14} color={c.aVioletText} />
+                <Text variant="body" color={c.aVioletText} style={{ fontSize: 14, lineHeight: 18 }}>
+                  {action.label}
                 </Text>
-                {action && (
-                  <Pressable onPress={action.onPress} disabled={!action.onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={action.a11y} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: accent.sun, opacity: pressed || thinking ? 0.8 : 1 })}>
-                    <Icon ios="sparkles" android="auto_awesome" size={14} color={accent.onSun} />
-                    <Text variant="label" color={accent.onSun}>
-                      {action.label}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            </InkCard>
+              </Pressable>
+            )}
 
-            <Animated.View
-              key={place.key}
-              entering={cardIn}
-              // Filed: it fades away while the next one comes in.
-              exiting={process.env.EXPO_OS === 'web' ? undefined : FadeOut.duration(motion.fast)}
-              style={[group, { padding: 16, gap: 14 }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text variant="body" numberOfLines={1}>
-                    {name}
-                  </Text>
-                  <Text variant="caption" soft numberOfLines={1}>
-                    {place.items.length > 1 ? `${place.items.length} payments · ${span}` : span}
-                    {canName && place.items.length > 1 ? '' : ` · ${paidFrom(place.items[0].source)}`}
-                  </Text>
-                </View>
-                <Text variant="body" selectable>
-                  {cedi(sum)}
-                </Text>
-              </View>
+            {canName && (
+              // 32h: a statement name nobody recognises gets a name of yours, once.
+              <NameField key={place.merchant} merchant={place.merchant!} current={place.items[0].name} />
+            )}
 
-              {canName && (
-                // 32h: a statement name nobody recognises gets a name of yours, once.
-                <NameField key={place.merchant} merchant={place.merchant!} current={place.items[0].name} />
-              )}
-
-              {place.items.length > 1 ? (
-                <View style={{ paddingHorizontal: 12, paddingVertical: 2, borderRadius: radius.md, backgroundColor: c.fill }}>
-                  {place.items.slice(0, SHOWN).map((e, i) => (
-                    <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
-                      <Text variant="caption" soft>
-                        {weekdayDate(e.date)}
-                      </Text>
-                      <Text variant="label">{cedi(e.amount)}</Text>
-                    </View>
-                  ))}
-                  {place.items.length > SHOWN && (
-                    <Text variant="caption" soft style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.hairline }}>
-                      +{place.items.length - SHOWN} more
+            {place.items.length > 1 ? (
+              <View style={[group(c), { paddingHorizontal: 16, paddingVertical: 4 }]}>
+                {place.items.slice(0, SHOWN).map((e, i) => (
+                  <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
+                    <Text variant="caption" color={c.aText2}>
+                      {weekdayDate(e.date)}
                     </Text>
-                  )}
-                </View>
-              ) : (
-                message && (
-                  <View style={{ padding: 12, gap: 4, borderRadius: radius.md, backgroundColor: c.fill }}>
-                    <Text variant="micro" soft>
-                      {message.sender} · {weekdayDate(message.receivedAt.slice(0, 10))}
-                    </Text>
-                    <Text variant="caption" numberOfLines={4}>
-                      {message.body}
+                    <Text variant="body" color={c.aText} style={{ fontSize: 13, lineHeight: 18 }}>
+                      {cedi(e.amount)}
                     </Text>
                   </View>
-                )
-              )}
-
-              {/* Every category, the AI's pick first (ink, with a spark), then the usual ones, then the rest. A tap files it. */}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {chips.map((k) => {
-                  const ai = k.id === hintId;
-                  return (
-                    <Pressable
-                      key={k.id}
-                      onPress={() => file(k.id)}
-                      hitSlop={4}
-                      accessibilityRole="button"
-                      accessibilityLabel={ai ? `File under ${k.label}, suggested` : `File under ${k.label}`}
-                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: ai ? c.ink : pressed ? c.hairline : c.fill, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-                      {ai && <Icon ios="sparkles" android="auto_awesome" size={14} color={c.canvas} />}
-                      <Text variant="label" color={ai ? c.canvas : c.ink}>
-                        {k.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {place.gateway && place.items.length > 1 && (
-                <Pressable onPress={oneByOne} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'flex-start', paddingVertical: 6 }}>
-                  <Text variant="label" soft>
-                    Different shops? Sort these one by one
+                ))}
+                {place.items.length > SHOWN && (
+                  <Text variant="caption" color={c.aText3} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.aHairline }}>
+                    +{place.items.length - SHOWN} more
                   </Text>
-                </Pressable>
-              )}
-            </Animated.View>
-          </>
+                )}
+              </View>
+            ) : (
+              message && (
+                <View style={[group(c), { padding: 16, gap: 6 }]}>
+                  <Text variant="caption" color={c.aText3} style={{ fontSize: 12, lineHeight: 16 }}>
+                    {message.sender} · {weekdayDate(message.receivedAt.slice(0, 10))}
+                  </Text>
+                  <Text variant="bodyRegular" color={c.aText2} numberOfLines={4} style={{ fontSize: 14, lineHeight: 20 }}>
+                    {message.body}
+                  </Text>
+                </View>
+              )
+            )}
+
+            <Text variant="body" color={c.aText} style={{ textAlign: 'center', marginTop: 4 }}>
+              What was it?
+            </Text>
+            {/* Every category as a tile, the AI's pick first (violet, with a spark), then the usual ones, then the rest. A tap files it. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {chips.map((k) => {
+                const ai = k.id === hintId;
+                return (
+                  <Pressable
+                    key={k.id}
+                    onPress={() => file(k.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={ai ? `File under ${k.label}, suggested` : `File under ${k.label}`}
+                    style={({ pressed }) => ({
+                      width: '31.8%',
+                      height: 72,
+                      gap: 6,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      paddingHorizontal: 6,
+                      borderRadius: 16,
+                      borderCurve: 'continuous',
+                      borderWidth: ai ? 1.5 : 0,
+                      borderColor: c.aViolet,
+                      backgroundColor: ai ? c.aVioletSoft : pressed ? c.aFill : c.aSurface,
+                      transform: [{ scale: pressed ? 0.97 : 1 }],
+                    })}>
+                    <Icon ios={(ai ? 'sparkles' : k.ios) as never} android={(ai ? 'auto_awesome' : k.android) as never} size={18} color={ai ? c.aVioletText : c.aText} />
+                    <Text variant="body" color={ai ? c.aVioletText : c.aText} numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>
+                      {k.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {place.gateway && place.items.length > 1 && (
+              <Pressable onPress={oneByOne} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 6 }}>
+                <Text variant="body" color={c.aVioletText} style={{ fontSize: 14, lineHeight: 18 }}>
+                  Different shops? Sort these one by one
+                </Text>
+              </Pressable>
+            )}
+          </Animated.View>
         )}
       </ScrollView>
 
-      {place && (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, backgroundColor: c.canvas }}>
-          <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flexDirection: 'row', gap: 8 }}>
-            <PressCard onPress={skip} accessibilityLabel="Skip for now" style={{ flex: 1, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-              <Text variant="body">Skip</Text>
-            </PressCard>
-            {queue.length > 1 && (
-              <PressCard onPress={restUnderOther} accessibilityLabel="Rest under Other" style={{ flex: 1, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-                <Text variant="body">Rest under Other</Text>
-              </PressCard>
-            )}
+      {place && queue.length > 1 && (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, backgroundColor: c.aCanvas }}>
+          <View style={{ width: '100%', maxWidth: layout.maxWidth - space.gutter * 2, alignSelf: 'center' }}>
+            <Button tone="aFill" label="Rest under Other" onPress={restUnderOther} />
           </View>
         </View>
       )}
@@ -405,17 +437,19 @@ function NameField({ merchant, current }: { merchant: string; current: string })
       onBlur={save}
       onSubmitEditing={save}
       placeholder="Name this place"
-      placeholderTextColor={c.inkFaint}
+      placeholderTextColor={c.aText3}
+      cursorColor={c.aViolet}
+      selectionColor={c.aViolet}
       maxLength={40}
       autoCapitalize="words"
       enterKeyHint="done"
       accessibilityLabel={`Name this place. In texts: ${merchant}`}
-      style={{ height: 52, paddingHorizontal: 16, borderRadius: radius.md, borderWidth: 1, borderColor: focused ? c.ink : c.hairline, backgroundColor: c.surface, fontFamily: fonts.body, fontSize: 15, color: c.ink }}
+      style={{ height: 52, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1.5, borderColor: focused ? c.aViolet : c.aHairline, backgroundColor: c.aCanvas, fontFamily: fonts.body, fontSize: 15, color: c.aText }}
     />
   );
 }
 
-// Still confetti for reduced motion (DESIGN.md › Confetti): [x, y, w, h, rotate, colour] on a 390-wide canvas, about one in three sun.
+// Still confetti for reduced motion (DESIGN.md › Confetti): [x, y, w, h, rotate, colour] on a 390-wide canvas, about one in three accent.
 const stillConfetti: [number, number, number, number, number, 'sun' | 'ink' | 'faint'][] = [
   [70, 110, 14, 10, 20, 'sun'],
   [296, 96, 5, 16, -30, 'ink'],
@@ -430,6 +464,7 @@ const stillConfetti: [number, number, number, number, number, 'sun' | 'ink' | 'f
  * burst as it lands. One Done; Undo stays in the corner.
  */
 function AllSorted({ before, places, categories }: { before: Expense[]; places: number; categories: Category[] }) {
+  'use no memo';
   const { c } = useTheme();
   const reduce = useReducedMotion();
   const { width } = useWindowDimensions();
@@ -465,11 +500,11 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
       <View style={{ flex: 1 }}>
         <Animated.View entering={FadeIn.duration(motion.base)} style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 }}>
           <Mascot state="sleepy" size="xl" />
-          <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
+          <Text color={c.aText} accessibilityRole="header" style={{ textAlign: 'center', fontFamily: fonts.body, fontSize: 28, lineHeight: 34, letterSpacing: -1 }}>
             Nothing to sort
           </Text>
         </Animated.View>
-        <Button label="Done" onPress={() => goBack()} />
+        <Button tone="aInk" label="Done" onPress={() => goBack()} />
       </View>
     );
   return (
@@ -480,7 +515,7 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
             <Animated.View
               key={i}
               entering={FadeIn.duration(motion.base)}
-              style={{ position: 'absolute', left: x, top: y, width: w, height: h, borderRadius: 3, backgroundColor: fill === 'ink' ? c.ink : fill === 'faint' ? c.inkFaint : accent.sun, transform: [{ rotate: `${r}deg` }] }}
+              style={{ position: 'absolute', left: x, top: y, width: w, height: h, borderRadius: 3, backgroundColor: fill === 'ink' ? c.aText : fill === 'faint' ? c.aText3 : c.aViolet, transform: [{ rotate: `${r}deg` }] }}
             />
           ))}
         </View>
@@ -490,36 +525,40 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 }}>
         <Mascot state="celebrate" size="lg" />
         <Animated.View entering={FadeIn.duration(motion.base).delay(160)} style={{ alignItems: 'center', gap: 4 }}>
-          <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
+          <Text color={c.aText} accessibilityRole="header" style={{ textAlign: 'center', fontFamily: fonts.body, fontSize: 28, lineHeight: 34, letterSpacing: -1 }}>
             All sorted
           </Text>
-          <Text variant="body" soft>
+          <Text variant="body" color={c.aText2}>
             {places} place{places === 1 ? '' : 's'} · {filed.length} payment{filed.length === 1 ? '' : 's'}
           </Text>
         </Animated.View>
         {shown.length > 0 && (
-          <Animated.View entering={cardIn} style={{ alignSelf: 'stretch', marginTop: 8, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface }}>
+          <Animated.View entering={cardIn} style={{ alignSelf: 'stretch', marginTop: 8, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.aSurface }}>
             {shown.map(([id, g], i) => {
               const k = categoryOf(id, categories);
               return (
                 <Animated.View
                   key={id}
                   entering={FadeIn.duration(motion.base).delay(LANDED_AT + 120 + i * 70)}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline }}>
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
                   <CategoryIcon category={k} size={36} />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="body">{k.label}</Text>
-                    <Text variant="caption" soft>
+                    <Text variant="body" color={c.aText}>
+                      {k.label}
+                    </Text>
+                    <Text variant="caption" color={c.aText2}>
                       {g.count} payment{g.count === 1 ? '' : 's'}
                     </Text>
                   </View>
-                  <Text variant="body">{cedi(g.sum)}</Text>
+                  <Text variant="body" color={c.aText}>
+                    {cedi(g.sum)}
+                  </Text>
                 </Animated.View>
               );
             })}
             {rest > 0 && (
-              <Animated.View entering={FadeIn.duration(motion.base).delay(LANDED_AT + 120 + PEEK * 70)} style={{ paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: c.hairline }}>
-                <Text variant="caption" soft>
+              <Animated.View entering={FadeIn.duration(motion.base).delay(LANDED_AT + 120 + PEEK * 70)} style={{ paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: c.aHairline }}>
+                <Text variant="caption" color={c.aText2}>
                   and {rest} more
                 </Text>
               </Animated.View>
@@ -528,11 +567,13 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
         )}
         {filed.length > 0 && (
           <Animated.View entering={FadeIn.duration(motion.base).delay(LANDED_AT + 200)}>
-            <Text variant="body">{cedi(sum)} filed</Text>
+            <Text variant="body" color={c.aText}>
+              {cedi(sum)} filed
+            </Text>
           </Animated.View>
         )}
       </View>
-      <Button label="Done" onPress={() => goBack()} />
+      <Button tone="aInk" label="Done" onPress={() => goBack()} />
     </View>
   );
 }

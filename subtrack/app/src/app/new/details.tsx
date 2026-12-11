@@ -2,14 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeInDown, FadeOut } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { askForReminders } from '@/data/phone-sync';
-import { ScreenHeader } from '@/components/header';
+import { ARow, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { DateDrawer } from '@/components/date-drawer';
 import { Dialog, type Change } from '@/components/dialog';
-import { InkCard } from '@/components/ink';
 import { Segmented } from '@/components/segmented';
 import { Sheet, useSheet } from '@/components/sheet';
 import { Button } from '@/components/button';
@@ -23,7 +21,9 @@ import { addSubscription, getPending, getSubscription, removeSubscription, updat
 import { cedi } from '@/domain/money';
 import type { Cycle, PaymentSource, Subscription } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, layout, motion, radius, space } from '@/theme/tokens';
+import { fonts, layout, motion, radius, space } from '@/theme/tokens';
+import { FlowBand, Group, Pinned } from '@/screens/band';
+import { figureAt } from '@/screens/band-style';
 import { goBack } from '@/navigation/go-back';
 import { haptic } from '@/lib/haptics';
 
@@ -62,39 +62,11 @@ const short = (iso: string, today: string) =>
     .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' })
     .replace(',', '');
 
-/** One row of the details group: glyph tile, label, value, then a chevron or a control. */
-function Row({ ios, android, label, value, right, first, onPress }: { ios: string; android: string; label: string; value?: string; right?: ReactNode; first?: boolean; onPress?: () => void }) {
-  const { c } = useTheme();
-  const body = (
-    <>
-      <View style={{ width: 32, height: 32, borderRadius: radius.sm - 2, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon ios={ios as never} android={android as never} size={18} color={c.ink} />
-      </View>
-      <Text variant="body" style={{ flex: 1 }} numberOfLines={1}>
-        {label}
-      </Text>
-      {value ? (
-        <Text variant="label" style={{ fontSize: 15 }} numberOfLines={1}>
-          {value}
-        </Text>
-      ) : null}
-      {right ?? (onPress ? <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} /> : null)}
-    </>
-  );
-  const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 60, paddingHorizontal: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline };
-  if (!onPress) return <View style={style}>{body}</View>;
-  return (
-    <Pressable
-      onPress={() => {
-        haptic.press();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={[label, value].filter(Boolean).join(', ')}
-      style={({ pressed }) => [style, { backgroundColor: pressed ? c.fill : 'transparent' }]}>
-      {body}
-    </Pressable>
-  );
+type Glyph = Pick<Parameters<typeof ATile>[0], 'ios' | 'android'>;
+
+/** One row of the details group: an ATile, the label, its value, then a chevron or a control. */
+function Row({ ios, android, ...rest }: Glyph & Omit<Parameters<typeof ARow>[0], 'lead'>) {
+  return <ARow lead={<ATile ios={ios} android={android} />} {...rest} />;
 }
 
 /** The list inside a pick sheet: one tap picks and closes. */
@@ -102,7 +74,7 @@ function PickList<T extends string>({ options, value, onPick, onClose }: { optio
   const { c } = useTheme();
   const { close } = useSheet();
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, overflow: 'hidden' }}>
+    <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
       {options.map((o, i) => {
         const on = o.id === value;
         return (
@@ -118,12 +90,12 @@ function PickList<T extends string>({ options, value, onPick, onClose }: { optio
                 onPick(o.id);
               });
             }}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline, backgroundColor: pressed ? c.aFill : 'transparent' })}>
             {o.lead}
-            <Text variant="body" style={{ flex: 1 }}>
+            <Text variant="body" color={c.aText} style={{ flex: 1 }}>
               {o.label}
             </Text>
-            {on && <Icon ios="checkmark" android="check" size={18} color={c.ink} />}
+            {on && <Icon ios="checkmark" android="check" size={18} color={c.aViolet} />}
           </Pressable>
         );
       })}
@@ -160,7 +132,6 @@ export default function Details() {
   const editing = q.subId ? getSubscription(q.subId) : undefined;
   const p = editing ? { ...q, brand: editing.brand, name: editing.name, amount: String(editing.amount), cycle: editing.cycle, next: editing.nextCharge, source: editing.source } : q;
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
   const brand = p.brand ? brandBySlug(p.brand) : undefined;
 
   const [name, setName] = useState(p.name ?? brand?.name ?? '');
@@ -221,83 +192,90 @@ export default function Details() {
     router.push(`/sub/${id}`);
   };
 
-  const title = reviewing || editing ? 'Edit details' : brand?.name ?? (name.trim() || 'Details');
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: 140, gap: 20, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-        <ScreenHeader title={title} onClose={() => goBack()} />
-
-        <View style={{ gap: 8 }}>
-          <InkCard style={{ alignItems: 'center', gap: 12 }}>
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140, gap: 20 }}>
+        <FlowBand onBack={() => goBack()}>
+          {(reviewing || editing) && (
+            <Text variant="caption" color={c.aBandText2} accessibilityRole="header">
+              Edit details
+            </Text>
+          )}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             {p.brand ? (
-              <BrandIcon slug={p.brand} label={brand?.name} size={48} />
+              <BrandIcon slug={p.brand} label={brand?.name} size={36} />
             ) : (
-              <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: c.heroFill, alignItems: 'center', justifyContent: 'center' }}>
-                <Text variant="heading" color={c.heroInk}>
+              <View style={{ width: 36, height: 36, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: c.aBandFill, alignItems: 'center', justifyContent: 'center' }}>
+                <Text variant="body" color={c.aBandText}>
                   {(name.trim()[0] ?? '+').toUpperCase()}
                 </Text>
               </View>
             )}
-            {/* The name stays editable for every service; quiet, under the logo. */}
+            {/* The name stays editable for every service, beside the logo. */}
             <TextInput
               value={name}
               onChangeText={setName}
               placeholder="e.g. Showmax"
-              placeholderTextColor={c.heroSoft}
-              selectionColor={accent.sun}
-              cursorColor={accent.sun}
+              placeholderTextColor={c.aBandText2}
+              selectionColor={c.aViolet}
+              cursorColor={c.aViolet}
               accessibilityLabel="Name"
-              style={{ alignSelf: 'stretch', textAlign: 'center', fontFamily: fonts.regular, fontSize: 13, color: c.heroSoft, paddingVertical: 4, minHeight: 32 }}
+              style={{ flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 17, color: c.aBandText, paddingVertical: 4, minHeight: 36 }}
             />
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6 }}>
-              <Text variant="heading" color={c.heroSoft}>
-                GH₵
-              </Text>
-              <TextInput
-                value={amount}
-                onChangeText={(t) => setAmount(t.replace(/[^\d.,]/g, ''))}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor={c.heroSoft}
-                selectionColor={accent.sun}
-                cursorColor={accent.sun}
-                accessibilityLabel="Amount"
-                style={{ minWidth: 80, fontFamily: fonts.display, fontSize: 40, letterSpacing: -1.2, color: c.heroInk, fontVariant: ['tabular-nums'], paddingVertical: 0 }}
-              />
-            </View>
-          </InkCard>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+            <Text color={c.aBandText2} style={figureAt(28)}>
+              GH₵
+            </Text>
+            <TextInput
+              value={amount}
+              onChangeText={(t) => setAmount(t.replace(/[^\d.,]/g, ''))}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={c.aBandText2}
+              selectionColor={c.aViolet}
+              cursorColor={c.aViolet}
+              accessibilityLabel="Amount"
+              style={{ flex: 1, minWidth: 80, ...figureAt(64), color: c.aBandText, fontVariant: ['tabular-nums'], paddingVertical: 0 }}
+            />
+          </View>
+        </FlowBand>
+
+        <View style={{ gap: 20, paddingHorizontal: space.gutter, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
           {(nameError || amountError) && (
-            <Animated.View entering={errorIn} exiting={FadeOut.duration(100)} style={{ paddingHorizontal: 4 }}>
-              <Text variant="caption" color={c.danger}>
+            <Animated.View entering={errorIn} exiting={FadeOut.duration(100)} style={{ paddingHorizontal: 4, marginBottom: -8 }}>
+              <Text variant="caption" color={c.aDanger}>
                 {[nameError, amountError].filter(Boolean).join('. ')}
               </Text>
             </Animated.View>
           )}
+
+          <Segmented aave fill options={cycles.map((x) => x.label)} value={cycles.find((x) => x.id === cycle)!.label} onChange={(l) => setCycle(cycles.find((x) => x.label === l)!.id)} />
+
+          <Group>
+            <Row first ios="calendar" android="calendar_month" label="Next charge" value={short(next, today)} onPress={() => setPicking('date')} />
+            <Row ios="creditcard" android="credit_card" label="Paid from" value={sourceLabel} onPress={() => setPicking('source')} />
+            <Row ios="tag" android="sell" label="Category" value={categories.find((k) => k.id === category)?.label} onPress={() => setPicking('category')} />
+            {!reviewing && !editing && <Row ios="bell" android="notifications" label="Remind me" detail="2 days before" right={<Toggle aave value={remind} onChange={setRemind} label="Remind me 2 days before" />} />}
+          </Group>
+
+          {reviewing && (
+            // The text it was found in, so the fix can be checked against it.
+            <View style={{ padding: 16, gap: 4, backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous' }}>
+              <Text variant="caption" color={c.aText3}>
+                {reviewing.evidence.from}
+              </Text>
+              <Text variant="bodyRegular" color={c.aText}>
+                {reviewing.evidence.text}
+              </Text>
+            </View>
+          )}
         </View>
-
-        <Segmented fill options={cycles.map((x) => x.label)} value={cycles.find((x) => x.id === cycle)!.label} onChange={(l) => setCycle(cycles.find((x) => x.label === l)!.id)} />
-
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-          <Row first ios="calendar" android="calendar_month" label="Next charge" value={short(next, today)} onPress={() => setPicking('date')} />
-          <Row ios="creditcard" android="credit_card" label="Paid from" value={sourceLabel} onPress={() => setPicking('source')} />
-          <Row ios="tag" android="sell" label="Category" value={categories.find((k) => k.id === category)?.label} onPress={() => setPicking('category')} />
-          {!reviewing && !editing && <Row ios="bell" android="notifications" label="Remind me 2 days before" right={<Toggle value={remind} onChange={setRemind} label="Remind me 2 days before" />} />}
-        </View>
-
-        {reviewing && (
-          // The text it was found in, so the fix can be checked against it.
-          <View style={{ padding: 14, gap: 4, backgroundColor: c.fill, borderRadius: radius.md }}>
-            <Text variant="caption" soft>
-              {reviewing.evidence.from}
-            </Text>
-            <Text variant="bodyRegular">{reviewing.evidence.text}</Text>
-          </View>
-        )}
       </ScrollView>
-      <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 24 }}>
-        <Button label={reviewing || editing ? 'Save' : name.trim() ? `Add ${name.trim()}` : 'Save'} onPress={save} />
-      </View>
+      <Pinned bg={c.aCanvas}>
+        <Button tone="aInk" label={reviewing || editing ? 'Save' : name.trim() ? `Add ${name.trim()}` : 'Save'} onPress={save} />
+      </Pinned>
       <DateDrawer open={picking === 'date'} value={next} min={today} onPick={setNext} onClose={() => setPicking(null)} />
       <PickSheet
         open={picking === 'source'}

@@ -27,5 +27,5 @@ type Props = TextProps & { variant?: TextVariant; color?: string; soft?: boolean
 
 export function Text({ variant = 'body', color, soft, style, ...rest }: Props) {
   const { c } = useTheme();
-  return <RNText {...rest} style={[variants[variant], { color: color ?? (soft ? c.inkSoft : c.ink), fontVariant: ['tabular-nums'] }, style]} />;
+  return <RNText {...rest} style={[variants[variant], { color: color ?? (soft ? c.aText2 : c.aText), fontVariant: ['tabular-nums'] }, style]} />;
 }

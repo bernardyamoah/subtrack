@@ -3,44 +3,55 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { BrandIcon } from '@/components/brand-icon';
+import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
-
-import { CardStack, KeepCard, LogoStrip, Mark, Message, OnboardingStep, QuietLink, useStackColors } from '@/components/onboarding';
 import { connectGmail } from '@/data/gmail';
 import { markConnected, nextAfter, stepLabel } from '@/data/onboarding';
 import { format } from '@/domain/currency';
-import { fonts } from '@/theme/tokens';
+import { AStep } from '@/screens/onboarding-step';
+import { useTheme } from '@/theme/theme';
+import { radius } from '@/theme/tokens';
 
-// The sample texts are in cedis whatever the home currency: they are Ghanaian texts.
+// The sample receipts are in cedis whatever the home currency, as the texts are.
 const ghs = (n: number) => format(n, 'GHS');
 
-const MARK = { amount: 360, date: 560, rest: 660 } as const;
-const RECEIPT = 'Standard plan. GH₵ 140.00 paid with Visa ending 4471.';
+const receipts = [
+  { slug: 'netflix', name: 'Netflix', line: 'Receipt · 18 Nov', amount: 140 },
+  { slug: 'spotify', name: 'Spotify', line: 'Receipt · 12 Nov', amount: 23 },
+  { slug: 'icloud', name: 'Apple', line: 'iCloud+ · 2 Nov', amount: 15 },
+];
 
-/** A receipt waiting further back in the inbox: just its sender and date, on a short tab. */
-function Tab({ slug, from, when, fg }: { slug: string; from: string; when: string; fg: string }) {
+/** Three receipts as Gmail holds them, on the band. */
+function Receipts() {
+  const { c } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, paddingHorizontal: 14, paddingBottom: 2 }} accessible accessibilityLabel={`${from}, ${when}`}>
-      <BrandIcon slug={slug} label={from} size={16} outline="transparent" />
-      <Text variant="caption" color={fg} style={{ flex: 1, fontFamily: fonts.bodySemi }} numberOfLines={1}>
-        {from}
-      </Text>
-      <Text variant="caption" color={fg}>
-        {when}
-      </Text>
+    <View style={{ gap: 8 }} accessible accessibilityLabel={`Receipts we read: ${receipts.map((r) => `${r.name}, ${ghs(r.amount)}`).join('; ')}`}>
+      {receipts.map((r) => (
+        <View key={r.slug} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.aBandFill, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 12, paddingVertical: 12 }}>
+          <BrandIcon slug={r.slug} label={r.name} size={32} outline="transparent" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="body" color={c.aBandText} numberOfLines={1}>
+              {r.name}
+            </Text>
+            <Text variant="caption" color={c.aBandText2} numberOfLines={1}>
+              {r.line}
+            </Text>
+          </View>
+          <Text variant="body" color={c.aBandText}>
+            {ghs(r.amount)}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
 
-/** Receipts we read: real logos of the services that email them. */
-const senders = ['netflix', 'spotify', 'youtube', 'googleone', 'chatgpt', 'notion', 'duolingo', 'canva', 'dstv'];
-
 /**
- * K14 Gmail (O05). The receipt on the grey card behind, all we keep on the ink card, a strip of the receipts we
- * read. Connected: next source or the scan; cancelled: stays; failed: gmail-failed.
+ * G06 Gmail (O05). Receipts on the band; under it what we read and what we leave. Connected: next source or the
+ * scan; cancelled: stays; failed: gmail-failed.
  */
 export default function Gmail() {
-  const colors = useStackColors();
+  const { c } = useTheme();
   const [busy, setBusy] = useState(false);
   const connect = async () => {
     if (busy) return;
@@ -53,56 +64,26 @@ export default function Gmail() {
     router.push(nextAfter('gmail'));
   };
 
+  const line = (on: boolean, label: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Icon ios={on ? 'checkmark' : 'xmark'} android={on ? 'check' : 'close'} size={18} color={on ? c.aSuccess : c.aText3} />
+      <Text variant="bodyRegular" color={on ? c.aText : c.aText3} style={{ flex: 1, fontSize: 15, lineHeight: 20 }}>
+        {label}
+      </Text>
+    </View>
+  );
+
   return (
-    <OnboardingStep
+    <AStep
       step={stepLabel('gmail')}
-      title="Here’s what we read in Gmail."
-      action={busy ? 'Connecting…' : 'Continue with Google'}
-      onAction={connect}
-      disabled={busy}
-      secondary={<QuietLink label="Not now" onPress={() => router.push(nextAfter('gmail'))} />}
-      hero={
-        <CardStack
-          staged
-          back={[
-            // M3 (BRIEF.md › O, stack stories): receipts fan up out of the inbox, then Netflix's comes forward and is read.
-            { tone: 'far', inset: 64, radius: 16, at: 0, by: 16, content: <Tab slug="youtube" from="YouTube" when="30 Oct" fg={colors.far.fg} /> },
-            { tone: 'stack2', inset: 42, radius: 18, at: 60, by: 16, content: <Tab slug="spotify" from="Spotify" when="1 Nov" fg={colors.stack2.fg} /> },
-            {
-              tone: 'near',
-              inset: 20,
-              radius: 22,
-              at: 120,
-              by: 28,
-              content: (
-                <Message
-                  brand="netflix"
-                  from="Netflix"
-                  when="2 Nov"
-                  whenAt={MARK.date}
-                  subject="Your receipt"
-                  fg={colors.near.fg}
-                  text={RECEIPT}
-                  body={
-                    <>
-                      Standard plan.{' '}
-                      <Mark at={MARK.amount} fg={colors.near.fg}>
-                        GH₵ 140.00
-                      </Mark>{' '}
-                      paid with{' '}
-                      <Mark at={MARK.rest} dim fg={colors.near.fg}>
-                        Visa ending 4471.
-                      </Mark>
-                    </>
-                  }
-                />
-              ),
-            },
-          ]}
-          front={<KeepCard figure={ghs(140)} chips={['Netflix', '2 Nov']} at={{ figure: 380, chips: [460, 580] }} a11y={`All we keep: the amount, ${ghs(140)}, the service, Netflix, and the date, 2 November`} />}
-        />
-      }>
-      <LogoStrip label="Receipts we read" slugs={senders} />
-    </OnboardingStep>
+      title="Add Gmail receipts."
+      band={<Receipts />}
+      primary={{ label: busy ? 'Connecting…' : 'Continue with Google', onPress: connect, disabled: busy }}
+      secondary={{ label: 'Skip', onPress: () => router.push(nextAfter('gmail')) }}>
+      <View accessible accessibilityLabel="We read receipts and renewals, and nothing else" style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
+        {line(true, 'Receipts and renewals')}
+        {line(false, 'Everything else')}
+      </View>
+    </AStep>
   );
 }

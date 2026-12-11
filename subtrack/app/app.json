@@ -2,7 +2,7 @@
   "expo": {
     "name": "subtrack",
     "slug": "subtrack",
-    "version": "1.0.34",
+    "version": "1.0.35",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "subtrack",
@@ -13,7 +13,7 @@
       "supportsTablet": false
     },
     "android": {
-      "versionCode": 35,
+      "versionCode": 36,
       "adaptiveIcon": {
         "backgroundColor": "#F2F2F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -36,11 +36,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F2F2F0",
+          "backgroundColor": "#ECE6FF",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "dark": {
-            "backgroundColor": "#0E0E10",
+            "backgroundColor": "#0F0F10",
             "image": "./assets/images/splash-icon-dark.png"
           }
         }

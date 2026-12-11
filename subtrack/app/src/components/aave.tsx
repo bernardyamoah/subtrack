@@ -1,35 +1,26 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
-import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, radius, space } from '@/theme/tokens';
 
-// Settings on Aave (DESIGN.md top block; Pencil "App · Aave"): the page, its flat rows and small parts. Opt-in, so the
-// Ink Row, Group and SettingsScreen keep their look on the screens that still use them.
+// Settings on Aave (DESIGN.md top block; Pencil "App · Aave"): the page, its flat rows and small parts.
 
 type Glyph = Pick<ComponentProps<typeof Icon>, 'ios' | 'android'>;
 
-/** A 40 round `aFill` button with an `aText` glyph, as in Home's header. */
+/** A 40 round `aFill` button with an `aText` glyph, as in Home's header. Scales to 0.97 under the finger (PressCard). */
 export function ARoundButton({ ios, android, label, onPress }: Glyph & { label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable
-      onPress={() => {
-        haptic.select();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={4}
-      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.aFill, opacity: pressed ? 0.7 : 1, alignItems: 'center', justifyContent: 'center' })}>
+    <PressCard onPress={onPress} accessibilityLabel={label} hitSlop={4} fill={c.aFill} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}>
       <Icon ios={ios} android={android} size={20} color={c.aText} />
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -165,16 +156,9 @@ export function ARow({
   const style = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 52, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline };
   if (!onPress) return <View style={style}>{body}</View>;
   return (
-    <Pressable
-      onPress={() => {
-        haptic.press();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={[label, detail, value].filter(Boolean).join(', ')}
-      style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}>
+    <PressCard onPress={onPress} fill="transparent" accessibilityLabel={[label, detail, value].filter(Boolean).join(', ')} style={[style, { borderRadius: 0 }]}>
       {body}
-    </Pressable>
+    </PressCard>
   );
 }
 

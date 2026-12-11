@@ -62,8 +62,8 @@ export function BrandIcon({ slug: given, size = 36, outline, label }: { slug: st
 
   if (!(slug in brandImages)) {
     return (
-      <View style={[frame, { backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }]}>
-        <Text variant="body" color={c.ink} style={{ fontFamily: fonts.bodySemi, fontSize: size * 0.42, lineHeight: size * 0.52 }}>
+      <View style={[frame, { backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center' }]}>
+        <Text variant="body" color={c.aText} style={{ fontFamily: fonts.body, fontSize: size * 0.42, lineHeight: size * 0.52 }}>
           {(label ?? slug).trim().charAt(0).toUpperCase()}
         </Text>
       </View>

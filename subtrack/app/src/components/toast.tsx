@@ -8,17 +8,19 @@ import { create } from 'zustand';
 
 import { useFloat } from '@/components/ink';
 import { TAB_H } from '@/components/tab-bar';
+import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
-// The snackbar (DESIGN.md › Toast; Pencil "M61 Snackbar"): a dark ink pill along the bottom, 12 above
-// the tab bar or the home bar, with the message and an Undo. One at a time; a new one takes the last
+// The snackbar (DESIGN.md › Toast; Pencil "M61b Toast"): a dark radius-16 bar along the bottom, 12 above
+// the tab bar or the home bar: a status dot, the message and an Undo. One at a time; a new one takes the last
 // one's place. Replaced the Sileo port on 28 Nov: Bernard found it the wrong fit for this app.
 
-type Toast = { key: number; message: string; undo?: () => void };
+type Tone = 'done' | 'deleted' | 'error';
+type Toast = { key: number; message: string; tone: Tone; undo?: () => void };
 
 const STAY_MS = 4000;
 const STAY_UNDO_MS = 6000;
@@ -31,12 +33,20 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const useToast = create<{ current: Toast | null }>()(() => ({ current: null }));
 const dismiss = () => useToast.setState({ current: null });
 
-/** Show a short confirmation after something was saved or deleted, with an optional Undo. */
-export function showToast(message: string, opts: { tone?: 'done' | 'deleted'; undo?: () => void } = {}) {
-  if (opts.tone === 'deleted') haptic.warn();
-  else haptic.success();
-  useToast.setState({ current: { key: Date.now() + Math.random(), message, undo: opts.undo } });
+/** Show a short confirmation after something was saved or deleted (or failed), with an optional Undo. */
+export function showToast(message: string, opts: { tone?: Tone; undo?: () => void } = {}) {
+  const tone = opts.tone ?? 'done';
+  if (tone === 'done') haptic.success();
+  else haptic.warn();
+  useToast.setState({ current: { key: Date.now() + Math.random(), message, tone, undo: opts.undo } });
 }
+
+// The status dot: success with a check, danger with a bin or a cross.
+const dots = {
+  done: { ios: 'checkmark', android: 'check' },
+  deleted: { ios: 'trash', android: 'delete' },
+  error: { ios: 'xmark', android: 'close' },
+} as const;
 
 /** Mounted once at the root so a toast outlives the screen that raised it. */
 export function Toaster() {
@@ -63,7 +73,11 @@ export function Toaster() {
 
 function Snackbar({ toast, exiting }: { toast: Toast; exiting: boolean }) {
   const { c, mode } = useTheme();
-  const float = useFloat(c.heroLine);
+  const float = useFloat(c.aBorder);
+  // Dark in both modes: aInk turns white in dark, so dark mode takes the raised surface instead.
+  const dark = mode === 'dark';
+  const fg = dark ? c.aText : c.aOnInk;
+  const dot = dots[toast.tone];
   const reduce = useReducedMotion();
 
   // In: rises 16 px as it fades in (300 ms, ease-out). Out: 200 ms. Reduced motion: fades only.
@@ -118,20 +132,23 @@ function Snackbar({ toast, exiting }: { toast: Toast; exiting: boolean }) {
             width: '100%',
             maxWidth: 560,
             minHeight: 52,
-            borderRadius: 26,
+            borderRadius: 16,
             borderCurve: 'continuous',
-            backgroundColor: mode === 'dark' ? c.heroFill : c.hero,
+            backgroundColor: dark ? c.aRaised : c.aInk,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 8,
-            paddingVertical: 4,
-            paddingLeft: 20,
-            paddingRight: toast.undo ? 4 : 20,
+            gap: 12,
+            paddingVertical: 6,
+            paddingLeft: 16,
+            paddingRight: toast.undo ? 6 : 16,
           },
           float,
           style,
         ]}>
-        <Text variant="body" color={c.heroInk} numberOfLines={2} style={{ flex: 1, paddingVertical: 8 }}>
+        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: toast.tone === 'done' ? c.aSuccess : c.aDanger, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon ios={dot.ios} android={dot.android} size={13} color="#FFFFFF" />
+        </View>
+        <Text color={fg} numberOfLines={2} style={{ flex: 1, paddingVertical: 8, fontFamily: fonts.body, fontSize: 14, lineHeight: 20 }}>
           {toast.message}
         </Text>
         {toast.undo && (
@@ -142,8 +159,8 @@ function Snackbar({ toast, exiting }: { toast: Toast; exiting: boolean }) {
             }}
             accessibilityRole="button"
             accessibilityLabel={`Undo: ${toast.message}`}
-            style={({ pressed }) => ({ height: 44, paddingHorizontal: 14, borderRadius: 22, justifyContent: 'center', backgroundColor: pressed ? c.heroFill : 'transparent' })}>
-            <Text variant="body" color={accent.sun} style={{ fontFamily: fonts.bodySemi }}>
+            style={({ pressed }) => ({ height: 40, paddingHorizontal: 14, borderRadius: 12, borderCurve: 'continuous', justifyContent: 'center', backgroundColor: '#FFFFFF14', opacity: pressed ? 0.7 : 1 })}>
+            <Text color={c.aViolet} style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 20 }}>
               Undo
             </Text>
           </Pressable>

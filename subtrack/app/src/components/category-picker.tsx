@@ -21,7 +21,7 @@ function Grid({ value, onPick, onClose }: { value: string; onPick: (id: string) 
   });
   // Subscriptions fill themselves from your plans, so they aren't picked by hand.
   const cats = useCategories().filter((k) => k.id !== SUBSCRIPTIONS);
-  const tiles = [...cats.map((k) => ({ ...k, isNew: false })), { id: 'new', label: 'New category', color: c.fill, ios: 'plus', android: 'add', isNew: true }];
+  const tiles = [...cats.map((k) => ({ ...k, isNew: false })), { id: 'new', label: 'New category', color: c.aFill, ios: 'plus', android: 'add', isNew: true }];
   const rows = Array.from({ length: Math.ceil(tiles.length / 3) }, (_, r) => tiles.slice(r * 3, r * 3 + 3));
   return (
     <View style={{ gap: 10 }}>
@@ -55,18 +55,18 @@ function Grid({ value, onPick, onClose }: { value: string; onPick: (id: string) 
                   justifyContent: 'center',
                   borderRadius: radius.md,
                   borderCurve: 'continuous',
-                  backgroundColor: on ? c.ink : pressed ? c.fill : 'transparent',
+                  backgroundColor: on ? c.aInk : pressed ? c.aFill : 'transparent',
                   borderWidth: on ? 0 : 1,
-                  borderColor: c.hairline,
+                  borderColor: c.aHairline,
                 })}>
                 {k.isNew ? (
-                  <View style={{ width: 32, height: 32, borderRadius: radius.sm, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon ios="plus" android="add" size={18} color={c.ink} />
+                  <View style={{ width: 32, height: 32, borderRadius: radius.sm, backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon ios="plus" android="add" size={18} color={c.aText} />
                   </View>
                 ) : (
                   <CategoryIcon category={k} onInk={on} />
                 )}
-                <Text variant="caption" color={on ? c.canvas : c.ink} numberOfLines={1} style={{ paddingHorizontal: 4 }}>
+                <Text variant="caption" color={on ? c.aOnInk : c.aText} numberOfLines={1} style={{ paddingHorizontal: 4 }}>
                   {k.label}
                 </Text>
               </Pressable>

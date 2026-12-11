@@ -34,15 +34,15 @@ export function Menu({ open, onClose, items, title }: { open: boolean; onClose: 
         <Sheet title={title} closeRef={closeRef} onDismiss={onClose}>
           <View accessibilityRole="menu" style={{ gap: 4, marginHorizontal: -8 }}>
             {items.map((it) => {
-              const color = it.destructive ? c.danger : c.ink;
+              const color = it.destructive ? c.aDanger : c.aText;
               return (
                 <Pressable
                   key={it.label}
                   accessibilityRole="menuitem"
                   accessibilityLabel={it.label}
                   onPress={() => pick(it)}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingHorizontal: 8, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: pressed ? c.fill : 'transparent' })}>
-                  <View style={{ width: 40, height: 40, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: it.destructive ? c.dangerSoft : c.fill, alignItems: 'center', justifyContent: 'center' }}>
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingHorizontal: 8, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: pressed ? c.aFill : 'transparent' })}>
+                  <View style={{ width: 40, height: 40, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: it.destructive ? c.aDangerSoft : c.aFill, alignItems: 'center', justifyContent: 'center' }}>
                     <Icon ios={it.ios as never} android={it.android as never} size={20} color={color} />
                   </View>
                   <Text variant="body" color={color}>

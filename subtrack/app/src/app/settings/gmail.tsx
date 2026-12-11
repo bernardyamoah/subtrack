@@ -113,7 +113,7 @@ export default function GmailSettings() {
     if (typeof r === 'object') {
       const added = await readGmail();
       if (!added) showToast(`${r.email} connected`);
-    } else if (r === 'failed') showToast('Gmail didn’t connect');
+    } else if (r === 'failed') showToast('Gmail didn’t connect', { tone: 'error' });
     setBusy(false);
   };
   const check = async () => {
@@ -251,7 +251,7 @@ export default function GmailSettings() {
           setRemoving(null);
           await removeAccount(a.email).then(
             () => showToast(`${a.email} removed`, { tone: 'deleted' }),
-            () => showToast(`Couldn’t remove ${a.email}`, { tone: 'deleted' }),
+            () => showToast(`Couldn’t remove ${a.email}`, { tone: 'error' }),
           );
         }}
       />
@@ -266,7 +266,7 @@ export default function GmailSettings() {
           // One at a time: each signs out of Google before the next. One that fails doesn't stop the rest.
           const failed: string[] = [];
           for (const a of g.accounts) await removeAccount(a.email).catch(() => failed.push(a.email));
-          showToast(failed.length ? `Couldn’t disconnect ${failed.join(', ')}` : 'Gmail disconnected', { tone: 'deleted' });
+          showToast(failed.length ? `Couldn’t disconnect ${failed.join(', ')}` : 'Gmail disconnected', { tone: failed.length ? 'error' : 'deleted' });
         }}
       />
     </AaveScreen>

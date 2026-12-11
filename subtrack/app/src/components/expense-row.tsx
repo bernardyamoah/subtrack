@@ -63,16 +63,16 @@ export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, f
       onPress={onPress ?? (() => router.push(`/spend/${e.id}`))}
       accessibilityRole="button"
       accessibilityLabel={`${e.name}, ${cedi(e.amount)}, ${note ?? line}${e.at ? `, ${timeOf(e.at)}` : ''}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.aFill : 'transparent' })}>
       {logo ? <BrandIcon slug={logo} label={e.name} size={48} /> : <CategoryIcon category={cat} size={48} />}
       {/* The hairline sits on the text side, so it starts where the titles do. */}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, paddingVertical: 14, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.hairline }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, paddingVertical: 14, paddingRight: 16, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="body" numberOfLines={1}>
             {e.name}
           </Text>
           {note ? (
-            <Text variant="caption" color={refunded ? c.success : c.danger} style={{ fontFamily: fonts.body }} numberOfLines={1}>
+            <Text variant="caption" color={refunded ? c.aSuccess : c.aDanger} style={{ fontFamily: fonts.body }} numberOfLines={1}>
               {note}
             </Text>
           ) : (
@@ -82,7 +82,7 @@ export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, f
           )}
         </View>
         <View style={{ alignItems: 'flex-end', gap: 2 }}>
-          <Text variant="body" color={refunded ? c.inkSoft : undefined} style={{ fontFamily: fonts.bodySemi, textDecorationLine: refunded ? 'line-through' : 'none' }}>
+          <Text variant="body" color={refunded ? c.aText2 : undefined} style={{ fontFamily: fonts.body, textDecorationLine: refunded ? 'line-through' : 'none' }}>
             {e.usd || e.fx ? '≈ ' : ''}
             {cedi(e.amount)}
           </Text>

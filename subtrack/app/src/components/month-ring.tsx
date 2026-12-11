@@ -1,7 +1,7 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { View, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedProps, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
 import { BrandIcon } from '@/components/brand-icon';
@@ -13,6 +13,7 @@ import { trialLeft } from '@/domain/trials';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
+import { motion } from '@/theme/tokens';
 
 const SIZE = 300;
 const STROKE = 15;
@@ -21,6 +22,16 @@ const MID = SIZE / 2;
 // The drawing runs PAD past the ring so the payday span can sit just outside the track.
 const PAD = 16;
 const O = MID + PAD;
+
+const LEN = 2 * Math.PI * R;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const out = Easing.bezier(...motion.easing.out);
+// The first ring of an app open sweeps in (600ms, as the count-up) and its logos fade up 25ms apart, 250ms each.
+// Later mounts (the eye flip, a currency change, a tab revisit) show it at rest.
+let swept = false;
+const SWEEP_MS = 600;
+const STAGGER_MS = 25;
+const LOGO_MS = 250;
 
 type Ring = ReturnType<typeof monthRing>;
 type Item = Ring['items'][number];
@@ -59,10 +70,18 @@ function placePill(frac: number, w: number, out: number, r: number, step: number
   return { ...b, position: 'absolute', borderRadius: 999, alignItems: 'center', justifyContent: 'center' };
 }
 
-/** A logo that lifts (scale 1.25 in 150ms) while its plan is previewed; no lift under reduced motion. */
-function Lift({ on, style, children }: { on: boolean; style: ViewStyle[]; children: ReactNode }) {
+/**
+ * A logo that lifts (scale 1.25 in 150ms) while its plan is previewed, and on the first ring fades up from 0.95 as
+ * `clock` (ms) passes its turn `i`. Reduced motion: no lift, no scale, the fade stays.
+ */
+function Lift({ on, i, clock, style, children }: { on: boolean; i: number; clock: SharedValue<number>; style: ViewStyle[]; children?: ReactNode }) {
   const reduce = useReducedMotion();
-  const lift = useAnimatedStyle(() => ({ transform: [{ scale: withTiming(on && !reduce ? 1.25 : 1, { duration: 150 }) }] }));
+  const lifted = useDerivedValue(() => withTiming(on && !reduce ? 1.25 : 1, { duration: 150 }), [on, reduce]);
+  const lift = useAnimatedStyle(() => {
+    const x = Math.min(1, Math.max(0, (clock.get() - i * STAGGER_MS) / LOGO_MS));
+    const t = 1 - (1 - x) ** 3; // ease-out
+    return { opacity: t, transform: [{ scale: lifted.get() * (reduce ? 1 : 0.95 + 0.05 * t) }] };
+  });
   return <Animated.View style={[...style, lift]}>{children}</Animated.View>;
 }
 
@@ -91,7 +110,21 @@ type Props = {
  */
 export function MonthRing({ ring, label, value, scrub, onScrub, lifted, onLongPressPlan, payday, children }: Props) {
   const { c } = useTheme();
+  const reduce = useReducedMotion();
   const { days, elapsedFrac } = ring;
+  // 0 to 1 over the sweep, and a linear ms clock for the logos' stagger; both start at rest after the first ring.
+  const [first] = useState(() => !swept);
+  const clockEnd = LOGO_MS + STAGGER_MS * Math.max(0, ring.items.length);
+  const sweep = useSharedValue(first ? 0 : 1);
+  const clock = useSharedValue(first ? 0 : 99999);
+  useEffect(() => {
+    swept = true;
+    if (!first) return;
+    sweep.set(withTiming(1, { duration: SWEEP_MS, easing: out }));
+    clock.set(withTiming(clockEnd, { duration: clockEnd, easing: Easing.linear }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const elapsedArc = useAnimatedProps(() => ({ strokeDashoffset: LEN * (1 - elapsedFrac * (reduce ? 1 : sweep.get())) }));
+  const late = useAnimatedStyle(() => ({ opacity: sweep.get() }));
   const todayDay = Math.round(elapsedFrac * days + 0.5);
   const frac = (day: number) => (day - 0.5) / days;
 
@@ -201,7 +234,10 @@ export function MonthRing({ ring, label, value, scrub, onScrub, lifted, onLongPr
           style={{ position: 'absolute', inset: 0 }}>
           <Svg width={SIZE + 2 * PAD} height={SIZE + 2 * PAD} style={{ position: 'absolute', left: -PAD, top: -PAD }}>
             <Circle cx={O} cy={O} r={R} stroke={c.aFill} strokeWidth={STROKE} fill="none" />
-            <Arc from={0} to={elapsedFrac} r={R} width={STROKE} color={c.aText} />
+            <AnimatedCircle cx={O} cy={O} r={R} stroke={c.aText} strokeWidth={STROKE} fill="none" strokeDasharray={[LEN, LEN]} strokeLinecap="round" transform={`rotate(-90 ${O} ${O})`} animatedProps={elapsedArc} />
+          </Svg>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -PAD, top: -PAD }, late]}>
+          <Svg width={SIZE + 2 * PAD} height={SIZE + 2 * PAD}>
             {payday !== null && <Arc from={elapsedFrac} to={frac(payday)} r={R + STROKE / 2 + 6} width={6} color={c.aVioletSoft} />}
             {/* A trial's time left as a thin violet arc round its logo. */}
             {marks.map(({ item, size, place, trial }) => {
@@ -211,19 +247,20 @@ export function MonthRing({ ring, label, value, scrub, onScrub, lifted, onLongPr
               return <Arc key={item.sub.id} from={0} to={trial.frac} r={(item === ring.next ? 27 : size / 2) + 3} width={2} color={c.aViolet} x={p.left + size / 2 + PAD} y={p.top + size / 2 + PAD} />;
             })}
           </Svg>
-          {spots.map(({ item, size, place }) => {
+          </Animated.View>
+          {spots.map(({ item, size, place }, i) => {
             const on = item.sub.id === lifted;
             return (
               <Fragment key={`${item.sub.id}-${item.day}`}>
-                {item === ring.next && <View style={[place(54), { backgroundColor: c.aVioletSoft }]} />}
-                <Lift on={on} style={[place(size), { borderWidth: 3, borderColor: on ? c.aDanger : c.aCanvas, backgroundColor: '#FFFFFF', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }]}>
+                {item === ring.next && <Lift on={false} i={i} clock={clock} style={[place(54), { backgroundColor: c.aVioletSoft }]} />}
+                <Lift on={on} i={i} clock={clock} style={[place(size), { borderWidth: 3, borderColor: on ? c.aDanger : c.aCanvas, backgroundColor: '#FFFFFF', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }]}>
                   <BrandIcon slug={item.sub.brand} label={item.sub.name} size={size - 6} outline="transparent" />
                 </Lift>
               </Fragment>
             );
           })}
           {pills.map(({ item, rise, trial }) => (
-            <Fragment key={item.sub.id}>
+            <Animated.View key={item.sub.id} pointerEvents="none" style={[{ position: 'absolute', inset: 0 }, late]}>
               {rise?.at && (
                 <View style={[rise.at, { backgroundColor: c.aDanger }]}>
                   <Text variant="body" color={c.aCanvas} numberOfLines={1} style={{ fontSize: 11, lineHeight: 14 }}>
@@ -238,17 +275,17 @@ export function MonthRing({ ring, label, value, scrub, onScrub, lifted, onLongPr
                   </Text>
                 </View>
               )}
-            </Fragment>
+            </Animated.View>
           ))}
           {/* On the track's inner edge, so a logo due today stays visible. */}
-          <View style={[at(elapsedFrac, 18, R - 14), { borderWidth: 3, borderColor: c.aCanvas, backgroundColor: c.aViolet }]} />
+          <Animated.View style={[at(elapsedFrac, 18, R - 14), { borderWidth: 3, borderColor: c.aCanvas, backgroundColor: c.aViolet }, late]} />
           {pill && (
-            <View style={[pill, { backgroundColor: c.aViolet, flexDirection: 'row', gap: 4 }]}>
+            <Animated.View style={[pill, { backgroundColor: c.aViolet, flexDirection: 'row', gap: 4 }, late]}>
               <Icon ios="wallet.pass" android="account_balance_wallet" size={14} color={c.aOnViolet} />
               <Text variant="body" color={c.aOnViolet} style={{ fontSize: 12, lineHeight: 16 }}>
                 Payday
               </Text>
-            </View>
+            </Animated.View>
           )}
           {scrub !== null && thumb && (
             <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(150)} pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>

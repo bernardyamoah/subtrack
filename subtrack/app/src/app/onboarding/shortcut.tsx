@@ -5,27 +5,27 @@ import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
-import { OnboardingStep, QuietLink } from '@/components/onboarding';
 import { Text } from '@/components/text';
 import { stepLabel } from '@/data/onboarding';
 import { openShortcuts } from '@/lib/shortcut';
 import { goBack } from '@/navigation/go-back';
+import { AStep } from '@/screens/onboarding-step';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, motion, radius } from '@/theme/tokens';
+import { motion, radius } from '@/theme/tokens';
 
 // I03 (BRIEF.md › I): four pages, one per Shortcuts screen. Each page's ink card is a plain drawing of that screen,
-// and the one thing to tap there is the one sun element. The person flips to Shortcuts and back, so "Open Shortcuts"
+// and the one thing to tap there is the one violet element. The person flips to Shortcuts and back, so "Open Shortcuts"
 // stays the primary on pages 1 to 3, and coming back lands on the same page.
 
 // Survives the screen being rebuilt while the person is in Shortcuts.
 let lastPage = 0;
 
-/** A row on a drawn Shortcuts screen: `heroFill`, or `sun` for the one to tap. */
+/** A row on a drawn Shortcuts screen: a tint, or `aViolet` for the one to tap. */
 function Choice({ label, on, right }: { label: string; on?: boolean; right?: ReactNode }) {
   const { c } = useTheme();
   return (
-    <View style={{ minHeight: 48, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: on ? accent.sun : c.heroFill }}>
-      <Text variant="body" color={on ? accent.onSun : c.heroInk} style={on ? { fontFamily: fonts.bodySemi } : undefined}>
+    <View style={{ minHeight: 48, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: on ? c.aViolet : panelFill }}>
+      <Text variant="body" color={on ? c.aOnViolet : c.aBandText}>
         {label}
       </Text>
       {right}
@@ -35,14 +35,14 @@ function Choice({ label, on, right }: { label: string; on?: boolean; right?: Rea
 
 /** A drawn Shortcuts screen: its title, then its rows. Decoration: the page title says what to do. */
 function Drawing({ title, children }: { title?: string; children: ReactNode }) {
-  const { c, mode } = useTheme();
+  const { c } = useTheme();
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ backgroundColor: c.hero, borderRadius: radius.xl, borderCurve: 'continuous', padding: 20, gap: 12, borderWidth: mode === 'dark' ? 1 : 0, borderColor: c.heroLine }}>
+      style={{ backgroundColor: c.aBandFill, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16, gap: 12 }}>
       {title ? (
-        <Text variant="heading" color={c.heroInk}>
+        <Text variant="body" color={c.aBandText} style={{ fontSize: 17, lineHeight: 22 }}>
           {title}
         </Text>
       ) : null}
@@ -51,15 +51,16 @@ function Drawing({ title, children }: { title?: string; children: ReactNode }) {
   );
 }
 
-// A tint, not `heroFill`: the chip sits on the card and on its panels (which are `heroFill`), and shows on both.
+// Tints, not tokens: they sit on `aBandFill` (the drawn card) and on its panels, and show on both, in both modes.
+const panelFill = 'rgba(255,255,255,0.07)';
 const chipFill = 'rgba(255,255,255,0.12)';
 
-/** A chip on a drawn Shortcuts card: a light tint, or `sun` for the one to set. */
+/** A chip on a drawn Shortcuts card: a light tint, or `aViolet` for the one to set. */
 function Chip({ label, on }: { label: string; on?: boolean }) {
   const { c } = useTheme();
   return (
-    <View style={{ height: 30, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? accent.sun : chipFill }}>
-      <Text variant="caption" color={on ? accent.onSun : c.heroInk} style={{ fontFamily: fonts.bodySemi }}>
+    <View style={{ height: 30, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.aViolet : chipFill }}>
+      <Text variant="caption" color={on ? c.aOnViolet : c.aBandText}>
         {label}
       </Text>
     </View>
@@ -68,8 +69,7 @@ function Chip({ label, on }: { label: string; on?: boolean }) {
 
 /** A plain inner panel on a drawn card. */
 function Panel({ children }: { children: ReactNode }) {
-  const { c } = useTheme();
-  return <View style={{ borderRadius: radius.md, borderCurve: 'continuous', padding: 14, gap: 10, backgroundColor: c.heroFill }}>{children}</View>;
+  return <View style={{ borderRadius: radius.md, borderCurve: 'continuous', padding: 14, gap: 10, backgroundColor: panelFill }}>{children}</View>;
 }
 
 /** iOS 27 Shortcuts opens on All Shortcuts; the round + at the bottom makes a new one (then Edit, past the AI screen). */
@@ -78,12 +78,12 @@ function AllShortcuts() {
   return (
     <Drawing title="All Shortcuts">
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1, height: 58, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: c.heroFill }} />
-        <View style={{ flex: 1, height: 58, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: c.heroFill }} />
+        <View style={{ flex: 1, height: 58, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: panelFill }} />
+        <View style={{ flex: 1, height: 58, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: panelFill }} />
       </View>
       <View style={{ alignItems: 'center', paddingTop: 4 }}>
-        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: accent.sun, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon ios="plus" android="add" size={22} color={accent.onSun} />
+        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon ios="plus" android="add" size={22} color={c.aOnViolet} />
         </View>
       </View>
     </Drawing>
@@ -96,19 +96,19 @@ function Trigger() {
   return (
     <Drawing>
       <Panel>
-        <Text variant="caption" color={c.heroSoft}>
+        <Text variant="caption" color={c.aBandText2}>
           When I receive a message where
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Chip label="Message" />
-          <Text variant="caption" color={c.heroSoft}>
+          <Text variant="caption" color={c.aBandText2}>
             contains
           </Text>
           <Chip label="GHS" on />
         </View>
       </Panel>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <View style={{ borderWidth: 1, borderColor: c.heroSoft, borderRadius: radius.pill }}>
+        <View style={{ borderWidth: 1, borderColor: c.aBandText2, borderRadius: radius.pill }}>
           <Chip label="Automation" />
         </View>
         <Chip label="Scripting" />
@@ -123,24 +123,24 @@ function Search() {
   const { c } = useTheme();
   return (
     <Drawing>
-      <View style={{ height: 40, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: 12, justifyContent: 'center', backgroundColor: c.heroFill }}>
-        <Text variant="caption" color={c.heroSoft}>
+      <View style={{ height: 40, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: 12, justifyContent: 'center', backgroundColor: panelFill }}>
+        <Text variant="caption" color={c.aBandText2}>
           Message contains GHS
         </Text>
       </View>
-      <View style={{ height: 40, borderRadius: radius.pill, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.heroFill }}>
-        <Icon ios="magnifyingglass" android="search" size={16} color={c.heroSoft} />
-        <Text variant="body" color={c.heroInk}>
+      <View style={{ height: 40, borderRadius: radius.pill, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: panelFill }}>
+        <Icon ios="magnifyingglass" android="search" size={16} color={c.aBandText2} />
+        <Text variant="body" color={c.aBandText}>
           subtrack
         </Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Image source={require('@/assets/images/mark-glyph-dark.png')} style={{ width: 22, height: 22, borderRadius: 5 }} />
-        <Text variant="caption" color={c.heroSoft}>
+        <Text variant="caption" color={c.aBandText2}>
           subtrack
         </Text>
       </View>
-      <Choice label="Add payment text" on right={<Icon ios="plus" android="add" size={20} color={accent.onSun} />} />
+      <Choice label="Add payment text" on right={<Icon ios="plus" android="add" size={20} color={c.aOnViolet} />} />
     </Drawing>
   );
 }
@@ -151,7 +151,7 @@ function Action() {
   return (
     <Drawing title="Add payment text">
       <Panel>
-        <Text variant="caption" color={c.heroSoft}>
+        <Text variant="caption" color={c.aBandText2}>
           Message contains GHS
         </Text>
         <View style={{ flexDirection: 'row' }}>
@@ -161,16 +161,16 @@ function Action() {
       <Panel>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Image source={require('@/assets/images/mark-glyph-dark.png')} style={{ width: 22, height: 22, borderRadius: 5 }} />
-          <Text variant="caption" color={c.heroSoft}>
+          <Text variant="caption" color={c.aBandText2}>
             subtrack
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text variant="body" color={c.heroInk} style={{ fontFamily: fonts.bodySemi }}>
+          <Text variant="body" color={c.aBandText}>
             Add
           </Text>
           <Chip label="Message" on />
-          <Text variant="caption" color={c.heroSoft}>
+          <Text variant="caption" color={c.aBandText2}>
             from
           </Text>
           <Chip label="Sender" on />
@@ -188,13 +188,13 @@ const pages = [
   { title: 'Set Message and Sender from the trigger.', drawing: <Action /> },
 ];
 
-/** Where the pager stands: a short ink pill for this page, dots for the rest. */
+/** Where the pager stands: a short pill for this page, dots for the rest. */
 function Dots({ at }: { at: number }) {
   const { c } = useTheme();
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`Page ${at + 1} of ${pages.length}`}>
       {pages.map((_, i) => (
-        <View key={i} style={{ width: i === at ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === at ? c.ink : c.inkFaint }} />
+        <View key={i} style={{ width: i === at ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === at ? c.aBandText : c.aBandFill }} />
       ))}
     </View>
   );
@@ -217,12 +217,12 @@ export default function Shortcut() {
   };
 
   return (
-    <OnboardingStep
+    <AStep
       step={again ? undefined : stepLabel('sms')}
       within={0.3 + page * 0.15}
       onBack={() => (page ? setPage(page - 1) : goBack(again ? '/settings/sms' : '/onboarding/permission'))}
       title={pages[page].title}
-      hero={
+      band={
         <View style={{ gap: 16 }}>
           <Animated.View key={page} entering={FadeIn.duration(motion.fast)}>
             {pages[page].drawing}
@@ -230,9 +230,8 @@ export default function Shortcut() {
           <Dots at={page} />
         </View>
       }
-      action={last ? 'Done' : 'Open Shortcuts'}
-      onAction={last ? done : openShortcuts}
-      secondary={last ? <QuietLink label="Open Shortcuts" onPress={openShortcuts} /> : <QuietLink label="Next" onPress={() => setPage(page + 1)} />}
+      primary={{ label: last ? 'Done' : 'Open Shortcuts', onPress: last ? done : openShortcuts }}
+      secondary={last ? { label: 'Open Shortcuts', onPress: openShortcuts } : { label: 'Next', onPress: () => setPage(page + 1) }}
     />
   );
 }

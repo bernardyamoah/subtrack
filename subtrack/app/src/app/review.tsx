@@ -5,29 +5,32 @@ import { Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 
+import { APill } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
-import { IconButton } from '@/components/icon-button';
-import { Chip } from '@/components/ink';
-import { Mascot } from '@/components/mascot';
-import { MeshBackground } from '@/components/mesh';
-import { PressCard } from '@/components/press-card';
+import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { addSubscription, removeSubscription, resolvePending, restorePending, usePending, type Pending } from '@/data/store';
 import { useToday } from '@/data/today';
-import { cedi } from '@/domain/money';
+import { cedi, monthlyEquivalent } from '@/domain/money';
 import { freeUntil } from '@/domain/trials';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
-import { layout, motion, radius, space } from '@/theme/tokens';
+import { fonts, layout, motion, radius, space } from '@/theme/tokens';
+import { BarIcon, Pill, Pinned } from '@/screens/band';
+import { figureAt } from '@/screens/band-style';
 
 const out = Easing.bezier(...motion.easing.out);
 const COMMIT_X = 110;
 const FLICK = 110; // px/s, roughly the 0.11 px/ms flick threshold from the motion spec
 const BAND_AT = 140;
 const OFFSCREEN = 520;
+// A decided card leaves in 220ms; the next one comes up from 0.96 in 200ms.
+const LEAVE = 220;
+const ENTER = 200;
 
 /** Past BAND_AT the card moves at 35% of the finger: rubber-band resistance. */
 const band = (x: number) => {
@@ -36,45 +39,53 @@ const band = (x: number) => {
   return Math.sign(x) * (a < BAND_AT ? a : BAND_AT + (a - BAND_AT) * 0.35);
 };
 const cycleWord = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as const;
+const every = { weekly: 'every week', monthly: 'every month', yearly: 'every year' } as const;
 const seenTimes = (n: number) => (n === 1 ? 'seen once' : n === 2 ? 'seen twice' : `seen ${n} times`);
 
-/** What's on the ink card: the plan, its amount, and the message it was found in. */
+/** What's on the dark card: the plan, its amount, a free trial's terms, and the message it was found in. */
 function CardBody({ item }: { item: Pending }) {
   const { c } = useTheme();
   const today = useToday();
   // "MobileMoney · 3 Nov": sender on the left, date on the right.
   const [from, when] = item.evidence.from.split(' · ');
+  const free = !!item.trial && !(item.amount > 0);
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <BrandIcon slug={item.brand} label={item.name} size={48} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <BrandIcon slug={item.brand} label={item.name} size={52} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="heading" color={c.heroInk} numberOfLines={1}>
+          <Text color={c.aBandText} numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 20, lineHeight: 26 }}>
             {item.name}
           </Text>
-          <Text variant="caption" color={c.heroSoft} numberOfLines={1}>
+          <Text variant="caption" color={c.aBandText2} numberOfLines={1}>
             {item.trial ? cycleWord[item.cycle] : `${cycleWord[item.cycle]} · ${seenTimes(item.seen)}`}
           </Text>
         </View>
       </View>
-      {/* A free trial (K26t): the price after it, and the day it ends as the one sun chip. */}
-      <Text variant="display" color={c.heroInk}>
-        {item.trial && !(item.amount > 0) ? 'Free' : cedi(item.amount)}
-      </Text>
-      {item.trial ? <Chip tone="sun" label={freeUntil(item.trial, today, false, item.amount > 0)} /> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }}>
+        <Text color={c.aBandText} style={figureAt(44)} numberOfLines={1}>
+          {free ? 'Free' : cedi(item.amount)}
+        </Text>
+        {!free && (
+          <Text variant="body" color={c.aBandText2}>
+            {item.trial ? 'after the trial' : every[item.cycle]}
+          </Text>
+        )}
+      </View>
+      {item.trial ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: c.aBandFill, borderRadius: radius.md, borderCurve: 'continuous' }}>
+          <Icon ios="hourglass" android="hourglass_empty" size={18} color={c.aViolet} />
+          <Text variant="body" color={c.aViolet} style={{ flex: 1 }}>
+            {freeUntil(item.trial, today, false, item.amount > 0)}
+          </Text>
+        </View>
+      ) : null}
       {item.evidence.text ? (
-        <View style={{ padding: 14, gap: 6, backgroundColor: c.heroFill, borderRadius: radius.md, borderCurve: 'continuous' }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-            <Text variant="caption" color={c.heroSoft} numberOfLines={1} style={{ flexShrink: 1 }}>
-              {from}
-            </Text>
-            {when ? (
-              <Text variant="caption" color={c.heroSoft}>
-                {when}
-              </Text>
-            ) : null}
-          </View>
-          <Text variant="bodyRegular" color={c.heroInk} numberOfLines={6}>
+        <View style={{ padding: 14, gap: 6, backgroundColor: c.aBandFill, borderRadius: radius.md, borderCurve: 'continuous' }}>
+          <Text variant="caption" color={c.aBandText2} numberOfLines={1}>
+            {when ? `${from} · ${when}` : from}
+          </Text>
+          <Text variant="bodyRegular" color={c.aBandText} numberOfLines={6}>
             {item.evidence.text}
           </Text>
         </View>
@@ -83,46 +94,58 @@ function CardBody({ item }: { item: Pending }) {
   );
 }
 
-/** K26b All caught up: the mascot, one line, Done. Undo stays in the corner for the last decision. */
-function AllCaughtUp({ canUndo, onUndo }: { canUndo: boolean; onUndo: () => void }) {
+/** All caught up: dark, a violet tick, what was added and what it adds a month, their logos, Done. Undo stays in the corner. */
+function AllCaughtUp({ kept, canUndo, onUndo }: { kept: Pending[]; canUndo: boolean; onUndo: () => void }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  // Pending has a plan's amount and cycle, all monthlyEquivalent reads.
+  const more = kept.reduce((sum, p) => sum + monthlyEquivalent(p as never), 0);
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24, paddingHorizontal: space.gutter }}>
-      {/* Mascot screen: mesh and grain behind, a fixed sibling of the content. */}
-      <MeshBackground />
+    <View style={{ flex: 1, backgroundColor: c.aBand, paddingTop: insets.top + 4, paddingHorizontal: space.gutter }}>
+      <StatusBar style="light" />
       <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flex: 1 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          {canUndo ? <IconButton ios="arrow.uturn.backward" android="undo" label="Undo" onPress={onUndo} /> : <View />}
-          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -10 }}>
+          <BarIcon ios="xmark" android="close" label="Close" color={c.aBandText} onPress={() => goBack()} />
+          {canUndo && <BarIcon ios="arrow.uturn.backward" android="undo" label="Undo" color={c.aBandText} onPress={onUndo} />}
         </View>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20 }}>
-          <Mascot state="celebrate" size="lg" />
-          <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
-            All caught up
-          </Text>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 120 }}>
+          <View style={{ width: 72, height: 72, marginBottom: 6, borderRadius: 36, backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon ios="checkmark" android="check" size={28} color={c.aOnViolet} />
+          </View>
+          {kept.length ? (
+            <>
+              <Text variant="body" color={c.aBandText2} style={{ fontSize: 17, lineHeight: 22 }}>
+                {kept.length === 1 ? '1 plan added' : `${kept.length} plans added`}
+              </Text>
+              <Text accessibilityRole="header" color={c.aBandText} style={{ ...figureAt(56), textAlign: 'center' }}>
+                {cedi(more)}
+              </Text>
+              <Text variant="body" color={c.aViolet}>
+                more a month
+              </Text>
+              <View style={{ flexDirection: 'row', marginTop: 12 }}>
+                {kept.slice(0, 6).map((p, i) => (
+                  <View key={p.id} style={{ marginLeft: i ? -8 : 0, borderRadius: 12, borderWidth: 2, borderColor: c.aBand }}>
+                    <BrandIcon slug={p.brand} label={p.name} size={36} />
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : (
+            <Text accessibilityRole="header" color={c.aBandText} style={{ ...figureAt(30), textAlign: 'center' }}>
+              All caught up
+            </Text>
+          )}
         </View>
-        <Button label="Done" onPress={() => goBack()} />
       </View>
+      <Pinned>
+        <Pill label="Done" fill={c.aBandText} text={c.aBand} onPress={() => goBack()} />
+      </Pinned>
     </View>
   );
 }
 
-/** A 52 high button in the decision row. `primary` is ink on the canvas; the other is surface. */
-function Choice({ label, primary, onPress }: { label: string; primary?: boolean; onPress: () => void }) {
-  const { c } = useTheme();
-  return (
-    <View style={{ flex: 1 }}>
-      <PressCard onPress={onPress} fill={primary ? c.ink : c.surface} accessibilityLabel={label} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
-        <Text variant="body" color={primary ? c.canvas : c.ink} numberOfLines={1}>
-          {label}
-        </Text>
-      </PressCard>
-    </View>
-  );
-}
-
-/** K26 Review: one found plan at a time on the ink card. Swipe right or Keep; swipe left or Not a subscription. */
+/** Review: one found plan at a time on the dark card. Swipe right or Keep; swipe left or Not a subscription. */
 export default function Review() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -160,16 +183,16 @@ export default function Review() {
     setLog((l) => [...l, { item: current, keep, subId }]);
     setIndex((i) => i + 1);
     x.set(0);
-    // Next card arrives with a short fade-scale from 0.96 (240ms).
+    // Next card arrives with a short fade-scale from 0.96.
     opacity.set(0);
-    opacity.set(withTiming(1, { duration: motion.move, easing: out }));
+    opacity.set(withTiming(1, { duration: ENTER, easing: out }));
   };
 
-  // Card leaves the same way it was thrown (200ms ease-out), then the next one arrives.
+  // Card leaves the way it was thrown, fading as it goes (ease-out), then the next one arrives. Reduced motion: it fades.
   const flyOut = (dir: number) => {
-    if (reduce) opacity.set(withTiming(0, { duration: motion.base }));
-    else x.set(withTiming(dir * OFFSCREEN, { duration: motion.base, easing: out }));
-    setTimeout(() => advance(dir > 0), motion.base);
+    opacity.set(withTiming(0, { duration: LEAVE, easing: out }));
+    if (!reduce) x.set(withTiming(dir * OFFSCREEN, { duration: LEAVE, easing: out }));
+    setTimeout(() => advance(dir > 0), LEAVE);
   };
 
   // The card follows the finger on the UI thread; only the decision crosses to React, once, on release.
@@ -189,7 +212,7 @@ export default function Review() {
 
   const card = useAnimatedStyle(() => ({
     opacity: opacity.get(),
-    transform: [{ translateX: x.get() }, { rotate: `${x.get() * 0.04}deg` }, { scale: interpolate(opacity.get(), [0, 1], [0.96, 1]) }],
+    transform: [{ translateX: x.get() }, { rotate: `${x.get() * 0.04}deg` }, { scale: reduce ? 1 : interpolate(opacity.get(), [0, 1], [0.96, 1]) }],
   }));
   const keepHint = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, x.get() / 90)) }));
   const nopeHint = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, -x.get() / 90)) }));
@@ -213,7 +236,7 @@ export default function Review() {
     x.set(withSpring(0, { duration: 300, dampingRatio: 0.8 }));
   };
 
-  if (!item) return <AllCaughtUp canUndo={log.length > 0} onUndo={undo} />;
+  if (!item) return <AllCaughtUp kept={log.filter((l) => l.keep).map((l) => l.item)} canUndo={log.length > 0} onUndo={undo} />;
 
   const edit = () =>
     router.push({
@@ -230,51 +253,58 @@ export default function Review() {
     });
 
   return (
-    <View style={{ flex: 1, overflow: 'hidden', backgroundColor: c.canvas, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16, paddingHorizontal: space.gutter }}>
-      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', gap: 24 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          {/* Undo is dimmed until there's a decision to take back. */}
-          <View style={{ opacity: log.length ? 1 : 0.35 }} pointerEvents={log.length ? 'auto' : 'none'}>
-            <IconButton ios="arrow.uturn.backward" android="undo" label="Undo" onPress={undo} />
-          </View>
-          <Text variant="heading" accessibilityRole="header">
+    <View style={{ flex: 1, overflow: 'hidden', backgroundColor: c.aCanvas, paddingTop: insets.top + 4, paddingHorizontal: space.gutter }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', gap: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: -10 }}>
+          <BarIcon ios="xmark" android="close" label="Close" color={c.aText} onPress={() => goBack()} />
+          <Text variant="body" color={c.aText2} accessibilityRole="header">
             {index + 1} of {pending.length}
           </Text>
-          <IconButton ios="xmark" android="close" label="Close" onPress={() => goBack()} />
+          {/* Undo is dimmed until there's a decision to take back. */}
+          <View style={{ opacity: log.length ? 1 : 0.35 }} pointerEvents={log.length ? 'auto' : 'none'}>
+            <BarIcon ios="arrow.uturn.backward" android="undo" label="Undo" color={c.aText} onPress={undo} />
+          </View>
+        </View>
+        {/* One tick per found plan: the decided ones and the current one in ink. */}
+        <View style={{ flexDirection: 'row', gap: 4 }} importantForAccessibility="no-hide-descendants">
+          {pending.map((p, i) => (
+            <View key={p.id} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= index ? c.aText : c.aFill }} />
+          ))}
         </View>
 
-        <GestureDetector gesture={pan}>
-          <Animated.View
-            accessible
-            accessibilityLabel={`${item.name}, ${cedi(item.amount)}. Swipe right to keep, left to dismiss.`}
-            style={[{ backgroundColor: c.hero, borderRadius: radius.xl, borderCurve: 'continuous', padding: 20, gap: 16, borderWidth: 1, borderColor: c.heroLine }, card]}>
-            <CardBody item={item} />
-            {/* While dragging, the decision shows as a chip in the top corner it's heading for. */}
-            <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 16, right: 16 }, keepHint]}>
-              <Chip tone="success" label="Keep" />
+        <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 140 }}>
+          <GestureDetector gesture={pan}>
+            <Animated.View
+              accessible
+              accessibilityLabel={`${item.name}, ${cedi(item.amount)}. Swipe right to keep, left to dismiss.`}
+              style={[{ backgroundColor: c.aBand, borderRadius: radius.xl, borderCurve: 'continuous', padding: 24, gap: 18 }, card]}>
+              <CardBody item={item} />
+              {/* While dragging, the decision shows as a pill in the top corner it's heading for. */}
+              <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 20, right: 20 }, keepHint]}>
+                <APill label="Keep" bg={c.aViolet} fg={c.aOnViolet} />
+              </Animated.View>
+              <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 20, right: 20 }, nopeHint]}>
+                <APill label="Not one" bg={c.aDangerSoft} fg={c.aDanger} />
+              </Animated.View>
             </Animated.View>
-            <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 16, right: 16 }, nopeHint]}>
-              <Chip tone="danger" label="Not one" />
-            </Animated.View>
-          </Animated.View>
-        </GestureDetector>
-
-        <View style={{ flex: 1 }} />
-
-        <View style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Choice label="Not a subscription" onPress={() => flyOut(-1)} />
-            <Choice label="Keep" primary onPress={() => flyOut(1)} />
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit details"
-            onPress={edit}
-            style={({ pressed }) => ({ height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: pressed ? c.fill : 'transparent' })}>
-            <Text variant="body">Edit details</Text>
-          </Pressable>
+          </GestureDetector>
         </View>
       </View>
+      <Pinned bg={c.aCanvas}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Pill label="Not a plan" fill={c.aCanvas} text={c.aText} outline={c.aBorder} onPress={() => flyOut(-1)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button tone="aInk" label={item.trial ? 'Track trial' : 'Keep'} onPress={() => flyOut(1)} />
+          </View>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Edit details" onPress={edit} style={({ pressed }) => ({ height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+          <Text variant="body" color={c.aVioletText}>
+            Edit details
+          </Text>
+        </Pressable>
+      </Pinned>
     </View>
   );
 }

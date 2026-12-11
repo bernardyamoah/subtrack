@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
 import { logoFor, paidFrom } from '@/components/expense-row';
-import { ScreenHeader } from '@/components/header';
+import { ARoundButton } from '@/components/aave';
 import { Icon } from '@/components/icon';
 import { MessageText } from '@/components/message-text';
 import { Text } from '@/components/text';
@@ -78,7 +78,9 @@ export default function ChargedTwice() {
   if (!group) {
     return (
       <ScrollView style={{ backgroundColor: c.aCanvas }} contentContainerStyle={page}>
-        <ScreenHeader onBack={() => goBack()} />
+        <View style={{ height: 44, justifyContent: 'center' }}>
+          <ARoundButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
+        </View>
       </ScrollView>
     );
   }
@@ -113,7 +115,9 @@ export default function ChargedTwice() {
 
   return (
     <ScrollView key={hidden ? 'hidden' : 'shown'} style={{ backgroundColor: c.aCanvas }} contentContainerStyle={page}>
-      <ScreenHeader onBack={() => goBack()} />
+      <View style={{ height: 44, justifyContent: 'center' }}>
+        <ARoundButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
+      </View>
 
       <View style={{ gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>

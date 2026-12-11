@@ -2,7 +2,7 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandIcon } from '@/components/brand-icon';
@@ -30,7 +30,7 @@ import type { Subscription } from '@/domain/types';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { fonts, layout, radius } from '@/theme/tokens';
+import { fonts, layout, motion, radius } from '@/theme/tokens';
 
 // Home on Aave (DESIGN.md top block; Pencil "App · Aave", Home light/dark). A light canvas with the month ring as its
 // one loud element: what's left to pay in the middle, every charge on its day round the edge. Under it one stacked
@@ -41,23 +41,16 @@ const per = { weekly: 'a week', monthly: 'a month', yearly: 'a year' } as const;
 const inDays = (d: number) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 type Glyph = Pick<ComponentProps<typeof Icon>, 'ios' | 'android'>;
 const page = { width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' } as const;
+const out = Easing.bezier(...motion.easing.out);
 
 /** A 40 round button in the header. */
 function HeaderButton({ ios, android, label, dot, onPress }: Glyph & { label: string; dot?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable
-      onPress={() => {
-        haptic.select();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={4}
-      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.aFill, opacity: pressed ? 0.7 : 1, alignItems: 'center', justifyContent: 'center' })}>
+    <PressCard onPress={onPress} accessibilityLabel={label} hitSlop={4} fill={c.aFill} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}>
       <Icon ios={ios} android={android} size={20} color={c.aText} />
       {dot && <View style={{ position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: c.aViolet }} />}
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -126,6 +119,7 @@ function NeedsDeck({ needs }: { needs: Need[] }) {
   const reduce = useReducedMotion();
   const x = useSharedValue(0);
   const w = useSharedValue(320);
+  const pressed = useSharedValue(0);
   const n = needs[0];
   const open = () => {
     haptic.press();
@@ -162,14 +156,25 @@ function NeedsDeck({ needs }: { needs: Need[] }) {
       else if (reduce) toJS(decide, dir);
       else x.set(withTiming(dir * w.get() * 1.2, { duration: 180 }, (done) => done && toJS(decide, dir)));
     });
+  // Press feedback as PressCard's: 0.97 in 120ms, back in 160ms; the tap and the swipe both start from it.
   const tap = Gesture.Tap()
     .runOnJS(GESTURE_JS)
+    .onBegin(() => {
+      'worklet';
+      pressed.set(withTiming(1, { duration: motion.press, easing: out }));
+    })
+    .onFinalize(() => {
+      'worklet';
+      pressed.set(withTiming(0, { duration: motion.release, easing: out }));
+    })
     .onEnd(() => {
       'worklet';
       toJS(open);
     });
 
-  const card = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { rotate: `${reduce ? 0 : clamp((x.get() / w.get()) * 16, -8, 8)}deg` }] }));
+  const card = useAnimatedStyle(() => ({
+    transform: [{ translateX: x.get() }, { rotate: `${reduce ? 0 : clamp((x.get() / w.get()) * 16, -8, 8)}deg` }, { scale: reduce ? 1 : 1 - pressed.get() * (1 - motion.pressScale) }],
+  }));
   const keepHint = useAnimatedStyle(() => ({ opacity: clamp((x.get() / w.get() - 0.3) / 0.1, 0, 1) }));
   const actHint = useAnimatedStyle(() => ({ opacity: clamp((-x.get() / w.get() - 0.3) / 0.1, 0, 1) }));
   const hint = { height: 24, paddingHorizontal: 10, borderRadius: radius.pill, justifyContent: 'center' } as const;
@@ -231,15 +236,15 @@ function UpNextRow({ sub, today, first, onLongPress }: { sub: Subscription; toda
   const date = new Date(sub.nextCharge + 'T00:00:00Z');
   const when = d <= 1 ? (d === 0 ? 'Today' : 'Tomorrow') : `${date.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${date.getUTCDate()}`;
   return (
-    <Pressable
+    <PressCard
       onPress={() => router.push(`/sub/${sub.id}`)}
       onLongPress={onLongPress}
       delayLongPress={400}
-      accessibilityRole="button"
       accessibilityLabel={`${sub.name}, ${cedi(sub.amount)}, ${when}`}
       accessibilityActions={[{ name: 'longpress', label: 'Preview cancelling' }]}
       onAccessibilityAction={(e) => e.nativeEvent.actionName === 'longpress' && onLongPress()}
-      style={({ pressed }) => ({ height: 52, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline, opacity: pressed ? 0.7 : 1 })}>
+      fill="transparent"
+      style={{ height: 52, borderRadius: 0, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline }}>
       <BrandIcon slug={sub.brand} label={sub.name} size={32} />
       <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
         {sub.name}
@@ -258,7 +263,7 @@ function UpNextRow({ sub, today, first, onLongPress }: { sub: Subscription; toda
       <Text variant="body" color={c.aText}>
         {cedi(sub.amount)}
       </Text>
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -349,6 +354,13 @@ export default function Home() {
   const subscriptions = useSubscriptions();
   // Child components still memoize on their props, so the amounts under the ring remount when the eye flips.
   const hidden = useAmountsHidden();
+  // The eye flip remounts the figures below; they fade in (150ms), but not on Home's first mount.
+  const [shownHidden, setShownHidden] = useState(hidden);
+  const [flipped, setFlipped] = useState(false);
+  if (hidden !== shownHidden) {
+    setShownHidden(hidden);
+    setFlipped(true);
+  }
   const pending = usePending();
   const seen = usePrefs((p) => p.readNotes);
   const expenses = useExpenses();
@@ -430,7 +442,7 @@ export default function Home() {
             <StartCard ios="plus" android="add" title="Add one myself" sub="Pick from 200+ services" onPress={() => router.push('/new/brand')} />
           </View>
         ) : (
-          <View key={hidden ? 'hidden' : 'shown'} style={[page, { paddingTop: 8, gap: 28 }]}>
+          <Animated.View key={hidden ? 'hidden' : 'shown'} entering={flipped ? FadeIn.duration(motion.fast) : undefined} style={[page, { paddingTop: 8, gap: 28 }]}>
             <MonthRing
               ring={ring}
               label={`${monthName}: ${cedi(ring.left)} left to pay of ${cedi(ring.total)}${paydayDay ? `. Payday ${ringDayLabel(ring, paydayDay)}` : ''}`}
@@ -484,7 +496,7 @@ export default function Home() {
                 </View>
               </View>
             )}
-          </View>
+          </Animated.View>
         )}
       </ScrollView>
       {previewed && <CancelSheet sub={previewed} onClose={() => setPreview(null)} />}

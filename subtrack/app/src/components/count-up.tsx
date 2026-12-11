@@ -53,9 +53,10 @@ export function CountUp({ value: cedis, prefix: given, color, style }: { value: 
   const [from] = useState(() => (reduce || played ? value : 0));
   const n = useSharedValue(from);
   useEffect(() => {
-    played = true;
+    // A masked figure doesn't use up the one count of the app open.
+    if (!masked) played = true;
     n.set(reduce ? value : withTiming(value, { duration: DURATION, easing: out }));
-  }, [value, reduce, n]);
+  }, [value, reduce, n, masked]);
 
   // Web: Reanimated can't drive a text field's text there, so React counts (one render per frame,
   // only while it moves, and only on the big totals).
@@ -68,7 +69,7 @@ export function CountUp({ value: cedis, prefix: given, color, style }: { value: 
   );
   const props = useAnimatedProps(() => ({ text: money(n.get(), marks, cents), defaultValue: money(n.get(), marks, cents) }) as never);
 
-  const ink = color ?? c.ink;
+  const ink = color ?? c.aText;
   const label = money(value, marks, cents);
   // A long figure steps down so it stays on one line inside the ink card (310 wide): 40 up to 12 characters, then 34
   // ("GH₵ 123,456.78").

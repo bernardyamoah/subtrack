@@ -4,10 +4,11 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
 import { Text } from '@/components/text';
+import { useAmountsHidden } from '@/data/privacy';
 import { cedi } from '@/domain/money';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, motion } from '@/theme/tokens';
+import { fonts, motion } from '@/theme/tokens';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 
 type Point = { label: string; value: number };
@@ -18,6 +19,8 @@ const TIP = 26; // room above the tallest bar for the amount label
 
 /** One bar (an absolute fill in a fixed slot): its height eases to the new value (data changes morph, they don't jump) and its colour fades on selection. */
 function Bar({ value, max, height, width, on, index, ink }: { value: number; max: number; height: number; width: number; on: boolean; index: number; ink: string }) {
+  const { c } = useTheme();
+  const violet = c.aViolet;
   const reduce = useReducedMotion();
   const h = useSharedValue(reduce ? (value / max) * height : 0);
   const sel = useDerivedValue(() => withTiming(on ? 1 : 0, { duration: motion.fast, easing: out }), [on]);
@@ -30,7 +33,7 @@ function Bar({ value, max, height, width, on, index, ink }: { value: number; max
 
   const style = useAnimatedStyle(() => ({
     height: h.get(),
-    backgroundColor: interpolateColor(sel.get(), [0, 1], [`${ink}73`, accent.sun]),
+    backgroundColor: interpolateColor(sel.get(), [0, 1], [`${ink}73`, violet]),
   }));
   // A fixed slot with an absolute, childless fill: animating its height doesn't re-lay-out anything else.
   return (
@@ -42,15 +45,17 @@ function Bar({ value, max, height, width, on, index, ink }: { value: number; max
 
 /**
  * Spend bars, single hue (DESIGN.md › Charts): bars are `ink` at 45%, the selected one (the latest by
- * default) `sun`. `ink` defaults to `heroInk` for the ink card; pass `c.ink` (6-digit hex) on a `surface`.
+ * default) `aViolet`. `ink` (6-digit hex) defaults to `aText`.
  * Tap a bar, or drag across the chart to scrub; the amount label glides to the selected bar (200 ms
  * ease-in-out) and a selection tick marks each change. Values morph when the data changes (Week / Month /
  * Year). The dotted line is the average. Reduced motion keeps the colour fades and drops the movement.
  */
 export function SpendBars({ data, height = 120, ink: given }: { data: Point[]; height?: number; ink?: string }) {
+  // cedi() reads the hide-amounts flag at call time; the hook re-renders on the eye flip and no memo keeps the old figures.
+  'use no memo';
+  useAmountsHidden();
   const { c } = useTheme();
-  const ink = given ?? c.heroInk;
-  const onInk = ink.toUpperCase() === c.heroInk.toUpperCase();
+  const ink = given ?? c.aText;
   const reduce = useReducedMotion();
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState(data.length - 1);
@@ -129,8 +134,8 @@ export function SpendBars({ data, height = 120, ink: given }: { data: Point[]; h
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: GAP }}>{barW > 0 && data.map((d, i) => <Bar key={i} value={d.value} max={max} height={plot} width={barW} on={i === sel} index={i} ink={ink} />)}</View>
           {barW > 0 && (
             <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: 90, alignItems: 'center' }, tip]}>
-              <View style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 999, backgroundColor: onInk ? c.heroFill : c.fill }}>
-                <Text variant="micro" color={ink} style={{ fontFamily: fonts.bodySemi }} numberOfLines={1}>
+              <View style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 999, backgroundColor: c.aFill }}>
+                <Text variant="micro" color={ink} style={{ fontFamily: fonts.body }} numberOfLines={1}>
                   {cedi(data[sel].value)}
                 </Text>
               </View>
@@ -140,7 +145,7 @@ export function SpendBars({ data, height = 120, ink: given }: { data: Point[]; h
       </GestureDetector>
       <View style={{ flexDirection: 'row', gap: GAP, marginTop: 6 }}>
         {data.map((d, i) => (
-          <Text key={i} variant="micro" color={i === sel ? ink : `${ink}B3`} style={{ width: barW || undefined, flex: barW ? undefined : 1, textAlign: 'center', fontFamily: i === sel ? fonts.bodySemi : fonts.body }} numberOfLines={1}>
+          <Text key={i} variant="micro" color={i === sel ? ink : `${ink}B3`} style={{ width: barW || undefined, flex: barW ? undefined : 1, textAlign: 'center', fontFamily: i === sel ? fonts.body : fonts.body }} numberOfLines={1}>
             {d.label}
           </Text>
         ))}

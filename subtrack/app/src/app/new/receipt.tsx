@@ -1,14 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, View } from 'react-native';
 
-import { ScreenHeader } from '@/components/header';
+import { ARow, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
 import { Dialog } from '@/components/dialog';
 import { Icon } from '@/components/icon';
-import { InkCard } from '@/components/ink';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { brands, paymentSources } from '@/data/brands';
@@ -19,16 +17,16 @@ import { parseReceipt } from '@/domain/receipt-parser';
 import { weekdayDate } from '@/domain/today';
 import type { PaymentSource } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
-import { radius, space } from '@/theme/tokens';
-import { haptic } from '@/lib/haptics';
+import { fonts, layout, radius, space } from '@/theme/tokens';
+import { FlowBand, Group, Pill, Pinned } from '@/screens/band';
+import { figureAt } from '@/screens/band-style';
 import { goBack } from '@/navigation/go-back';
 
 const per = { weekly: 'week', monthly: 'month', yearly: 'year' } as const;
 
-/** K23 Check what we found: the plan and its amount on the ink card, then the rest to check, each opening Details. */
+/** Check what we found: the plan and its amount on the dark band, then the rest to check, each opening Details. */
 export default function ReceiptCheck() {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
   // The text read off the photo by the scanner; the web preview has no OCR and shows the sample.
   const { text } = useLocalSearchParams<{ text?: string }>();
   const r = useMemo(
@@ -84,68 +82,78 @@ export default function ReceiptCheck() {
     router.push(`/sub/${id}`);
   };
 
-  // The card's figure: the mark small, the number big ("GH₵" "85").
-  const [mark, ...figure] = r.amount ? cedi(r.amount.value).split(' ') : [];
   const title = brand ? brand.name : 'Check what we found';
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: 180, gap: 20 }}>
-        <ScreenHeader title="Check what we found" onClose={() => goBack()} />
-
-        {r.amount && brand && (
-          <InkCard style={{ alignItems: 'center', gap: 12, paddingVertical: 20 }}>
-            <BrandIcon slug={brand.slug} label={brand.name} size={48} />
-            <Text variant="caption" color={c.heroSoft}>
-              {r.plan?.value ?? title}
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }} accessible accessibilityLabel={`${cedi(r.amount.value)} a ${per[cycle]}`}>
-              {figure.length > 0 && (
-                <Text variant="heading" color={c.heroSoft}>
-                  {mark}
-                </Text>
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 140, gap: 16 }}>
+        <FlowBand onBack={() => goBack()}>
+          {r.amount && brand ? (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <BrandIcon slug={brand.slug} label={brand.name} size={56} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="caption" color={c.aBandText2}>
+                    From your receipt
+                  </Text>
+                  <Text accessibilityRole="header" color={c.aBandText} numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 20, lineHeight: 26 }}>
+                    {r.plan?.value ?? title}
+                  </Text>
+                </View>
+              </View>
+              <Text color={c.aBandText} numberOfLines={1} adjustsFontSizeToFit style={figureAt(48)} accessibilityLabel={`${cedi(r.amount.value)} a ${per[cycle]}`}>
+                {cedi(r.amount.value)}
+              </Text>
+              {repeats && (
+                <View style={{ alignSelf: 'flex-start', height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.aBandText, justifyContent: 'center' }}>
+                  <Text variant="body" color={c.aBand}>
+                    {repeats}
+                  </Text>
+                </View>
               )}
-              <Text variant="display" color={c.heroInk}>
-                {figure.length ? figure.join(' ') : mark}
+            </>
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <View style={{ width: 56, height: 56, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.aBandFill, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon ios="doc.text.viewfinder" android="receipt_long" size={24} color={c.aBandText} />
+              </View>
+              <Text accessibilityRole="header" color={c.aBandText} style={{ flex: 1, fontFamily: fonts.body, fontSize: 20, lineHeight: 26 }}>
+                Check what we found
               </Text>
             </View>
-          </InkCard>
-        )}
+          )}
+        </FlowBand>
 
-        <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-          {rows.map((row, i) => (
-            <Pressable
-              key={row.key}
-              accessibilityRole="button"
-              accessibilityLabel={`${row.key}: ${row.value ?? 'not found'}. Edit`}
-              onPress={() => {
-                haptic.press();
-                router.push({ pathname: '/new/details', params: editParams });
-              }}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: c.hairline, backgroundColor: pressed ? c.fill : 'transparent' })}>
-              <View style={{ width: 32, height: 32, borderRadius: radius.sm - 2, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon ios={row.ios as never} android={row.android as never} size={18} color={c.ink} />
-              </View>
-              <Text variant="body" style={{ flex: 1 }}>
-                {row.key}
-              </Text>
-              <Text variant="label" color={row.value ? c.ink : c.danger} style={{ fontSize: 15 }} numberOfLines={1}>
-                {row.value ?? 'Not found'}
-              </Text>
-              <Icon ios="chevron.right" android="chevron_right" size={18} color={c.inkSoft} />
-            </Pressable>
-          ))}
+        <View style={{ gap: 8, paddingHorizontal: space.gutter, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+          <Text variant="caption" color={c.aText2} style={{ paddingHorizontal: 4 }}>
+            Check what we read
+          </Text>
+          <Group>
+            {rows.map((row, i) => (
+              <ARow
+                key={row.key}
+                first={i === 0}
+                lead={<ATile ios={row.ios as never} android={row.android as never} />}
+                label={row.key}
+                value={row.value ?? 'Not found'}
+                danger={!row.value}
+                onPress={() => router.push({ pathname: '/new/details', params: editParams })}
+              />
+            ))}
+          </Group>
         </View>
       </ScrollView>
-      <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 24, gap: 4, alignItems: 'center' }}>
-        <View style={{ alignSelf: 'stretch' }}>
-          <Button label={brand ? `Add ${brand.name}` : 'Fill in the details'} onPress={add} />
+      <Pinned bg={c.aCanvas}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {/* Another receipt: back to the camera. */}
+          <View style={{ flex: 1 }}>
+            <Pill label="Scan again" fill={c.aCanvas} text={c.aText} outline={c.aBorder} onPress={() => router.replace('/new/scan')} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button tone="aInk" label={brand ? `Add ${brand.name}` : 'Fill in details'} onPress={add} />
+          </View>
         </View>
-        {/* Another receipt: back to the camera. */}
-        <Pressable accessibilityRole="button" onPress={() => router.replace('/new/scan')} style={{ minHeight: 48, minWidth: 160, alignItems: 'center', justifyContent: 'center' }}>
-          <Text variant="body">Scan again</Text>
-        </Pressable>
-      </View>
+      </Pinned>
       <Dialog
         open={confirming}
         title={`Add ${brand?.name ?? 'this'}?`}

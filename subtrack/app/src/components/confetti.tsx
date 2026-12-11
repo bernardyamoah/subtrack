@@ -4,7 +4,6 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import Svg, { Circle, Rect } from 'react-native-svg';
 
 import { useTheme } from '@/theme/theme';
-import { accent } from '@/theme/tokens';
 
 const GRAVITY = 1400; // px/s², tuned so a burst lands in about two seconds on a phone
 
@@ -16,7 +15,7 @@ const SHAPES = [
   { w: 8, h: 8, r: 4 },
 ] as const;
 
-type Piece = { vx: number; vy: number; spin: number; flip: number; sway: number; w: number; h: number; r: number; tone: 'sun' | 'ink' | 'faint'; life: number };
+type Piece = { vx: number; vy: number; spin: number; flip: number; sway: number; w: number; h: number; r: number; tone: 'violet' | 'success' | 'soft'; life: number };
 
 function makePieces(n: number): Piece[] {
   return Array.from({ length: n }, (_, i) => {
@@ -30,8 +29,8 @@ function makePieces(n: number): Piece[] {
       flip: 4 + Math.random() * 8, // paper turning over as it falls
       sway: 10 + Math.random() * 22,
       ...shape,
-      // About one piece in three is sun; the rest split between ink and inkFaint.
-      tone: i % 3 === 0 ? 'sun' : i % 3 === 1 ? 'ink' : 'faint',
+      // A third each: violet, success, and a soft grey; all three read on the dark band and on the canvas.
+      tone: i % 3 === 0 ? 'violet' : i % 3 === 1 ? 'success' : 'soft',
       life: 1.9 + Math.random() * 0.9, // seconds
     };
   });
@@ -67,11 +66,11 @@ export function ConfettiStill({ width = 160 }: { width?: number }) {
   const { c } = useTheme();
   return (
     <Svg viewBox="0 0 160 64" width={width} height={(width * 64) / 160} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Rect x={12} y={30} width={14} height={10} rx={3} transform="rotate(-18 19 35)" fill={accent.sun} />
-      <Rect x={46} y={8} width={5} height={16} rx={2.5} transform="rotate(28 48.5 16)" fill={c.ink} />
-      <Rect x={75} y={38} width={10} height={10} rx={3} transform="rotate(14 80 43)" fill={accent.sun} />
-      <Circle cx={112} cy={16} r={4} fill={c.inkFaint} />
-      <Rect x={136} y={28} width={14} height={10} rx={3} transform="rotate(22 143 33)" fill={c.ink} />
+      <Rect x={12} y={30} width={14} height={10} rx={3} transform="rotate(-18 19 35)" fill={c.aViolet} />
+      <Rect x={46} y={8} width={5} height={16} rx={2.5} transform="rotate(28 48.5 16)" fill={c.aSuccess} />
+      <Rect x={75} y={38} width={10} height={10} rx={3} transform="rotate(14 80 43)" fill={c.aViolet} />
+      <Circle cx={112} cy={16} r={4} fill={c.aBandText2} />
+      <Rect x={136} y={28} width={14} height={10} rx={3} transform="rotate(22 143 33)" fill={c.aSuccess} />
     </Svg>
   );
 }
@@ -86,7 +85,7 @@ export function Confetti({ origin, count = 56, delay = 0 }: { origin?: { x: numb
   const reduce = useReducedMotion();
   const pieces = useMemo(() => makePieces(count), [count]);
   const at = origin ?? { x: width / 2, y: height * 0.32 };
-  const colors = { sun: accent.sun, ink: c.ink, faint: c.inkFaint };
+  const colors = { violet: c.aViolet, success: c.aSuccess, soft: c.aBandText2 };
   if (reduce)
     return (
       <View pointerEvents="none" style={{ position: 'absolute', left: at.x - 80, top: at.y - 32 }}>

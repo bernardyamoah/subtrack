@@ -2,26 +2,28 @@ import { isKnownService } from '@/data/brands';
 import { getToday } from '@/data/today';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ScrollView, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 
 import { Button } from '@/components/button';
-import { type MascotState } from '@/components/mascot';
-import { FloatCard, MascotStage, StageBack, StageResult } from '@/components/mascot-stage';
-import { QuietLink } from '@/components/onboarding';
+import { BrandIcon } from '@/components/brand-icon';
+import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { type Sms } from '@/data/sample-sms';
 import { inbox, loadInbox } from '@/data/sms-inbox';
 import { captureFromInbox } from '@/data/spending';
 import { sortScan } from '@/data/live-sync';
 import { aiAfterScan } from '@/data/ai-sort';
-import { addScanResults, mergeCharges, useData, usePending, useSubscriptions } from '@/data/store';
-import { cedi } from '@/domain/money';
+import { addScanResults, mergeCharges, useData, usePending, useSubscriptions, type Pending } from '@/data/store';
+import { cedi, monthlyEquivalent } from '@/domain/money';
 import { scanInbox } from '@/domain/scan';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, motion, radius, space } from '@/theme/tokens';
+import { layout, motion, space } from '@/theme/tokens';
 import { goBack } from '@/navigation/go-back';
+import { BarIcon, FlowBand, Group, Pill, Pinned } from '@/screens/band';
+import { figureAt } from '@/screens/band-style';
 
 const out = Easing.bezier(...motion.easing.out);
 
@@ -32,32 +34,95 @@ const fresh: Sms[] = ['2026-09-16', '2026-10-16'].flatMap((d) => [
 ]);
 const extra = process.env.EXPO_OS === 'web' ? fresh : [];
 
-/** The progress line under "Reading your texts": a sun fill on a `fill` track, 270 wide. Slides in by transform. */
+/** The progress line on the band: a violet fill on an `aBandFill` track, full width. Slides in by transform. */
 function Progress({ value }: { value: number }) {
   const { c } = useTheme();
   const reduce = useReducedMotion();
-  const W = 270;
-  const x = useSharedValue(-W);
+  const [w, setW] = useState(0);
+  const x = useSharedValue(0);
   useEffect(() => {
-    x.set(withTiming(-(1 - value) * W, { duration: reduce ? 0 : motion.move, easing: out }));
-  }, [value, reduce, x]);
+    x.set(withTiming(-(1 - value) * w, { duration: reduce ? 0 : motion.move, easing: out }));
+  }, [value, w, reduce, x]);
   const fill = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
-    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }} style={{ width: W, maxWidth: '100%', height: 8, borderRadius: 4, backgroundColor: c.fill, overflow: 'hidden', alignSelf: 'center', marginTop: 12 }}>
-      <Animated.View style={[{ flex: 1, borderRadius: 4, backgroundColor: accent.sun }, fill]} />
+    <View
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
+      style={{ height: 8, borderRadius: 4, backgroundColor: c.aBandFill, overflow: 'hidden', marginTop: 4 }}>
+      <Animated.View style={[{ flex: 1, borderRadius: 4, backgroundColor: c.aViolet, opacity: w ? 1 : 0 }, fill]} />
     </View>
   );
 }
 
-// Where the found cards float on the stage (M25), tilted a little each way: top left, bottom right, then lower left.
-const SPOTS = [
-  { at: { left: 16, top: 15 }, rotate: '4deg' },
-  { at: { right: 21, top: 300 }, rotate: '-5deg' },
-  { at: { left: 10, top: 236 }, rotate: '-3deg' },
-];
-const per = { weekly: 'a week', monthly: 'a month', yearly: 'a year' } as const;
+/** "Reading your texts" breathing 0.5 to 1 on a 1.2s linear loop while the texts are read; still under reduced motion. */
+function Pulse({ children }: { children: string }) {
+  const { c } = useTheme();
+  const reduce = useReducedMotion();
+  const o = useSharedValue(1);
+  useEffect(() => {
+    if (!reduce) o.set(withRepeat(withTiming(0.5, { duration: 600, easing: Easing.linear }), -1, true));
+  }, [reduce, o]);
+  const style = useAnimatedStyle(() => ({ opacity: o.get() }));
+  return (
+    <Animated.View style={style}>
+      <Text variant="body" color={c.aBandText2} accessibilityLiveRegion="polite">
+        {children}
+      </Text>
+    </Animated.View>
+  );
+}
 
-/** M25 Rescan texts, from Home or +: only what's new since last time. */
+/** The band while reading: the pulsing line, the percent big, the bar, then how much was read. */
+function ReadingBand({ value, line }: { value: number; line?: string }) {
+  const { c } = useTheme();
+  return (
+    <FlowBand onBack={() => goBack()}>
+      <View style={{ gap: 4 }}>
+        <Pulse>Reading your texts</Pulse>
+        <Text accessibilityRole="header" color={c.aBandText} style={figureAt(56)}>
+          {Math.round(value * 100)}%
+        </Text>
+      </View>
+      <Progress value={value} />
+      {line ? (
+        <Text variant="caption" color={c.aBandText2}>
+          {line}
+        </Text>
+      ) : null}
+    </FlowBand>
+  );
+}
+
+const cycleWord = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as const;
+
+/** One found plan: its logo, name, where it was seen, then the amount and how often. */
+function Found({ f, first }: { f: Pending; first: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View accessible accessibilityLabel={`${f.name}, ${cedi(f.amount)} ${cycleWord[f.cycle].toLowerCase()}, new`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline }}>
+      <BrandIcon slug={f.brand} label={f.name} size={44} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="body" color={c.aText} numberOfLines={1}>
+          {f.name}
+        </Text>
+        <Text variant="caption" color={c.aText2} numberOfLines={1}>
+          {f.evidence.from}
+        </Text>
+      </View>
+      <View style={{ alignItems: 'flex-end', gap: 2 }}>
+        <Text variant="body" color={c.aText}>
+          {cedi(f.amount)}
+        </Text>
+        <Text variant="caption" color={c.aText2}>
+          {cycleWord[f.cycle]}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Rescan texts, from Home or +: only what's new since last time. */
 export default function Rescan() {
   // Read the inbox again (anything new since the last scan is in it), then look for new plans.
   const [ready, setReady] = useState(false);
@@ -71,17 +136,12 @@ export default function Rescan() {
   return ready ? <Finder /> : <Reading />;
 }
 
-/** M25 reading: the searching mascot, "Reading your texts", a progress line. Never a blank screen. */
+/** Reading: the band with the pulsing line and a first stretch of the bar. Never a blank screen. */
 function Reading() {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top + 4, paddingHorizontal: space.gutter, gap: 8 }}>
-      <StageBack onPress={() => goBack()} />
-      <MascotStage state="searching" />
-      <StageResult title="Reading your texts">
-        <Progress value={0.2} />
-      </StageResult>
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <ReadingBand value={0.2} />
     </View>
   );
 }
@@ -114,69 +174,96 @@ function Finder() {
   }, [shown, done]);
 
   const read = `${result.checked.toLocaleString('en-GH')} texts read${sinceDay ? ` since ${sinceDay}` : ''}`;
-  const title = !done ? 'Reading your texts' : nothingYet ? 'No repeats yet' : found.length ? `${found.length} new ${found.length === 1 ? 'subscription' : 'subscriptions'}` : 'Nothing new';
-  const line = done && !found.length && waiting > 0 ? `${waiting} already waiting to review` : read;
-  const mascot: MascotState = !done ? 'searching' : found.length ? 'celebrate' : 'sleepy';
-  // Three cards at most; the rest as "+N more".
-  const cards = found.slice(0, Math.min(shown, SPOTS.length));
-  const more = done ? found.length - SPOTS.length : 0;
+  // Pending has a plan's amount and cycle, all monthlyEquivalent reads.
+  const together = found.reduce((sum, f) => sum + monthlyEquivalent(f as never), 0);
+  const review = () => {
+    // New finds go to the review stack, each with the message it came from as evidence.
+    addScanResults([], found, result.payments.length);
+    router.replace('/review');
+  };
 
-  return (
-    <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top + 4, paddingHorizontal: space.gutter, gap: 8 }}>
-      <StageBack onPress={() => goBack()} />
-      <MascotStage state={mascot}>
-        {cards.map((f, i) => (
-          <FloatCard key={f.id} slug={f.brand} name={f.name} line={`${cedi(f.amount)} ${per[f.cycle]}`} tag={{ text: 'New', bg: accent.sun, fg: accent.onSun }} at={SPOTS[i].at} rotate={SPOTS[i].rotate} label={`${f.name}, ${cedi(f.amount)} ${per[f.cycle]}, new`} />
-        ))}
-        {more > 0 && (
-          <Animated.View entering={FadeIn.duration(motion.base)} style={{ position: 'absolute', zIndex: 2, right: 24, top: 70, height: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.surface, boxShadow: c.floatShadow, transform: [{ rotate: '3deg' }] }}>
-            <Text variant="caption" style={{ fontFamily: fonts.bodySemi }}>
-              +{more} more
-            </Text>
-          </Animated.View>
-        )}
-      </MascotStage>
-      <StageResult title={title} line={line}>
-        {!done && <Progress value={found.length ? 0.35 + (shown / found.length) * 0.65 : 0.35} />}
-      </StageResult>
-
-      <View style={{ position: 'absolute', left: space.gutter, right: space.gutter, bottom: insets.bottom + 16, gap: 8, alignItems: 'center' }}>
-        {nothingYet ? (
-          // A first scan that found no repeats: add one by hand, or check the senders.
-          <>
-            <View style={{ alignSelf: 'stretch' }}>
-              <Button label="Add a subscription" onPress={() => router.replace('/new/brand')} />
-            </View>
-            <QuietLink label="Senders we read" onPress={() => router.push('/settings/sms')} />
-          </>
-        ) : (
-          <>
-            <View style={{ alignSelf: 'stretch' }}>
-              <Button
-                label={!done ? 'Reading…' : found.length ? 'Review' : waiting ? `Review ${waiting} waiting` : 'Done'}
-                disabled={!done}
-                onPress={() => {
-                  if (!done) return;
-                  if (!found.length) return waiting ? router.replace('/review') : router.back();
-                  // New finds go to the review stack, each with the message it came from as evidence.
-                  addScanResults([], found, result.payments.length);
-                  router.replace('/review');
-                }}
-              />
-            </View>
-            {done && found.length > 0 && (
-              <QuietLink
-                label="Later"
-                onPress={() => {
-                  // Later keeps them: they wait in Review, and Home's row says so.
-                  addScanResults([], found, result.payments.length);
-                  router.back();
-                }}
-              />
-            )}
-          </>
-        )}
+  // Done and nothing new: the whole screen goes dark, one tick, one line, one action.
+  if (done && !found.length) {
+    const title = nothingYet ? 'No repeats yet' : 'Nothing new';
+    const line = waiting > 0 ? `${waiting} already waiting to review` : read;
+    return (
+      <View style={{ flex: 1, backgroundColor: c.aBand, paddingTop: insets.top + 4, paddingHorizontal: space.gutter }}>
+        <StatusBar style="light" />
+        <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', marginLeft: -10 }}>
+          <BarIcon ios="arrow.left" android="arrow_back" label="Back" color={c.aBandText} onPress={() => goBack()} />
+        </View>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 120 }}>
+          <View style={{ width: 72, height: 72, marginBottom: 6, borderRadius: 36, backgroundColor: c.aBandFill, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon ios="checkmark" android="check" size={28} color={c.aBandText} />
+          </View>
+          <Text accessibilityRole="header" color={c.aBandText} style={{ ...figureAt(30), textAlign: 'center' }}>
+            {title}
+          </Text>
+          <Text variant="caption" color={c.aBandText2} style={{ textAlign: 'center' }}>
+            {line}
+          </Text>
+        </View>
+        <Pinned>
+          {nothingYet ? (
+            // A first scan that found no repeats: add one by hand, or check the senders.
+            <>
+              <Pill label="Add a subscription" fill={c.aBandText} text={c.aBand} onPress={() => router.replace('/new/brand')} />
+              <Pill label="Senders we read" fill={c.aBand} text={c.aBandText} outline={c.aBandFill} onPress={() => router.push('/settings/sms')} />
+            </>
+          ) : (
+            <Pill label={waiting ? `Review ${waiting} waiting` : 'Done'} fill={c.aBandText} text={c.aBand} onPress={() => (waiting ? router.replace('/review') : router.back())} />
+          )}
+        </Pinned>
       </View>
+    );
+  }
+
+  const list = found.slice(0, shown);
+  return (
+    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 200, gap: 20 }}>
+        {!done ? (
+          <ReadingBand value={0.35 + (shown / found.length) * 0.65} line={read} />
+        ) : (
+          <FlowBand onBack={() => goBack()}>
+            <View style={{ gap: 4 }}>
+              <Text variant="body" color={c.aBandText2}>
+                {sinceDay ? 'Found since last scan' : 'Found in your texts'}
+              </Text>
+              <Text accessibilityRole="header" color={c.aBandText} style={figureAt(56)}>
+                {found.length} new
+              </Text>
+            </View>
+            <Text variant="body" color={c.aViolet}>
+              {cedi(together)} a month together
+            </Text>
+          </FlowBand>
+        )}
+        {list.length > 0 && (
+          <View style={{ paddingHorizontal: space.gutter, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+            <Group>
+              {list.map((f, i) => (
+                <Found key={f.id} f={f} first={i === 0} />
+              ))}
+            </Group>
+          </View>
+        )}
+      </ScrollView>
+      <Pinned bg={c.aCanvas}>
+        <Button tone="aInk" label={!done ? 'Reading…' : `Review ${found.length}`} disabled={!done} onPress={() => (done ? review() : undefined)} />
+        {done && (
+          <Pill
+            label="Later"
+            fill={c.aCanvas}
+            text={c.aText2}
+            onPress={() => {
+              // Later keeps them: they wait in Review, and Home's row says so.
+              addScanResults([], found, result.payments.length);
+              router.back();
+            }}
+          />
+        )}
+      </Pinned>
     </View>
   );
 }

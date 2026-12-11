@@ -1,11 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Fragment, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { AHeading } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
-import { InkCard } from '@/components/ink';
-import { Segmented } from '@/components/segmented';
+import { Icon } from '@/components/icon';
 import { Sheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -15,6 +15,7 @@ import { getSubscription, reminderFor, setReminder, useReminders, type Reminder 
 import { useToday } from '@/data/today';
 import { hourLabel, remindOn } from '@/domain/reminder';
 import { weekdayDate } from '@/domain/today';
+import type { Subscription } from '@/domain/types';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
 import { radius } from '@/theme/tokens';
@@ -35,12 +36,73 @@ const hours = [
   { h: 18, label: 'Evening' },
 ] as const satisfies readonly { h: Reminder['hour']; label: string }[];
 
-function Radio({ on }: { on: boolean }) {
+const DAY = 86_400_000;
+const short: Record<Reminder['daysBefore'], string> = { 0: 'Day of', 1: '1 day', 2: '2 days', 3: '3 days', 7: 'A week' };
+
+/** The week up to the charge (C03): each day a 36 circle, the reminder's day violet with a bell, the charge day its logo. */
+function Strip({ sub, fires, on }: { sub: Subscription; fires: string; on: boolean }) {
   const { c } = useTheme();
-  return <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: on ? 7 : 1.5, borderColor: on ? c.ink : c.inkFaint }} />;
+  const days = Array.from({ length: 8 }, (_, k) => new Date(Date.parse(sub.nextCharge) - (7 - k) * DAY).toISOString().slice(0, 10));
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {days.map((d) => {
+        const charge = d === sub.nextCharge;
+        const bell = on && d === fires && !charge;
+        const date = new Date(d + 'T00:00:00Z');
+        return (
+          <View key={d} style={{ alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 34, height: 34, borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: bell ? c.aViolet : charge ? '#FFFFFF' : c.aBandFill }}>
+              {charge ? (
+                <BrandIcon slug={sub.brand} label={sub.name} size={28} outline="transparent" />
+              ) : bell ? (
+                <Icon ios="bell" android="notifications" size={16} color={c.aOnViolet} />
+              ) : (
+                <Text variant="caption" color={c.aBandText2} style={{ fontSize: 12 }}>
+                  {date.getUTCDate()}
+                </Text>
+              )}
+            </View>
+            <Text variant="caption" color={bell || charge ? c.aBandText : c.aBandText2} style={{ fontSize: 11, lineHeight: 14 }}>
+              {date.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
-/** K28 Reminder (saves straight away; the toast has Undo, so no confirm step): when to nudge before one plan renews. */
+/** A choice tile or pill: `aInk` when picked, `aSurface` otherwise. */
+function Choice({ label, a11y, on, onPress, tile }: { label: string; a11y: string; on: boolean; onPress: () => void; tile?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={a11y}
+      style={({ pressed }) => ({
+        flex: tile ? 1 : undefined,
+        height: tile ? 56 : 40,
+        paddingHorizontal: tile ? 4 : 14,
+        borderRadius: tile ? 16 : radius.pill,
+        borderCurve: 'continuous',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: on ? c.aInk : c.aSurface,
+        opacity: pressed ? 0.7 : 1,
+      })}>
+      <Text variant="body" color={on ? c.aOnInk : c.aText} numberOfLines={1} style={{ fontSize: 14, lineHeight: 18 }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** K28 Reminder (C03; saves straight away, the toast has Undo, so no confirm step): when to nudge before one plan renews. */
 export default function ReminderScreen() {
   const today = useToday();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,7 +117,6 @@ export default function ReminderScreen() {
   const fires = remindOn(sub.nextCharge, r);
   const late = fires < today; // lead time already passed for this cycle
   const lead: Lead = r.on ? r.daysBefore : 'off';
-  const hourName = hours.find((h) => h.h === r.hour)!.label;
 
   const save = () => {
     setReminder(sub.id, r);
@@ -71,65 +132,65 @@ export default function ReminderScreen() {
       closeRef={closeRef}
       footer={
         <View style={{ alignSelf: 'stretch' }}>
-          <Button label="Save" onPress={save} />
+          <Button tone="aInk" label="Save" onPress={save} />
         </View>
       }>
       {/* When it will land, updated as you choose. */}
-      <InkCard>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <BrandIcon slug={sub.brand} label={sub.name} size={40} />
-          <Text variant="body" color={c.heroInk} numberOfLines={1} style={{ flex: 1 }}>
-            {sub.name}
-          </Text>
-        </View>
-        <Text variant="title" color={r.on ? c.heroInk : c.heroSoft} accessibilityLiveRegion="polite">
-          {r.on ? `${weekdayDate(fires)}, ${hourLabel(r.hour)}` : 'No reminder'}
+      <View style={{ backgroundColor: c.aBand, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16, gap: 16 }}>
+        <Text variant="bodyRegular" color={c.aBandText2} numberOfLines={1}>
+          {sub.name} charges {weekdayDate(sub.nextCharge)}.
         </Text>
-      </InkCard>
+        <Strip sub={sub} fires={fires} on={r.on} />
+        <Text variant="body" color={r.on ? c.aViolet : c.aBandText2} accessibilityLiveRegion="polite" numberOfLines={1}>
+          {r.on ? `${weekdayDate(fires)}, ${hourLabel(r.hour)} · ${leads.find((l) => l.id === r.daysBefore)!.label}` : 'No reminder'}
+        </Text>
+      </View>
 
-      <View style={{ gap: 8 }}>
-        <View accessibilityRole="radiogroup" style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
-          {leads.map((l, i) => {
-            const on = lead === l.id;
-            return (
-              <Fragment key={String(l.id)}>
-                {i > 0 && <View style={{ height: 1, backgroundColor: c.hairline, marginLeft: 16 }} />}
-                <Pressable
-                  onPress={() => {
-                    haptic.select();
-                    set(l.id === 'off' ? { on: false } : { on: true, daysBefore: l.id });
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={l.label}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 16, backgroundColor: pressed ? c.fill : 'transparent' })}>
-                  <Radio on={on} />
-                  <Text variant="body">{l.label}</Text>
-                </Pressable>
-              </Fragment>
-            );
-          })}
+      <View style={{ gap: 10 }}>
+        <AHeading>How early</AHeading>
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 6 }}>
+          {leads.flatMap((l) => (l.id === 'off' ? [] : [<Choice key={l.id} tile label={short[l.id]} a11y={l.label} on={lead === l.id} onPress={() => set({ on: true, daysBefore: l.id as Reminder['daysBefore'] })} />]))}
         </View>
         {r.on && late && (
-          <Text variant="caption" color={c.danger} style={{ paddingHorizontal: 4 }}>
+          <Text variant="caption" color={c.aDanger}>
             Starts from the next charge
           </Text>
         )}
       </View>
 
-      {/* Time and the repeat only matter while there is a reminder. */}
-      <View style={{ gap: 18, opacity: r.on ? 1 : 0.4 }} pointerEvents={r.on ? 'auto' : 'none'}>
-        <View accessibilityLabel="What time">
-          <Segmented fill options={hours.map((h) => h.label)} value={hourName} onChange={(l) => set({ hour: hours.find((h) => h.label === l)!.h })} />
+      {/* Time only matters while there is a reminder. */}
+      <View style={{ gap: 10, opacity: r.on ? 1 : 0.4 }} pointerEvents={r.on ? 'auto' : 'none'}>
+        <AHeading>Time of day</AHeading>
+        <View accessibilityRole="radiogroup" accessibilityLabel="What time" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {hours.map((h) => (
+            <Choice key={h.h} label={h.h === 12 ? h.label : `${h.label} ${hourLabel(h.h)}`} a11y={h.label} on={r.hour === h.h} onPress={() => set({ hour: h.h })} />
+          ))}
         </View>
-        {r.daysBefore > 0 && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
-            <Text variant="body" style={{ flex: 1 }}>
+      </View>
+
+      <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 16 }}>
+        {r.on && r.daysBefore > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}>
+            <Text variant="body" color={c.aText} style={{ flex: 1 }}>
               Remind again on the day
             </Text>
-            <Toggle value={r.onTheDay} onChange={(onTheDay) => set({ onTheDay })} label="Remind again on the day" />
+            <Toggle aave value={r.onTheDay} onChange={(onTheDay) => set({ onTheDay })} label="Remind again on the day" />
           </View>
         )}
+        <Pressable
+          onPress={() => {
+            haptic.select();
+            set({ on: false });
+          }}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: !r.on }}
+          accessibilityLabel="No reminder"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderTopWidth: r.on && r.daysBefore > 0 ? 1 : 0, borderTopColor: c.aHairline, opacity: pressed ? 0.6 : 1 })}>
+          <Text variant="body" color={c.aDanger} style={{ flex: 1 }}>
+            No reminder for this one
+          </Text>
+          {!r.on && <Icon ios="checkmark" android="check" size={18} color={c.aDanger} />}
+        </Pressable>
       </View>
     </Sheet>
   );

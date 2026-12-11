@@ -8,7 +8,7 @@ import { Sheet, useSheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { accent, fonts, motion } from '@/theme/tokens';
+import { fonts, motion } from '@/theme/tokens';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 
 const out = Easing.bezier(...motion.easing.out);
@@ -93,13 +93,13 @@ function Month({ value, min, max, onPick }: { value: string; min: string; max?: 
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" disabled={!canBack} hitSlop={8} onPress={() => step(-1)} style={{ padding: 8, opacity: canBack ? 1 : 0.3 }}>
-          <Icon ios="chevron.left" android="chevron_left" size={20} color={c.ink} />
+          <Icon ios="chevron.left" android="chevron_left" size={20} color={c.aText} />
         </Pressable>
         <Text variant="heading" accessibilityRole="header" accessibilityLiveRegion="polite">
           {title}
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Next month" disabled={!canForward} hitSlop={8} onPress={() => step(1)} style={{ padding: 8, opacity: canForward ? 1 : 0.3 }}>
-          <Icon ios="chevron.right" android="chevron_right" size={20} color={c.ink} />
+          <Icon ios="chevron.right" android="chevron_right" size={20} color={c.aText} />
         </Pressable>
       </View>
       <GestureDetector gesture={swipe}>
@@ -137,12 +137,12 @@ function Month({ value, min, max, onPick }: { value: string; min: string; max?: 
                       borderRadius: 20,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      backgroundColor: on ? accent.sun : pressed ? c.fill : 'transparent',
+                      backgroundColor: on ? c.aViolet : pressed ? c.aFill : 'transparent',
                       borderWidth: today && !on ? 1 : 0,
-                      borderColor: c.inkSoft,
+                      borderColor: c.aText2,
                       opacity: off ? 0.3 : 1,
                     })}>
-                    <Text variant="body" color={on ? accent.onSun : c.ink} style={on ? { fontFamily: fonts.bodySemi } : undefined}>
+                    <Text variant="body" color={on ? c.aOnViolet : c.aText} style={on ? { fontFamily: fonts.body } : undefined}>
                       {d}
                     </Text>
                   </Pressable>
