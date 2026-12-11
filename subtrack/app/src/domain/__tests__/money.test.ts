@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cedi, cediShort, setMasked, setShowDollars, shownAs } from '../money.ts';
+import { cedi, cediShort, parseTyped, setMasked, setShowDollars, shownAs } from '../money.ts';
 
 test('amounts show in cedis by default', () => {
   setShowDollars(null);
@@ -34,4 +34,14 @@ test('small amounts keep their pesewas; whole and large amounts stay whole', () 
   assert.equal(cedi(12.5), 'GH₵ 12.50');
   assert.equal(cedi(45), 'GH₵ 45');
   assert.equal(cedi(1863.4), 'GH₵ 1,863');
+});
+
+test('a typed amount reads whichever decimal mark it uses', () => {
+  assert.equal(parseTyped('12,5'), 12.5);
+  assert.equal(parseTyped('1,250'), 1250);
+  assert.equal(parseTyped('1.250,50'), 1250.5);
+  assert.equal(parseTyped('12.50'), 12.5);
+  assert.equal(parseTyped('1,250.50'), 1250.5);
+  assert.equal(parseTyped('60'), 60);
+  assert.ok(Number.isNaN(parseTyped('')));
 });

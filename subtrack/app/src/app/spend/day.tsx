@@ -2,12 +2,13 @@ import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { AaveScreen, ARoundButton } from '@/components/aave';
+import { AaveScreen, ARoundButton, ARow } from '@/components/aave';
 import { DayReceipt } from '@/components/day-receipt';
 import type { ReceiptRef } from '@/components/receipt';
 import { useReceiptPages } from '@/components/receipt-pages';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
+import { Toggle } from '@/components/toggle';
 import { useSafe } from '@/data/safe';
 import { useExpenses } from '@/data/spending';
 import { usePrefs } from '@/data/prefs';
@@ -15,6 +16,7 @@ import { useToday } from '@/data/today';
 import { pageFile } from '@/domain/receipt-pages';
 import { weekdayDate } from '@/domain/today';
 import { shareReceipts } from '@/lib/share-receipt';
+import { group } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
 
 // The page behind the paper slip, fixed so the saved image never follows the app theme.
@@ -40,10 +42,12 @@ export default function DaySlip() {
   const { safe } = useSafe();
   const ref = useRef<ReceiptRef>(null);
   const [busy, setBusy] = useState(false);
+  // Off: rows print the category instead of the shop's name (E10).
+  const [names, setNames] = useState(true);
   const list = expenses.filter((e) => e.date === date);
   const safeLine = date === today && safe ? { perDay: safe.perDay, left: safe.left } : undefined;
   // K64: a long day is measured from its real layout and saved as pages of at most 800 dp (shown stacked).
-  const { measure, cuts, onPageHeight } = useReceiptPages([date, list.length, today].join('|'));
+  const { measure, cuts, onPageHeight } = useReceiptPages([date, list.length, today, names].join('|'));
   // Follows the share sheet's Split / One image choice.
   const split = usePrefs((p) => p.receiptSplit !== false);
   const pages = split && cuts && cuts.length > 1 ? cuts : null;
@@ -75,7 +79,7 @@ export default function DaySlip() {
           {/* The whole slip: measured for pages, and the image itself when it fits on one. Off-screen when it
               doesn't, so the pages below are what you see and what gets saved. */}
           <OffScreen away={!!pages}>
-            <DayReceipt ref={ref} measure={measure} list={list} date={date} bg={PAGE} safe={safeLine} />
+            <DayReceipt ref={ref} measure={measure} list={list} date={date} bg={PAGE} safe={safeLine} names={names} />
           </OffScreen>
           {pages?.map((p, i) => (
             <DayReceipt
@@ -88,8 +92,12 @@ export default function DaySlip() {
               list={list}
               date={date}
               safe={safeLine}
+              names={names}
             />
           ))}
+          <View style={[group(c), { paddingHorizontal: 16, marginTop: 16 }]}>
+            <ARow first label="Show names" right={<Toggle aave value={names} label="Show names" onChange={setNames} />} />
+          </View>
         </View>
       ) : (
         <Text variant="body" color={c.aText2} style={{ textAlign: 'center', paddingTop: 40 }}>

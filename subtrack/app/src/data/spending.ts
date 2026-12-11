@@ -13,6 +13,7 @@ import {
   applyRule,
   chargeGroups,
   categorise,
+  counted,
   titleCase,
   dedupe,
   dropUnread,
@@ -24,7 +25,6 @@ import {
   ownTransfers,
   mergeExpenses,
   nameFromReceipts,
-  settleCash,
   SUBSCRIPTIONS,
   TO_SORT,
   type Expense,
@@ -33,7 +33,8 @@ import { parseEmail, parseRefund, type Email } from '@/domain/email-parser';
 import { latestBalances, parseBalance, parseCashOut, parseCredit, parseRefundSms, parseSms, shopReceipt, type Balance } from '@/domain/sms-parser';
 import { refreshRate } from '@/data/fx';
 import { sourcesFor } from '@/domain/sources';
-import { cedi, original } from '@/domain/money';
+import { cedi, cediRaw, original } from '@/domain/money';
+import { weekdayDate } from '@/domain/today';
 import { getSettings } from '@/data/settings';
 import type { PaymentSource, Subscription, Transaction } from '@/domain/types';
 
@@ -140,12 +141,12 @@ const set = useSpending.setState;
 // --- Reading --------------------------------------------------------------------------------
 
 /**
- * The log as it counts: charges given back (refunded) are left out, and cash you've logged comes
- * off the withdrawals it came from (see settleCash).
+ * The log as it counts: charges given back (refunded) are left out, a split payment counts as your share, and cash
+ * you've logged comes off the withdrawals it came from (see counted).
  */
 export function useExpenses() {
   const expenses = useSpending((s) => s.expenses);
-  return useMemo(() => settleCash(expenses.filter((e) => !e.refunded)), [expenses]);
+  return useMemo(() => counted(expenses), [expenses]);
 }
 /** Charges given back, newest first: the log shows them crossed out, and they count for nothing. */
 export function useRefunded() {
@@ -193,6 +194,23 @@ export function useSources(list: Expense[]) {
 }
 /** What a payment cost as charged: dollars or the other currency when it was one, else the home amount. */
 export const chargedAs = (e: Expense) => (e.usd !== undefined ? original(e.usd, 'USD') : e.fx ? original(e.fx.amount, e.fx.currency as never) : cedi(e.amount));
+/**
+ * "Ask for a refund" on a charge made more than once: a message for the place or the bank with the real figure (even
+ * while amounts are hidden on screen), the times, the account and the references. `group` is oldest first.
+ */
+export function refundMessage(group: Expense[], account: string) {
+  const e = group.at(-1)!;
+  const n = group.length;
+  const amount = e.usd !== undefined || e.fx ? chargedAs(e) : cediRaw(e.amount);
+  const refs = group.map((x) => x.ref).filter(Boolean);
+  return [
+    `I was charged ${amount} ${n === 2 ? 'twice' : `${n} times`} at ${e.name} on ${weekdayDate(e.date)}, at ${timesOf(group)}, from my ${account} account.`,
+    refs.length ? `References: ${refs.join(', ')}.` : null,
+    `I made one payment. Please refund the extra ${n === 2 ? 'charge' : 'charges'}.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 /** "4:12 pm" from an ISO datetime, in the phone's time zone. */
 export const timeOf = (iso: string) =>
   new Date(iso)

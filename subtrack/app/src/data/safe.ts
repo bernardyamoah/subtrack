@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import { useSettings } from '@/data/settings';
-import { useBalances, useExpenses, useLeftOut } from '@/data/spending';
+import { useBalances, useExpenses, useLeftOut, useSpending } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { safeToSpend, type Payday, type Safe } from '@/domain/safe';
@@ -17,7 +17,9 @@ export function useSafe(): { ready: boolean; payday?: Payday; safe: Safe | null 
   const balances = useMemo(() => all.filter((b) => !leftOut.includes(b.source)), [all, leftOut]);
   const subs = useSubscriptions();
   const expenses = useExpenses();
+  // The log as stored: what left each account this morning is added back at its full amount.
+  const raw = useSpending((s) => s.expenses);
   const today = useToday();
   const { payday } = useSettings();
-  return useMemo(() => ({ ready: balances.length > 0, payday, safe: payday ? safeToSpend({ balances, subs, payday, today, expenses }) : null }), [balances, subs, expenses, today, payday]);
+  return useMemo(() => ({ ready: balances.length > 0, payday, safe: payday ? safeToSpend({ balances, subs, payday, today, expenses, raw }) : null }), [balances, subs, expenses, raw, today, payday]);
 }

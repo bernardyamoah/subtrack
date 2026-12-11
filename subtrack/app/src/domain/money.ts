@@ -25,6 +25,17 @@ export const setMasked = (v: boolean) => {
 };
 export const isMasked = () => masked;
 
+/**
+ * A typed amount as a number, whichever marks it uses: a last "." or "," followed by one or two digits is the
+ * decimal ("12,5", "1.250,50", "12.50"); every other mark groups digits ("1,250"). NaN when it isn't a number.
+ */
+export function parseTyped(text: string): number {
+  const t = text.replace(/[\s\u00a0\u202f']/g, '');
+  const m = /^(.*)[.,](\d{1,2})$/.exec(t);
+  const whole = (m ? m[1] : t).replace(/[.,]/g, '');
+  return Number(m ? `${whole || '0'}.${m[2]}` : whole || 'x');
+}
+
 // Settings → Currency: show amounts in another currency at this rate (home units per one of it).
 let shownIn: { code: CurrencyCode; perUnit: number } | null = null;
 export const setShowIn = (code: CurrencyCode | null, perUnit: number | null) => {
@@ -111,6 +122,20 @@ export function monthRing(subs: Subscription[], todayIso: string) {
   const items = [...paid, ...unpaid].sort((a, b) => a.day - b.day);
   const sum = (list: typeof paid) => list.reduce((n, i) => n + i.amount, 0);
   return { items, next: unpaid[0] ?? null, left: sum(unpaid), total: sum(items), count: new Set(items.map((i) => i.sub.id)).size, month, days, elapsedFrac: (today.getUTCDate() - 0.5) / days };
+}
+
+/**
+ * The days of a month (`month` 0-based) a plan charges on, by its cycle: monthly once on its day (the 31st on a short
+ * month's last day), yearly only in its month, weekly every 7 days from nextCharge, both ways, the same steps monthRing walks.
+ */
+export function chargeDays(sub: Pick<Subscription, 'nextCharge' | 'cycle'>, year: number, month: number): number[] {
+  const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const next = new Date(sub.nextCharge + 'T00:00:00Z');
+  if (sub.cycle !== 'weekly') return sub.cycle === 'yearly' && next.getUTCMonth() !== month ? [] : [Math.min(next.getUTCDate(), days)];
+  const start = Date.UTC(year, month, 1);
+  const out: number[] = [];
+  for (let t = next.getTime() + Math.ceil((start - next.getTime()) / (7 * DAY)) * 7 * DAY; t < start + days * DAY; t += 7 * DAY) out.push(new Date(t).getUTCDate());
+  return out;
 }
 
 type Ring = ReturnType<typeof monthRing>;

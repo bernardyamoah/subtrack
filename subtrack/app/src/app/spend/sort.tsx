@@ -11,6 +11,7 @@ import { paidFrom } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { Mascot } from '@/components/mascot';
 import { Text } from '@/components/text';
+import { Toggle } from '@/components/toggle';
 import { showToast } from '@/components/toast';
 import { askAi, noteAsked, useAiSuggest } from '@/data/ai-sort';
 import { updateSettings, useSettings } from '@/data/settings';
@@ -19,7 +20,7 @@ import { categoryOf, fileExpense, fileMany, namePlace, restoreSpending, snapshot
 import { hintFor, noteOf, withNotes } from '@/domain/ai-hint';
 import { cedi } from '@/domain/money';
 import { parseSms } from '@/domain/sms-parser';
-import { idFor, isGateway, legacyId, titleCase, TO_SORT, type Expense } from '@/domain/spending';
+import { idFor, isGateway, legacyId, myAmount, titleCase, TO_SORT, type Expense } from '@/domain/spending';
 import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
@@ -72,8 +73,9 @@ function placesOf(waiting: Expense[], split: Set<string>): Place[] {
 }
 
 /**
- * 32 To sort: one card per place, not per payment. Picking a category files every payment to
- * that place, and future ones too. Gateways (OVA, Paystack…) pay many different shops, so
+ * 32 To sort (E11): one card per place, not per payment. Tap a category to pick it (the AI's guess
+ * comes picked), then Next files every payment on the card there; with "Always file <place> here"
+ * on (the default), future ones too, off files only these. Gateways (OVA, Paystack…) pay many different shops, so
  * they get no rule, and can be split into single payments. "Rest under Other" clears the tail.
  */
 export default function ToSort() {
@@ -106,12 +108,15 @@ export default function ToSort() {
     : undefined;
 
   const remember = () => setHistory((h) => [...h, snapshot()]);
+  // The category picked on this card, and the places where "Always file here" was turned off (both by card key).
+  const [picked, setPicked] = useState<{ key: string; id: string } | null>(null);
+  const [once, setOnce] = useState<Set<string>>(new Set());
   const file = (category: string) => {
     if (!place) return;
     haptic.success();
     remember();
-    // A place gets a rule (every payment there, now and later); a gateway's payments are filed as they are.
-    if (place.gateway || !place.merchant || (place.items.length === 1 && split.has(place.merchant)))
+    // A place gets a rule (every payment there, now and later) unless you said only these; a gateway's payments are filed as they are.
+    if (once.has(place.key) || place.gateway || !place.merchant || (place.items.length === 1 && split.has(place.merchant)))
       fileMany(
         place.items.map((e) => e.id),
         category,
@@ -219,6 +224,9 @@ export default function ToSort() {
   // Places with one name for one shop can be named; a gateway's name covers many shops.
   const canName = !!place && !place.gateway && !!place.merchant;
   const lead = [...(hintId ? [hintId] : []), ...LIKELY];
+  const pick = picked?.key === place?.key ? picked?.id : hintId;
+  // Only a place with a rule to make gets the toggle (not a gateway, nor one sorted one by one).
+  const canRule = !!place && !place.gateway && !!place.merchant && !split.has(place.merchant);
   const chips = [...lead.map((id) => categoryOf(id, categories)), ...categories.filter((k) => !lead.includes(k.id) && !NOT_ASKED.has(k.id))].filter((k, i, all) => all.findIndex((x) => x.id === k.id) === i);
 
   const name = place ? (place.gateway ? `Paid through ${titleCase(place.merchant!)}` : place.items[0].name) : '';
@@ -247,7 +255,7 @@ export default function ToSort() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingBottom: place && queue.length > 1 ? 120 : insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingBottom: place ? (canRule ? 210 : 150) : insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 88 }}>
@@ -345,16 +353,21 @@ export default function ToSort() {
             <Text variant="body" color={c.aText} style={{ textAlign: 'center', marginTop: 4 }}>
               What was it?
             </Text>
-            {/* Every category as a tile, the AI's pick first (violet, with a spark), then the usual ones, then the rest. A tap files it. */}
+            {/* Every category as a tile, the AI's pick first (with a spark), then the usual ones, then the rest. A tap picks it (violet); Next files it. */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {chips.map((k) => {
                 const ai = k.id === hintId;
+                const on = k.id === pick;
                 return (
                   <Pressable
                     key={k.id}
-                    onPress={() => file(k.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={ai ? `File under ${k.label}, suggested` : `File under ${k.label}`}
+                    onPress={() => {
+                      haptic.select();
+                      setPicked({ key: place.key, id: k.id });
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={ai ? `${k.label}, suggested` : k.label}
                     style={({ pressed }) => ({
                       width: '31.8%',
                       height: 72,
@@ -364,19 +377,21 @@ export default function ToSort() {
                       paddingHorizontal: 6,
                       borderRadius: 16,
                       borderCurve: 'continuous',
-                      borderWidth: ai ? 1.5 : 0,
+                      borderWidth: on ? 1.5 : 0,
                       borderColor: c.aViolet,
-                      backgroundColor: ai ? c.aVioletSoft : pressed ? c.aFill : c.aSurface,
+                      backgroundColor: on ? c.aVioletSoft : pressed ? c.aFill : c.aSurface,
                       transform: [{ scale: pressed ? 0.97 : 1 }],
                     })}>
-                    <Icon ios={(ai ? 'sparkles' : k.ios) as never} android={(ai ? 'auto_awesome' : k.android) as never} size={18} color={ai ? c.aVioletText : c.aText} />
-                    <Text variant="body" color={ai ? c.aVioletText : c.aText} numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>
+                    <Icon ios={(ai ? 'sparkles' : k.ios) as never} android={(ai ? 'auto_awesome' : k.android) as never} size={18} color={on || ai ? c.aVioletText : c.aText} />
+                    <Text variant="body" color={on || ai ? c.aVioletText : c.aText} numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>
                       {k.label}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
+
+            {queue.length > 1 && textBtn('Rest under Other', 'File the rest under Other', restUnderOther)}
 
             {place.gateway && place.items.length > 1 && (
               <Pressable onPress={oneByOne} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 6 }}>
@@ -389,10 +404,30 @@ export default function ToSort() {
         )}
       </ScrollView>
 
-      {place && queue.length > 1 && (
+      {place && (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, backgroundColor: c.aCanvas }}>
-          <View style={{ width: '100%', maxWidth: layout.maxWidth - space.gutter * 2, alignSelf: 'center' }}>
-            <Button tone="aFill" label="Rest under Other" onPress={restUnderOther} />
+          <View style={{ width: '100%', maxWidth: layout.maxWidth - space.gutter * 2, alignSelf: 'center', gap: 12 }}>
+            {canRule && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 4 }}>
+                <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
+                  Always file {name} here
+                </Text>
+                <Toggle
+                  aave
+                  value={!once.has(place.key)}
+                  label={`Always file ${name} here`}
+                  onChange={(v) =>
+                    setOnce((prev) => {
+                      const next = new Set(prev);
+                      if (v) next.delete(place.key);
+                      else next.add(place.key);
+                      return next;
+                    })
+                  }
+                />
+              </View>
+            )}
+            <Button tone="aInk" label="Next" disabled={!pick} onPress={() => pick && file(pick)} />
           </View>
         </View>
       )}
@@ -475,13 +510,13 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
   for (const e of filed) {
     const g = by.get(e.category) ?? { count: 0, sum: 0 };
     g.count++;
-    g.sum += e.amount;
+    g.sum += myAmount(e);
     by.set(e.category, g);
   }
   const groups = [...by.entries()].sort((a, b) => b[1].sum - a[1].sum);
   const shown = groups.slice(0, PEEK);
   const rest = groups.length - shown.length;
-  const sum = filed.reduce((n, e) => n + e.amount, 0);
+  const sum = filed.reduce((n, e) => n + myAmount(e), 0);
   // The mascot plays its own entrance; the card lands after it, from scale 0.96, 240 ms ease-out.
   const cardIn = () => {
     'worklet';

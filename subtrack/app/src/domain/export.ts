@@ -17,9 +17,10 @@ export function toCsv({ subscriptions }: ExportData) {
 }
 
 /** One row per payment, oldest first. */
-export function spendingCsv(list: { date: string; name: string; amount: number; category: string; source: string; note?: string }[], label: (category: string) => string) {
-  const head = ['Date', 'Paid to', 'Amount (GHS)', 'Category', 'Paid from', 'Note'];
-  const rows = [...list].sort((a, b) => a.date.localeCompare(b.date)).map((e) => [e.date, e.name, e.amount, label(e.category), e.source, e.note ?? '']);
+export function spendingCsv(list: { date: string; name: string; amount: number; charged?: number; share?: number; category: string; source: string; note?: string }[], label: (category: string) => string) {
+  const head = ['Date', 'Paid to', 'Amount (GHS)', 'Your share', 'Category', 'Paid from', 'Note'];
+  // The full amount charged (counted() swaps a split payment's amount for the share), then the share when split.
+  const rows = [...list].sort((a, b) => a.date.localeCompare(b.date)).map((e) => [e.date, e.name, e.share !== undefined ? (e.charged ?? e.amount) : e.amount, e.share ?? '', label(e.category), e.source, e.note ?? '']);
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
 }
 

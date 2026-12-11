@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { leftAfter, monthRing, ringDayLabel, withoutPlan } from '../money.ts';
+import { chargeDays, leftAfter, monthRing, ringDayLabel, withoutPlan } from '../money.ts';
 import type { Subscription } from '../types.ts';
 
 const sub = (id: string, nextCharge: string, amount: number, cycle: Subscription['cycle'], since?: string): Subscription => ({
@@ -151,4 +151,16 @@ test('no estimated charge during a free trial; the first is the day it ends', ()
     ],
   );
   assert.equal(ring.total, 20);
+});
+
+test('chargeDays: weekly every 7 days both ways from nextCharge, monthly once, yearly in its month', () => {
+  assert.deepEqual(chargeDays(sub('w', '2026-12-15', 10, 'weekly'), 2026, 11), [1, 8, 15, 22, 29]);
+  // Other months walk from the same anchor, matching monthRing's steps.
+  assert.deepEqual(chargeDays(sub('w', '2026-12-15', 10, 'weekly'), 2027, 0), [5, 12, 19, 26]);
+  assert.deepEqual(chargeDays(sub('w', '2026-12-15', 10, 'weekly'), 2026, 10), [3, 10, 17, 24]);
+  assert.deepEqual(chargeDays(sub('m', '2026-12-31', 10, 'monthly'), 2027, 1), [28]);
+  assert.deepEqual(chargeDays(sub('y', '2027-03-04', 10, 'yearly'), 2026, 11), []);
+  assert.deepEqual(chargeDays(sub('y', '2027-03-04', 10, 'yearly'), 2027, 2), [4]);
+  const ring = monthRing([sub('w', '2026-12-15', 10, 'weekly', '2026-06-01')], '2026-12-11');
+  assert.deepEqual(chargeDays(sub('w', '2026-12-15', 10, 'weekly'), 2026, 11), ring.items.map((i) => i.day));
 });

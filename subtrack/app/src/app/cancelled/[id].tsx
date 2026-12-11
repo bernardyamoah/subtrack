@@ -10,8 +10,11 @@ import { Confetti } from '@/components/confetti';
 import { CountUp } from '@/components/count-up';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
-import { getSubscription, removeSubscription, restoreSubscription } from '@/data/store';
+import { useAmountsHidden } from '@/data/privacy';
+import { cancelSubscription, getSubscription, restoreSubscription, useCancelled } from '@/data/store';
+import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
+import { savedThisYear } from '@/domain/saved';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, motion, radius, space } from '@/theme/tokens';
@@ -35,6 +38,10 @@ const still: [number, number, number, number, number, number, 'violet' | 'ink' |
  * saving, which counts up once; confetti and a success haptic land with it. Done goes back; Undo restores the plan.
  */
 export default function Cancelled() {
+  'use no memo'; // cedi() reads the hide-amounts flag at call time
+  useAmountsHidden(); // re-render when amounts are hidden or shown
+  const today = useToday();
+  const thisYear = savedThisYear(useCancelled(), today);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -46,7 +53,7 @@ export default function Cancelled() {
 
   useEffect(() => {
     if (!sub) return;
-    removeSubscription(sub.id);
+    cancelSubscription(sub.id);
     if (process.env.EXPO_OS === 'web') return;
     const t = setTimeout(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success), LANDED);
     return () => clearTimeout(t);
@@ -119,6 +126,16 @@ export default function Cancelled() {
                 saved every year
               </Text>
             </View>
+            {thisYear > 0 && (
+              <View accessible accessibilityLabel={`Saved this year: ${cedi(thisYear)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 24, minHeight: 52, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aBandFill }}>
+                <Text variant="caption" color={c.aBandText2} style={{ flex: 1 }}>
+                  Saved this year
+                </Text>
+                <Text variant="body" color={c.aBandText}>
+                  {cedi(thisYear)}
+                </Text>
+              </View>
+            )}
           </Animated.View>
         </View>
 

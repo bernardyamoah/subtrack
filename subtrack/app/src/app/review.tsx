@@ -95,7 +95,7 @@ function CardBody({ item }: { item: Pending }) {
 }
 
 /** All caught up: dark, a violet tick, what was added and what it adds a month, their logos, Done. Undo stays in the corner. */
-function AllCaughtUp({ kept, canUndo, onUndo }: { kept: Pending[]; canUndo: boolean; onUndo: () => void }) {
+function AllCaughtUp({ kept, left, canUndo, onUndo }: { kept: Pending[]; left: number; canUndo: boolean; onUndo: () => void }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   // Pending has a plan's amount and cycle, all monthlyEquivalent reads.
@@ -133,13 +133,22 @@ function AllCaughtUp({ kept, canUndo, onUndo }: { kept: Pending[]; canUndo: bool
             </>
           ) : (
             <Text accessibilityRole="header" color={c.aBandText} style={{ ...figureAt(30), textAlign: 'center' }}>
-              All caught up
+              {left ? `${left} left for later` : 'All caught up'}
             </Text>
           )}
         </View>
       </View>
       <Pinned>
-        <Pill label="Done" fill={c.aBandText} text={c.aBand} onPress={() => goBack()} />
+        <Pill
+          label="See Home"
+          fill={c.aBandText}
+          text={c.aBand}
+          onPress={() => {
+            if (router.canDismiss()) router.dismissAll();
+            router.navigate('/');
+          }}
+        />
+        <Pill label="Done" fill={c.aBand} text={c.aBandText} outline={c.aBandFill} onPress={() => goBack()} />
       </Pinned>
     </View>
   );
@@ -159,8 +168,12 @@ export default function Review() {
   const [log, setLog] = useState<{ item: Pending; keep: boolean; subId?: string }[]>([]);
   const x = useSharedValue(0);
   const opacity = useSharedValue(1);
+  // Skip all leaves the rest in the queue (undecided) and jumps to the end; undo comes back to the same card.
+  const [skipped, setSkipped] = useState(false);
+  // One decision per card: a second tap during the 220ms fly-out would otherwise decide it again.
+  const deciding = useSharedValue(false);
 
-  const item = pending[index];
+  const item = skipped ? undefined : pending[index];
 
   const advance = (keep: boolean) => {
     const current = pending[index];
@@ -182,6 +195,7 @@ export default function Review() {
     resolvePending(current.id, keep);
     setLog((l) => [...l, { item: current, keep, subId }]);
     setIndex((i) => i + 1);
+    deciding.set(false);
     x.set(0);
     // Next card arrives with a short fade-scale from 0.96.
     opacity.set(0);
@@ -190,6 +204,8 @@ export default function Review() {
 
   // Card leaves the way it was thrown, fading as it goes (ease-out), then the next one arrives. Reduced motion: it fades.
   const flyOut = (dir: number) => {
+    if (deciding.get()) return;
+    deciding.set(true);
     opacity.set(withTiming(0, { duration: LEAVE, easing: out }));
     if (!reduce) x.set(withTiming(dir * OFFSCREEN, { duration: LEAVE, easing: out }));
     setTimeout(() => advance(dir > 0), LEAVE);
@@ -219,6 +235,13 @@ export default function Review() {
 
   // Undo throws the last card back in from the side it left, so it reads as the same card returning.
   const undo = () => {
+    if (skipped) {
+      setSkipped(false);
+      x.set(0);
+      opacity.set(0);
+      opacity.set(withTiming(1, { duration: reduce ? motion.base : ENTER, easing: out }));
+      return;
+    }
     const last = log[log.length - 1];
     if (!last) return;
     if (last.subId) removeSubscription(last.subId);
@@ -236,7 +259,7 @@ export default function Review() {
     x.set(withSpring(0, { duration: 300, dampingRatio: 0.8 }));
   };
 
-  if (!item) return <AllCaughtUp kept={log.filter((l) => l.keep).map((l) => l.item)} canUndo={log.length > 0} onUndo={undo} />;
+  if (!item) return <AllCaughtUp kept={log.filter((l) => l.keep).map((l) => l.item)} left={skipped ? pending.length - index : 0} canUndo={skipped || log.length > 0} onUndo={undo} />;
 
   const edit = () =>
     router.push({
@@ -260,9 +283,20 @@ export default function Review() {
           <Text variant="body" color={c.aText2} accessibilityRole="header">
             {index + 1} of {pending.length}
           </Text>
-          {/* Undo is dimmed until there's a decision to take back. */}
-          <View style={{ opacity: log.length ? 1 : 0.35 }} pointerEvents={log.length ? 'auto' : 'none'}>
-            <BarIcon ios="arrow.uturn.backward" android="undo" label="Undo" color={c.aText} onPress={undo} />
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {/* Undo is dimmed until there's a decision to take back. */}
+            <View style={{ opacity: log.length ? 1 : 0.35 }} pointerEvents={log.length ? 'auto' : 'none'}>
+              <BarIcon ios="arrow.uturn.backward" android="undo" label="Undo" color={c.aText} onPress={undo} />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Skip all"
+              onPress={() => !deciding.get() && setSkipped(true)}
+              style={({ pressed }) => ({ height: 44, paddingHorizontal: 10, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+              <Text variant="body" color={c.aText2}>
+                Skip all
+              </Text>
+            </Pressable>
           </View>
         </View>
         {/* One tick per found plan: the decided ones and the current one in ink. */}

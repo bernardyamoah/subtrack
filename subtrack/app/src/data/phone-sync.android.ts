@@ -13,7 +13,7 @@ import { useSpending } from '@/data/spending';
 import { cedi, cediShort, monthlyEquivalent } from '@/domain/money';
 import { monthLeftSnapshot } from '@/domain/month-left';
 import { safeToSpend } from '@/domain/safe';
-import { settleCash } from '@/domain/spending';
+import { counted } from '@/domain/spending';
 import { planReminders } from '@/domain/reminder-plan';
 import { weekdayDate } from '@/domain/today';
 import { getToday, useTodayStore } from '@/data/today';
@@ -55,7 +55,8 @@ async function updateWidgets() {
   // Left this month: Safe today as useSafe() works it out (accounts left out aren't counted; no payday, no figure).
   const { balances, leftOut = [], expenses } = useSpending.getState();
   const payday = getSettings().payday;
-  const safe = payday ? safeToSpend({ balances: balances.filter((b) => !leftOut.includes(b.source)), subs, payday, today, expenses: settleCash(expenses.filter((e) => !e.refunded)) }) : null;
+  const out = new Set(leftOut);
+  const safe = payday ? safeToSpend({ balances: balances.filter((b) => !out.has(b.source)), subs, payday, today, expenses: counted(expenses), raw: expenses }) : null;
   const { tomorrow, ...left } = monthLeftSnapshot(subs, today, safe);
   const tomorrowLogo = tomorrow && (await widgetLogo(tomorrow.brand));
   if (run !== widgetRun) return;

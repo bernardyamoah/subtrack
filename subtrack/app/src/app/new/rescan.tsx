@@ -2,16 +2,19 @@ import { isKnownService } from '@/data/brands';
 import { getToday } from '@/data/today';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { ARow, ATile } from '@/components/aave';
 import { Button } from '@/components/button';
 import { BrandIcon } from '@/components/brand-icon';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
+import { showToast } from '@/components/toast';
 import { type Sms } from '@/data/sample-sms';
+import { alertMessages, notificationsEnabled } from '@/data/notification-feed';
 import { inbox, loadInbox } from '@/data/sms-inbox';
 import { captureFromInbox } from '@/data/spending';
 import { sortScan } from '@/data/live-sync';
@@ -94,6 +97,43 @@ function ReadingBand({ value, line }: { value: number; line?: string }) {
   );
 }
 
+type Source = 'texts' | 'alerts';
+type Reads = Partial<Record<Source, number>>;
+const sourceRow = {
+  texts: { label: 'Payment texts', ios: 'message', android: 'sms' },
+  alerts: { label: 'Payment alerts', ios: 'bell.badge', android: 'notifications_active' },
+} as const;
+// What a rescan reads: the texts, plus app payment alerts on Android when they're on or some are kept.
+const sources = (): Source[] => (process.env.EXPO_OS === 'android' && (notificationsEnabled() || alertMessages().length) ? ['texts', 'alerts'] : ['texts']);
+
+/** One row per source the scan reads: waiting, reading (spinner), or done with how many messages it gave. */
+function Sources({ reads }: { reads: Reads }) {
+  const { c } = useTheme();
+  const list = sources();
+  const reading = list.find((s) => reads[s] === undefined);
+  return (
+    <View style={{ paddingHorizontal: space.gutter, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+      <Group>
+        {list.map((s, i) => {
+          const n = reads[s];
+          const row = sourceRow[s];
+          return (
+            <ARow
+              key={s}
+              first={i === 0}
+              lead={<ATile ios={row.ios} android={row.android} />}
+              label={row.label}
+              detail={n === undefined ? undefined : `${n.toLocaleString('en-GH')} read`}
+              value={n === undefined && s !== reading ? 'Waiting' : undefined}
+              right={n !== undefined ? <Icon ios="checkmark.circle" android="check_circle" size={20} color={c.aSuccess} /> : s === reading ? <ActivityIndicator color={c.aViolet} accessibilityLabel="Reading" /> : undefined}
+            />
+          );
+        })}
+      </Group>
+    </View>
+  );
+}
+
 const cycleWord = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as const;
 
 /** One found plan: its logo, name, where it was seen, then the amount and how often. */
@@ -126,27 +166,38 @@ function Found({ f, first }: { f: Pending; first: boolean }) {
 export default function Rescan() {
   // Read the inbox again (anything new since the last scan is in it), then look for new plans.
   const [ready, setReady] = useState(false);
+  const [reads, setReads] = useState<Reads>({});
   useEffect(() => {
     // Every debit also goes into the spending log (subscriptions are only the repeats).
-    loadInbox().then((messages) => {
-      captureFromInbox(messages).then(() => aiAfterScan(messages));
-      setReady(true);
-    });
+    const failed = () => showToast('Couldn’t read your texts', { tone: 'error' });
+    loadInbox((source, n) => setReads((r) => ({ ...r, [source]: n })))
+      .then((messages) => {
+        captureFromInbox(messages)
+          .then(() => aiAfterScan(messages))
+          .catch(failed);
+        setReady(true);
+      })
+      // A failed read still ends Reading, with what was found before.
+      .catch(() => {
+        failed();
+        setReady(true);
+      });
   }, []);
-  return ready ? <Finder /> : <Reading />;
+  return ready ? <Finder reads={reads} /> : <Reading reads={reads} />;
 }
 
 /** Reading: the band with the pulsing line and a first stretch of the bar. Never a blank screen. */
-function Reading() {
+function Reading({ reads }: { reads: Reads }) {
   const { c } = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+    <View style={{ flex: 1, backgroundColor: c.aCanvas, gap: 20 }}>
       <ReadingBand value={0.2} />
+      <Sources reads={reads} />
     </View>
   );
 }
 
-function Finder() {
+function Finder({ reads }: { reads: Reads }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const tracked = useSubscriptions();
@@ -239,6 +290,7 @@ function Finder() {
             </Text>
           </FlowBand>
         )}
+        {!done && <Sources reads={reads} />}
         {list.length > 0 && (
           <View style={{ paddingHorizontal: space.gutter, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
             <Group>

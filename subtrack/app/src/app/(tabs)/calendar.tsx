@@ -17,7 +17,7 @@ import { useAmountsHidden } from '@/data/privacy';
 import { useCategories, useExpenses, type Expense } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
-import { cedi, cediShort } from '@/domain/money';
+import { cedi, cediShort, chargeDays } from '@/domain/money';
 import { SUBSCRIPTIONS } from '@/domain/spending';
 import type { Subscription } from '@/domain/types';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
@@ -28,16 +28,11 @@ import { layout, motion, radius, space } from '@/theme/tokens';
 const out = Easing.bezier(...motion.easing.out);
 const ROW = 64;
 
-/** Charges that land on each day of a month. Monthly plans repeat; yearly ones only in their month. */
+/** Charges that land on each day of a month. Monthly plans repeat; yearly ones only in their month; weekly ones every 7 days. */
 function chargesFor(subscriptions: Subscription[], year: number, month: number) {
   const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const byDay = new Map<number, Subscription[]>();
-  for (const s of subscriptions) {
-    const d = new Date(s.nextCharge + 'T00:00:00Z');
-    if (s.cycle === 'yearly' && d.getUTCMonth() !== month) continue;
-    const day = Math.min(d.getUTCDate(), days);
-    byDay.set(day, [...(byDay.get(day) ?? []), s]);
-  }
+  for (const s of subscriptions) for (const day of chargeDays(s, year, month)) byDay.set(day, [...(byDay.get(day) ?? []), s]);
   return { days, byDay };
 }
 

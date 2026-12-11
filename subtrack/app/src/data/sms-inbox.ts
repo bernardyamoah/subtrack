@@ -42,13 +42,20 @@ const keep = (read: Sms[]) => {
   return read;
 };
 
+/** A source the read has finished, and how many messages it gave. */
+export type SourceRead = (source: 'texts' | 'alerts', read: number) => void;
+
 /**
  * Reads the last 12 months of payment alerts, oldest first: texts (empty if SMS access isn't
- * granted) and the app notifications kept on the phone, each payment once.
+ * granted) and the app notifications kept on the phone, each payment once. `onSource` hears each source as it finishes.
  */
-export async function loadInbox(): Promise<Sms[]> {
-  if (ios) return keep(shortcutTexts(Date.now() - YEAR_MS));
-  if (!android) return keep(sampleInbox());
+export async function loadInbox(onSource?: SourceRead): Promise<Sms[]> {
+  const only = (texts: Sms[]) => {
+    onSource?.('texts', texts.length);
+    return keep(texts);
+  };
+  if (ios) return only(shortcutTexts(Date.now() - YEAR_MS));
+  if (!android) return only(sampleInbox());
   let texts: Sms[] = [];
   if (SmsInbox) {
     try {
@@ -58,7 +65,11 @@ export async function loadInbox(): Promise<Sms[]> {
       texts = [];
     }
   }
-  return keep(mergeAlerts(texts, alertMessages()));
+  onSource?.('texts', texts.length);
+  const all = mergeAlerts(texts, alertMessages());
+  // Alerts that duplicate a text were dropped by the merge, so this counts only what alerts added.
+  onSource?.('alerts', all.length - texts.length);
+  return keep(all);
 }
 
 /** Whether any payment alert arrived since `ms` (a one-row native query, cheap enough for every app open). */

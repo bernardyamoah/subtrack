@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Button } from '@/components/button';
 import { Segmented } from '@/components/segmented';
-import { Sheet, useSheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { getSettings, updateSettings } from '@/data/settings';
 import { useToday } from '@/data/today';
 import { nextPayday, type Payday } from '@/domain/safe';
 import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
-import { StatTile } from '@/screens/band';
+import { goBack } from '@/navigation/go-back';
+import { Band, BandPage, StatTile } from '@/screens/band';
+import { bandTitle } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
 import { radius } from '@/theme/tokens';
 
@@ -18,13 +18,10 @@ type Every = 'Monthly' | 'Weekly';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const WEEKDAY = [1, 2, 3, 4, 5, 6, 0];
 
-/** 34b Payday (A07): when the next two paydays fall, then a day of the month (or its last working day), or a day of the week. */
+/** A day of the month (or its last working day), or a day of the week. */
 function Pick({ value, onChange }: { value: Payday; onChange: (p: Payday) => void }) {
   const { c } = useTheme();
-  const today = useToday();
   const every: Every = value.every === 'weekly' ? 'Weekly' : 'Monthly';
-  const next = nextPayday(value, today);
-  const after = nextPayday(value, next);
   const cell = (label: string, on: boolean, onPress: () => void, key: string) => (
     <Pressable
       key={key}
@@ -46,10 +43,6 @@ function Pick({ value, onChange }: { value: Payday; onChange: (p: Payday) => voi
   const lastWorking = value.every === 'last-working';
   return (
     <View style={{ gap: 16 }}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <StatTile loud label="Next" value={weekdayDate(next)} />
-        <StatTile label="After that" value={weekdayDate(after)} />
-      </View>
       <Segmented aave options={['Monthly', 'Weekly'] as const} value={every} fill onChange={(v) => onChange(v === 'Weekly' ? { every: 'weekly', weekday: 5 } : { every: 'monthly', day: 28 })} />
       {every === 'Monthly' ? (
         <>
@@ -86,28 +79,32 @@ function Pick({ value, onChange }: { value: Payday; onChange: (p: Payday) => voi
   );
 }
 
-function Save({ value }: { value: Payday }) {
-  const { close } = useSheet();
-  return (
-    <View style={{ alignSelf: 'stretch' }}>
-      <Button
-        tone="aInk"
-        label="Save"
-        onPress={() => {
-          updateSettings({ payday: value });
-          haptic.success();
-          close();
-        }}
-      />
-    </View>
-  );
-}
-
-export default function PaydaySheet() {
+/** 34b Payday (A07): a full screen. The band says when the next two paydays fall; below, when it comes; Save pinned. */
+export default function PaydayScreen() {
+  const { c } = useTheme();
+  const today = useToday();
   const [value, setValue] = useState<Payday>(getSettings().payday ?? { every: 'monthly', day: 28 });
+  const next = nextPayday(value, today);
+  const after = nextPayday(value, next);
+  const save = () => {
+    updateSettings({ payday: value });
+    haptic.success();
+    goBack();
+  };
+  const band = (
+    <Band>
+      <Text color={c.aBandText} accessibilityRole="header" style={bandTitle}>
+        Payday
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <StatTile onBand loud label="Next" value={weekdayDate(next)} />
+        <StatTile onBand label="After that" value={weekdayDate(after)} />
+      </View>
+    </Band>
+  );
   return (
-    <Sheet title="Payday" footer={<Save value={value} />}>
+    <BandPage band={band} primary={{ label: 'Save', onPress: save }}>
       <Pick value={value} onChange={setValue} />
-    </Sheet>
+    </BandPage>
   );
 }

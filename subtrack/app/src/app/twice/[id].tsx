@@ -16,9 +16,9 @@ import { MessageText } from '@/components/message-text';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { useAmountsHidden } from '@/data/privacy';
-import { categoryOf, chargedAs, markTwiceOk, restoreSpending, snapshot, timeOf, timesOf, useChargeGroups, useSources, type Expense } from '@/data/spending';
+import { categoryOf, markTwiceOk, refundMessage, restoreSpending, snapshot, timeOf, useChargeGroups, useSources, type Expense } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
-import { cedi, cediRaw } from '@/domain/money';
+import { cedi } from '@/domain/money';
 import type { Source } from '@/domain/sources';
 import { weekdayDate } from '@/domain/today';
 import { goBack } from '@/navigation/go-back';
@@ -99,19 +99,7 @@ export default function ChargedTwice() {
     markTwiceOk(id);
     showToast(n === 2 ? 'Kept both' : 'Kept all', { undo: () => restoreSpending(before) });
   };
-  const refund = () => {
-    // The real figure, even while amounts are hidden on screen.
-    const amount = e.usd !== undefined || e.fx ? chargedAs(e) : cediRaw(e.amount);
-    const refs = group.map((x) => x.ref).filter(Boolean);
-    const message = [
-      `I was charged ${amount} ${times} at ${e.name} on ${weekdayDate(e.date)}, at ${timesOf(group)}, from my ${account} account.`,
-      refs.length ? `References: ${refs.join(', ')}.` : null,
-      `I made one payment. Please refund the extra ${n === 2 ? 'charge' : 'charges'}.`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-    void Share.share({ message });
-  };
+  const refund = () => void Share.share({ message: refundMessage(group, account) });
 
   return (
     <ScrollView key={hidden ? 'hidden' : 'shown'} style={{ backgroundColor: c.aCanvas }} contentContainerStyle={page}>

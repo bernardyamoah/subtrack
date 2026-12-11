@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { parseCredit, parseSms, shopReceipt } from '../sms-parser.ts';
-import { applyRule, byCategory, couldBePlan, dedupe, dropUnread, isOwnService, isPerson, ownTransfers, categorise, expensesFrom, inMonth, isGateway, mergeExpenses, nameFromReceipts, settleCash, titleCase, total, type Expense } from '../spending.ts';
+import { applyRule, byCategory, byPlace, counted, couldBePlan, dedupe, dropUnread, isOwnService, isPerson, ownTransfers, categorise, expensesFrom, inMonth, isGateway, mergeExpenses, nameFromReceipts, settleCash, titleCase, total, myAmount, type Expense } from '../spending.ts';
 import type { Transaction } from '../types.ts';
 
 const at = '2026-11-01T09:15:00Z';
@@ -240,4 +240,35 @@ test('one transaction is one entry, however it was keyed', () => {
 test('the same transaction number is one payment even if its name changed', async () => {
   const e = (id: string, merchant: string): Expense => ({ id, date: '2026-10-03', amount: 186, category: 'to-sort', merchant, name: merchant, source: 'mtnmomo', origin: 'sms', ref: '71000123' }) as Expense;
   assert.equal(dedupe([e('old', 'OVA'), e('new', 'SHOPRITE ACCRA MALL')]).length, 1);
+});
+
+test('a split payment counts as your share in every total', () => {
+  const e = (id: string, amount: number, extra: Partial<Expense> = {}): Expense => ({ id, date: '2026-11-21', amount, category: 'groceries', name: 'Melcom', source: 'mtnmomo', origin: 'sms', ...extra });
+  const list = [e('a', 142, { share: 71 }), e('b', 42, { category: 'transport', name: 'Bolt' }), e('c', 30, { refunded: 'r1' })];
+  assert.equal(myAmount(list[0]), 71);
+  assert.equal(myAmount(list[1]), 42);
+  assert.equal(total(list.slice(0, 2)), 113);
+  assert.deepEqual(byCategory(list.slice(0, 2)).map((x) => [x.category, x.amount]), [['groceries', 71], ['transport', 42]]);
+  assert.equal(byPlace(list.slice(0, 1))[0].amount, 71);
+  // The counted log: refunds out, the share as the amount (what days, Safe to spend and Insights read).
+  const c = counted(list);
+  assert.deepEqual(c.map((x) => [x.id, x.amount]), [['a', 71], ['b', 42]]);
+  assert.equal(total(c), 113);
+  // Undo split: back to the full amount.
+  assert.equal(total(counted([e('a', 142)])), 142);
+});
+
+test('a split survives dedupe, and counted() keeps the full amount as charged', () => {
+  const e = (id: string, extra: Partial<Expense> = {}): Expense => ({ id, date: '2026-11-21', at: '2026-11-21T14:22:00Z', amount: 142, category: 'groceries', merchant: 'MELCOM', name: 'Melcom', source: 'mtnmomo', origin: 'sms', ...extra });
+  const once = dedupe([e('a', { ref: '7712345' }), e('b', { ref: '7712345', share: 71, edited: true })]);
+  assert.deepEqual(once.map((x) => [x.id, x.share]), [['a', 71]]);
+  assert.deepEqual(counted(once).map((x) => [x.amount, x.charged]), [[71, 142]]);
+});
+
+test('a split cash withdrawal settles against logged cash by your share', () => {
+  const out: Expense = { id: 'w', date: '2026-11-21', amount: 200, share: 100, category: 'cash', name: 'Cash', source: 'mtnmomo', origin: 'sms' };
+  const logged: Expense = { id: 'm', date: '2026-11-21', amount: 60, category: 'groceries', name: 'Market', source: 'cash', origin: 'manual' };
+  const list = counted([out, logged]);
+  assert.equal(total(list), 100);
+  assert.deepEqual(list.map((e) => [e.id, e.amount, myAmount(e)]), [['w', 40, 40], ['m', 60, 60]]);
 });

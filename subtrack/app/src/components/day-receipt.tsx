@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 
 import { code4, ColumnLine, DocReceipt, money, plural, RollEnd, RollHead, Rule, TillLine, time24, type OnCanvas, type Paging, type ReceiptDoc, type ReceiptRef } from '@/components/receipt';
+import { categoryOf } from '@/data/spending';
 import { shownAs } from '@/domain/money';
 import { FEES, total, type Expense } from '@/domain/spending';
 
@@ -17,7 +18,8 @@ const partOf = (e: Expense) => {
 
 /**
  * 33c One day: every payment with its time; fees and E-levy; the total; the safe-to-spend line for today.
- * Parts by time of day, then Fees and E-levy, "Total".
+ * Parts by time of day, then Fees and E-levy, "Total". `names` off prints each payment's category instead of the
+ * shop (for sharing a day without saying where you were).
  */
 export function DayReceipt({
   list,
@@ -25,8 +27,9 @@ export function DayReceipt({
   safe,
   onCanvas,
   ref,
+  names = true,
   ...paging
-}: { list: Expense[]; date: string; bg?: string; safe?: { perDay: number; left: number }; onCanvas?: OnCanvas; ref?: Ref<ReceiptRef> } & Paging) {
+}: { list: Expense[]; date: string; bg?: string; safe?: { perDay: number; left: number }; onCanvas?: OnCanvas; ref?: Ref<ReceiptRef>; names?: boolean } & Paging) {
   const sum = total(list);
   const fees = list.filter(isFee);
   const rows = list.filter((e) => !isFee(e)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
@@ -55,7 +58,7 @@ export function DayReceipt({
         label: p,
         sum: money(total(of)),
         gap: 4,
-        rows: of.map((e) => ({ key: e.id, node: <TillLine time={e.at ? time24(e.at) : null} name={e.name} amount={money(e.amount)} /> })),
+        rows: of.map((e) => ({ key: e.id, node: <TillLine time={e.at ? time24(e.at) : null} name={names ? e.name : categoryOf(e.category).label} amount={money(e.amount)} /> })),
       })),
       ...(fees.length ? [{ key: 'fees', label: 'Fees and E-levy', sum: money(total(fees)), gap: 4, rows: feeLines.map((f) => ({ key: f.key, node: <TillLine time={feeTime} name={f.name} amount={money(f.amount)} /> })) }] : []),
     ],

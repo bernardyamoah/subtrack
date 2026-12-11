@@ -42,6 +42,13 @@ export type Expense = {
   notRefunded?: string;
   /** You said a second charge of the same amount at the same place minutes apart was meant (see chargedTwice). */
   twiceOk?: boolean;
+  /** Split with others: your part of the amount (home currency). Every total counts this instead of the amount. */
+  share?: number;
+  /**
+   * Only on counted() output, on a split payment: the full amount charged (its `amount` there is your share).
+   * What the export shows as the amount.
+   */
+  charged?: number;
 };
 
 export const TO_SORT = 'to-sort';
@@ -223,7 +230,11 @@ export function dedupe(list: Expense[]): Expense[] {
 const txn = (ref?: string) => !!ref && ref.length >= 5 && /\d/.test(ref);
 
 /** The entry that stays, with your changes from its copy when it has none of its own. */
-const pick = (keep: Expense, copy: Expense): Expense => (!keep.edited && copy.edited ? { ...keep, category: copy.category, note: copy.note ?? keep.note, name: copy.name, subId: copy.subId ?? keep.subId, edited: true } : keep);
+const pick = (keep: Expense, copy: Expense): Expense => {
+  const kept = !keep.edited && copy.edited ? { ...keep, category: copy.category, note: copy.note ?? keep.note, name: copy.name, subId: copy.subId ?? keep.subId, edited: true } : keep;
+  // A split made on the dropped copy stays.
+  return kept.share === undefined && copy.share !== undefined ? { ...kept, share: copy.share } : kept;
+};
 
 /**
  * Debits → log entries. A payment's fee and E-levy become their own entry under Fees, so
@@ -476,19 +487,27 @@ export function settleCash(list: Expense[]): Expense[] {
     left.set(m, (left.get(m) ?? 0) - take);
     reduced.set(e.id, Math.round((e.amount - take) * 100) / 100);
   }
-  return list.flatMap((e) => (reduced.has(e.id) ? (reduced.get(e.id)! > 0 ? [{ ...e, amount: reduced.get(e.id)! }] : []) : [e]));
+  return list.flatMap((e) => (reduced.has(e.id) ? (reduced.get(e.id)! > 0 ? [{ ...e, amount: reduced.get(e.id)!, ...(e.share !== undefined ? { share: reduced.get(e.id)! } : {}) }] : []) : [e]));
 }
 
 export const monthOf = (iso: string) => iso.slice(0, 7);
 export const inMonth = (list: Expense[], month: string) => list.filter((e) => monthOf(e.date) === month);
-export const total = (list: Expense[]) => Math.round(list.reduce((n, e) => n + e.amount, 0) * 100) / 100;
+/** What a payment cost you: your share when it was split, else the amount. */
+export const myAmount = (e: Expense) => e.share ?? e.amount;
+export const total = (list: Expense[]) => Math.round(list.reduce((n, e) => n + myAmount(e), 0) * 100) / 100;
+
+/**
+ * The log as it counts: refunded charges left out, a split payment as your share (its `amount` becomes the share,
+ * so every total, day, category and Safe to spend reads it), and logged cash taken off its withdrawals.
+ */
+export const counted = (list: Expense[]) => settleCash(list.filter((e) => !e.refunded).map((e) => (e.share === undefined ? e : { ...e, amount: e.share, charged: e.amount })));
 
 /** A month's spend by category, biggest first. */
 export function byCategory(list: Expense[]): { category: string; amount: number; count: number }[] {
   const acc = new Map<string, { amount: number; count: number }>();
   for (const e of list) {
     const a = acc.get(e.category) ?? { amount: 0, count: 0 };
-    acc.set(e.category, { amount: a.amount + e.amount, count: a.count + 1 });
+    acc.set(e.category, { amount: a.amount + myAmount(e), count: a.count + 1 });
   }
   return [...acc].map(([category, v]) => ({ category, ...v })).sort((a, b) => b.amount - a.amount);
 }
@@ -498,7 +517,7 @@ export function byPlace(list: Expense[]): { name: string; amount: number; count:
   const acc = new Map<string, { amount: number; count: number; cash: boolean }>();
   for (const e of list) {
     const a = acc.get(e.name) ?? { amount: 0, count: 0, cash: true };
-    acc.set(e.name, { amount: a.amount + e.amount, count: a.count + 1, cash: a.cash && e.source === 'cash' });
+    acc.set(e.name, { amount: a.amount + myAmount(e), count: a.count + 1, cash: a.cash && e.source === 'cash' });
   }
   return [...acc].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.amount - a.amount);
 }

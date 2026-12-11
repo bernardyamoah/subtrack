@@ -82,16 +82,19 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * morning's money, which is shared over the days to payday after the plans due. Null without
  * a balance to start from.
  */
-export function safeToSpend({ balances, subs, payday, today, expenses }: { balances: Balance[]; subs: Subscription[]; payday: Payday; today: string; expenses: Expense[] }): Safe | null {
+export function safeToSpend({ balances, subs, payday, today, expenses, raw = expenses }: { balances: Balance[]; subs: Subscription[]; payday: Payday; today: string; expenses: Expense[]; raw?: Expense[] }): Safe | null {
   if (!balances.length) return null;
   const balance = round(balances.reduce((n, b) => n + b.amount, 0));
   const todays = expenses.filter((e) => e.date === today);
   const spentToday = round(todays.reduce((n, e) => n + e.amount, 0));
-  // Spent today from an account before its balance was read: already off that balance.
-  const before = todays.filter((e) => {
+  // Spent today from an account before its balance was read: already off that balance. Read from the log as stored
+  // (`raw`), at the full amount that left the account: a split's whole charge, a withdrawal before cash came off it.
+  const before = raw.filter((e) => {
+    if (e.date !== today || e.refunded) return false;
     const b = balances.find((x) => x.source === e.source);
     return b && b.at.slice(0, 10) === today && (!e.at || e.at <= b.at);
   });
+  // What left the account (a split payment's full amount, not your share).
   const morning = balance + before.reduce((n, e) => n + e.amount, 0);
   const pay = nextPayday(payday, today);
   const due = dueBefore(subs, today, pay, new Set(todays.map((e) => e.subId).filter((id): id is string => !!id)));

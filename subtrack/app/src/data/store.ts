@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { getToday, useTodayStore } from '@/data/today';
 import { rollForward } from '@/domain/today';
 import { priceRise, type PriceRise } from '@/domain/history';
+import type { Cancelled } from '@/domain/saved';
 import type { Payment, Subscription } from '@/domain/types';
 
 // The app's data, saved on the device (zustand persist over the SQLite-backed localStorage).
@@ -62,9 +63,11 @@ type Data = {
   dismissed: string[];
   /** When the app last checked the inbox for new payment alerts on its own (on open). */
   lastSyncAt: string | null;
+  /** Plans marked cancelled, as they were, with the day (Cancelled's "Saved this year"). Older cancellations weren't kept. */
+  cancelled: Cancelled[];
 };
 
-const empty = (): Data => ({ subscriptions: [], pending: [], reminders: {}, fallback: DEFAULT_REMINDER, paymentsRead: 0, lastScanAt: null, dismissed: [], lastSyncAt: null });
+const empty = (): Data => ({ subscriptions: [], pending: [], reminders: {}, fallback: DEFAULT_REMINDER, paymentsRead: 0, lastScanAt: null, dismissed: [], lastSyncAt: null, cancelled: [] });
 
 export const useData = create<Data>()(
   persist(empty, {
@@ -104,10 +107,19 @@ export function updateSubscription(id: string, patch: Partial<Omit<Subscription,
   set((d) => ({ subscriptions: d.subscriptions.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
 }
 
-/** Puts a removed subscription back with its original id (undo after cancelling). */
+/** Puts a removed subscription back with its original id (undo after cancelling, which forgets the cancellation). */
 export function restoreSubscription(s: Subscription) {
   if (get().subscriptions.some((x) => x.id === s.id)) return;
-  set((d) => ({ subscriptions: [...d.subscriptions, s] }));
+  set((d) => ({ subscriptions: [...d.subscriptions, s], cancelled: d.cancelled.filter((x) => x.id !== s.id) }));
+}
+
+export const useCancelled = () => useData((d) => d.cancelled);
+
+/** "I cancelled it": the plan leaves the list and is kept, with today's date, for what cancelling has saved. */
+export function cancelSubscription(id: string) {
+  const s = getSubscription(id);
+  if (!s) return;
+  set((d) => ({ subscriptions: d.subscriptions.filter((x) => x.id !== id), cancelled: [...d.cancelled.filter((x) => x.id !== id), { ...s, cancelledAt: getToday() }] }));
 }
 
 /**
@@ -174,6 +186,15 @@ export function setReminder(id: string, r: Reminder) {
   set((d) => ({ reminders: { ...d.reminders, [id]: r } }));
 }
 
+/** Back to no reminder of its own (it follows the default again): for Undo. */
+export function clearReminder(id: string) {
+  set((d) => {
+    const reminders = { ...d.reminders };
+    delete reminders[id];
+    return { reminders };
+  });
+}
+
 /** Settings → Default reminder: new subscriptions use it; with `applyToAll`, every current one does too. */
 export function setDefaultReminder(r: Reminder, applyToAll: boolean) {
   set((d) => ({ fallback: r, reminders: applyToAll ? Object.fromEntries(d.subscriptions.map((s) => [s.id, r])) : { ...d.reminders } }));
@@ -195,7 +216,7 @@ export function addScanResults(found: Omit<Subscription, 'id'>[], toReview: Pend
 
 /** Settings → Wipe data: the plans, with their charges and reminders. Review and the scan stats stay. */
 export function wipeSubscriptions() {
-  set({ subscriptions: [], reminders: {} });
+  set({ subscriptions: [], reminders: {}, cancelled: [] });
 }
 
 /** Settings → Wipe data: the Review queue, including the cards you turned down (they may come back on the next scan). */

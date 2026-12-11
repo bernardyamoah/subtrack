@@ -239,7 +239,13 @@ export default function SubscriptionDetail() {
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 16, backgroundColor: c.aCanvas }}>
         <View style={{ flexDirection: 'row', gap: 10, width: '100%', maxWidth: layout.maxWidth - space.gutter * 2, alignSelf: 'center' }}>
           <Button tone="aFill" label="Edit" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/new/details', params: { subId: sub.id } })} />
-          <Button tone="aInk" label="I cancelled it" style={{ flex: 1 }} onPress={() => setAsk('cancel')} />
+          {/* On a trial (C02) the way out has a deadline. Home's "How to cancel" opens this page, so the guidance is this page's cancel dialog. */}
+          <Button
+            tone="aInk"
+            label={trial ? `Cancel before ${new Date(sub.trialEnds! + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'I cancelled it'}
+            style={{ flex: 1 }}
+            onPress={() => setAsk('cancel')}
+          />
         </View>
       </View>
 

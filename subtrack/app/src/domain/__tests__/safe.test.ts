@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { dayParts, dueBefore, feeKinds, nextPayday, safeToSpend } from '../safe.ts';
 import { latestBalances, parseBalance, parseSms } from '../sms-parser.ts';
-import type { Expense } from '../spending.ts';
+import { counted, type Expense } from '../spending.ts';
 import type { Subscription } from '../types.ts';
 
 const sub = (id: string, amount: number, nextCharge: string, cycle: Subscription['cycle'] = 'monthly'): Subscription => ({ id, brand: id, name: id, amount, cycle, nextCharge, source: 'mtnmomo', sourceLabel: 'MTN MoMo', category: 'other' });
@@ -107,4 +107,39 @@ test('fees by kind: E-levy, transfer fees, bank charges', () => {
       ['bank', 2, 1],
     ].map(([k, a, n]) => [k, a, n ?? 1]),
   );
+});
+
+test('Safe to spend counts a split payment as your share', () => {
+  const balances = [{ source: 'mtnmomo' as const, amount: 1000, at: '2026-11-21T08:00:00Z' }];
+  const args = { balances, subs: [], payday: { every: 'monthly' as const, day: 30 }, today: '2026-11-21' };
+  const full = safeToSpend({ ...args, expenses: counted([spend('a', 100, '2026-11-21', { at: '2026-11-21T12:00:00Z' })]) })!;
+  const split = safeToSpend({ ...args, expenses: counted([spend('a', 100, '2026-11-21', { at: '2026-11-21T12:00:00Z', share: 25 })]) })!;
+  assert.equal(full.spentToday, 100);
+  assert.equal(split.spentToday, 25);
+  assert.equal(split.left, full.left + 75);
+});
+
+test('a split payment made before the balance text is added back in full: the morning money is the same', () => {
+  const balances = [{ source: 'mtnmomo' as const, amount: 1000, at: '2026-11-21T12:00:00Z' }];
+  const args = { balances, subs: [], payday: { every: 'monthly' as const, day: 30 }, today: '2026-11-21' };
+  const one = [spend('a', 100, '2026-11-21', { at: '2026-11-21T12:00:00Z' })];
+  const shared = [spend('a', 100, '2026-11-21', { at: '2026-11-21T12:00:00Z', share: 25 })];
+  const full = safeToSpend({ ...args, expenses: counted(one), raw: one })!;
+  const split = safeToSpend({ ...args, expenses: counted(shared), raw: shared })!;
+  assert.equal(split.pool, full.pool);
+  assert.equal(split.spentToday, 25);
+  assert.equal(split.left, full.left + 75);
+});
+
+test('a cash withdrawal before the balance text is added back in full, even once the cash is logged', () => {
+  const balances = [{ source: 'mtnmomo' as const, amount: 100, at: '2026-11-21T09:05:00Z' }];
+  const args = { balances, subs: [], payday: { every: 'monthly' as const, day: 30 }, today: '2026-11-21' };
+  const out = spend('w', 200, '2026-11-21', { at: '2026-11-21T09:00:00Z', category: 'cash' });
+  const logged: Expense = { id: 'm', date: '2026-11-21', amount: 200, category: 'groceries', name: 'Market', source: 'cash', origin: 'manual' };
+  const before = safeToSpend({ ...args, expenses: counted([out]), raw: [out] })!;
+  const after = safeToSpend({ ...args, expenses: counted([out, logged]), raw: [out, logged] })!;
+  // 100 now plus the 200 taken out this morning.
+  assert.equal(before.pool, 300);
+  assert.equal(after.pool, 300);
+  assert.equal(after.spentToday, 200);
 });

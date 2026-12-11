@@ -4,10 +4,24 @@ import { useToday } from '@/data/today';
 import { setPrefs, usePrefs } from '@/data/prefs';
 import { useData, usePending, usePriceChanges, useSubscriptions } from '@/data/store';
 import { chargedAs, timeOf, timesOf, useRecentTwice, useSpending } from '@/data/spending';
-import { cedi, daysUntil } from '@/domain/money';
+import { cedi, daysUntil, isMasked } from '@/domain/money';
 import { onTrial } from '@/domain/trials';
 
-export type Note = { id: string; when: 'today' | 'earlier'; time: string; title: string; detail: string; href: Href; brand?: string; brandName?: string; badge?: { ios: string; android: string; tone: 'sun' | 'tomato' | 'mint' | 'alert' } };
+export type Note = {
+  id: string;
+  when: 'today' | 'earlier';
+  time: string;
+  title: string;
+  detail: string;
+  href: Href;
+  brand?: string;
+  brandName?: string;
+  badge?: { ios: string; android: string; tone: 'sun' | 'tomato' | 'mint' | 'alert' };
+  /** The plan it's about (due and price-rise notes): the card's buttons act on it. */
+  subId?: string;
+  /** The charge behind it: the latest logged charge of a risen plan (for its proof), or a double charge's group id. */
+  chargeId?: string;
+};
 
 // What has been read, saved by the prefs store.
 export const markRead = (ids: string[]) => setPrefs({ readNotes: [...new Set([...usePrefs.getState().readNotes, ...ids])] });
@@ -50,6 +64,7 @@ export function useNotifications() {
       href: `/sub/${s.id}`,
       brand: s.brand,
       brandName: s.name,
+      subId: s.id,
     });
   }
   if (pending.length)
@@ -65,6 +80,7 @@ export function useNotifications() {
       href: '/review',
       badge: { ios: 'tray', android: 'inbox', tone: 'sun' },
     });
+  const expenses = useSpending((x) => x.expenses);
   for (const p of priceChanges) {
     const s = subs.find((x) => x.id === p.id);
     if (!s) continue;
@@ -76,6 +92,8 @@ export function useNotifications() {
       detail: `${cedi(p.from)} → ${cedi(p.to)} since ${new Date(p.sinceDate + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}`,
       href: `/sub/${s.id}`,
       badge: { ios: 'arrow.up.right', android: 'trending_up', tone: 'tomato' },
+      subId: s.id,
+      chargeId: expenses.filter((e) => e.subId === s.id && !e.refunded).sort((a, b) => (b.at ?? b.date).localeCompare(a.at ?? a.date))[0]?.id,
     });
   }
   // Charged twice (or more) in the last week: one note per group, on its latest charge (K27t).
@@ -86,8 +104,10 @@ export function useNotifications() {
       when: e.date === today ? 'today' : 'earlier',
       time: e.date === today ? timeOf(e.at!) : new Date(e.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       title: `Charged ${g.length === 2 ? 'twice' : `${g.length} times`} at ${e.name}?`,
-      detail: `${chargedAs(e)} at ${timesOf(g)}`,
+      // chargedAs() always shows the figure (the refund message needs it); cedi() masks while amounts are hidden.
+      detail: `${isMasked() ? cedi(e.amount) : chargedAs(e)} at ${timesOf(g)}`,
       href: `/twice/${e.id}`,
+      chargeId: e.id,
       badge: { ios: 'doc.on.doc', android: 'content_copy', tone: 'alert' },
     });
   }
