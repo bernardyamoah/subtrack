@@ -4,7 +4,9 @@ import Animated, { Easing, useAnimatedProps, useAnimatedReaction, useReducedMoti
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Text } from '@/components/text';
-import { isMasked, shownAs } from '@/domain/money';
+import { useAmountsHidden } from '@/data/privacy';
+import { shownAs } from '@/domain/money';
+import { playedNow, useFocusPlay } from '@/lib/focus-play';
 import { useTheme } from '@/theme/theme';
 import { fonts, motion } from '@/theme/tokens';
 
@@ -38,20 +40,32 @@ const display = { fontFamily: fonts.display, fontSize: 40, letterSpacing: -1.2, 
  * a payment logged). 600ms ease-out, so it lands fast and settles. Defaults to `ink`; pass
  * `color={c.heroInk}` on the ink card. On phones it runs on the UI thread through a read-only text
  * field (no re-render per frame); the web counts with React. Reduced motion or hidden amounts:
- * the number just appears.
+ * the number just appears. `replay` (a key, such as the month) counts from 0 again whenever Home's entrance replays
+ * (see `useFocusPlay`), in step with the ring.
  */
-export function CountUp({ value: cedis, prefix: given, color, style }: { value: number; prefix?: string; color?: string; style?: TextStyle }) {
+export function CountUp({ value: cedis, prefix: given, color, style, replay }: { value: number; prefix?: string; color?: string; style?: TextStyle; replay?: string }) {
+  // shownAs() reads the currency at call time; the hook re-renders on the eye flip, even under a memoised parent.
+  'use no memo';
   const { c } = useTheme();
   const reduce = useReducedMotion();
-  const masked = isMasked();
+  const masked = useAmountsHidden();
   // Shown in cedis, or in dollars when Settings says so.
   const as = shownAs();
   const value = cedis * as.factor;
   const marks: Marks = { prefix: given ?? as.prefix, suffix: given !== undefined ? '' : as.suffix, group: as.group, decimal: as.decimal };
   // Cents under 100, like cedi(): a converted currency always, the home one only when the figure has them (₵0.50); never for whole-unit currencies.
   const cents = !as.whole && Math.abs(value) < 100 && (as.factor !== 1 || Math.round(value * 100) % 100 !== 0);
-  const [from] = useState(() => (reduce || played ? value : 0));
+  const key = replay === undefined ? undefined : `count:${replay}`;
+  const [from] = useState(() => (reduce || (key === undefined ? played : playedNow(key)) ? value : 0));
   const n = useSharedValue(from);
+  useFocusPlay(
+    key,
+    () => {
+      if (reduce || masked) return;
+      n.set(0);
+      n.set(withTiming(value, { duration: DURATION, easing: out }));
+    },
+  );
   useEffect(() => {
     // A masked figure doesn't use up the one count of the app open.
     if (!masked) played = true;

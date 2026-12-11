@@ -5,6 +5,7 @@ import { Pressable, TextInput, View } from 'react-native';
 
 import { AaveScreen, AHeading } from '@/components/aave';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { homePer } from '@/data/fx';
@@ -29,7 +30,7 @@ function Row({ r, first, onPress }: { r: Item; first: boolean; onPress: () => vo
       accessibilityRole="radio"
       accessibilityState={{ checked: false }}
       accessibilityLabel={`${r.label}, ${r.sub}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingLeft: 16, backgroundColor: pressed ? c.aFill : 'transparent' })}>
       <Text variant="body" color={c.aText2} style={{ width: 52 }}>
         {r.id}
       </Text>
@@ -106,12 +107,13 @@ export default function CountryPicker() {
         />
       </View>
       {picked && (
-        <Pressable
+        <PressCard
           onPress={() => choose(picked.id)}
           accessibilityRole="radio"
           accessibilityState={{ checked: true }}
           accessibilityLabel={`${picked.label}, ${picked.sub}`}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 72, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aBand, opacity: pressed ? 0.8 : 1 })}>
+          fill={c.aBand}
+          style={{ flexDirection: 'row', alignItems: 'center', minHeight: 72, paddingHorizontal: 16 }}>
           <Text variant="body" color={c.aBandText} style={{ width: 52, fontSize: 17, lineHeight: 22 }}>
             {picked.id}
           </Text>
@@ -124,7 +126,7 @@ export default function CountryPicker() {
             </Text>
           </View>
           <Icon ios="checkmark" android="check" size={20} color={c.aViolet} />
-        </Pressable>
+        </PressCard>
       )}
       {list.length > 0 && (
         <View style={{ gap: 12 }}>

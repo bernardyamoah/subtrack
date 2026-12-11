@@ -2,16 +2,18 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { BackHandler, Linking, Pressable, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeIn, FadeInDown, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOutDown, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandIcon } from '@/components/brand-icon';
 import { CountUp } from '@/components/count-up';
 import { Icon } from '@/components/icon';
 import { MonthRing } from '@/components/month-ring';
+import { NumberRoll } from '@/components/number-roll';
 import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { TAB_H } from '@/components/tab-bar';
+import { TextSwap } from '@/components/text-swap';
 import { showToast } from '@/components/toast';
 import { cancelLink } from '@/data/cancel-links';
 import { markRead, pruneKeptNeeds, useNotifications } from '@/data/notifications';
@@ -24,7 +26,7 @@ import { useToday } from '@/data/today';
 import { yearlySaving } from '@/domain/cut-list';
 import { recentRise } from '@/domain/history';
 import { cedi, daysUntil, leftAfter, monthRing, ringDayLabel, withoutPlan } from '@/domain/money';
-import { fitFont } from '@/domain/rings';
+import { centreSlots, fitFont } from '@/domain/rings';
 import { nextPayday } from '@/domain/safe';
 import { twiceLabel } from '@/domain/spending';
 import { weekdayDate } from '@/domain/today';
@@ -109,6 +111,60 @@ function SafePill({ payday }: { payday: string | null }) {
           Payday {weekdayDate(payday)}
         </Text>
       )}
+    </View>
+  );
+}
+
+type Centre = { mode: 'month' | 'scrub' | 'day' | 'preview'; label: string; figure: number | null; sub: string };
+
+/**
+ * The dial's middle as fixed slots (see centreSlots), so nothing ever moves or overlaps: the label and sub line
+ * crossfade in place (TextSwap); the figure slot crossfades between three centred layers (the month's count-up, a
+ * rolling figure for a day, a scrub or a preview, and "Nothing due"); the Safe pill's slot is always kept and fades
+ * out (and stops taking taps) away from the month. All motion is on the UI thread, no layout animation.
+ */
+function DialCentre({ centre, figureText, kind, left, month, size, pay }: { centre: Centre; figureText: string; kind: 'count' | 'roll' | 'none'; left: number; month: string; size: number; pay: string | null }) {
+  const { c } = useTheme();
+  const slots = centreSlots(size);
+  const figureStyle = { fontFamily: fonts.body, fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.04 };
+  // The rolling layer keeps its last figure while it fades out, and rolls from it next time.
+  const [rolled, setRolled] = useState(() => cedi(left));
+  if (kind === 'roll' && figureText !== rolled) setRolled(figureText);
+  const fade = { duration: 150, easing: Easing.bezier(...motion.easing.out) };
+  const count = useDerivedValue(() => withTiming(kind === 'count' ? 1 : 0, fade), [kind]);
+  const roll = useDerivedValue(() => withTiming(kind === 'roll' ? 1 : 0, fade), [kind]);
+  const none = useDerivedValue(() => withTiming(kind === 'none' ? 1 : 0, fade), [kind]);
+  const pill = useDerivedValue(() => withTiming(centre.mode === 'month' ? 1 : 0, fade), [centre.mode]);
+  const countStyle = useAnimatedStyle(() => ({ opacity: count.get() }));
+  const rollStyle = useAnimatedStyle(() => ({ opacity: roll.get() }));
+  const noneStyle = useAnimatedStyle(() => ({ opacity: none.get() }));
+  const pillStyle = useAnimatedStyle(() => ({ opacity: pill.get() }));
+  const layer = { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' } as const;
+  const shownPill = centre.mode === 'month';
+  return (
+    <View style={{ width: 220, alignItems: 'center', gap: slots.gap }}>
+      <TextSwap value={centre.label} color={c.aText3} style={{ fontSize: 13, lineHeight: slots.label }} />
+      <View style={{ height: slots.figure, alignSelf: 'stretch' }}>
+        <Animated.View pointerEvents="none" importantForAccessibility={kind === 'count' ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={kind !== 'count'} style={[layer, countStyle]}>
+          <CountUp value={left} color={c.aText} style={figureStyle} replay={month} />
+        </Animated.View>
+        <Animated.View pointerEvents="none" importantForAccessibility={kind === 'roll' ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={kind !== 'roll'} style={[layer, rollStyle]}>
+          <NumberRoll text={rolled} color={c.aText} style={figureStyle} />
+        </Animated.View>
+        <Animated.View pointerEvents="none" importantForAccessibility={kind === 'none' ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={kind !== 'none'} style={[layer, noneStyle]}>
+          <Text variant="body" color={c.aText} style={{ fontSize: 20, lineHeight: 26 }}>
+            Nothing due
+          </Text>
+        </Animated.View>
+      </View>
+      <TextSwap value={centre.sub} color={c.aText3} style={{ fontSize: 12, lineHeight: slots.sub }} />
+      <Animated.View
+        pointerEvents={shownPill ? 'box-none' : 'none'}
+        importantForAccessibility={shownPill ? 'auto' : 'no-hide-descendants'}
+        accessibilityElementsHidden={!shownPill}
+        style={[{ height: slots.pill, paddingTop: 10, alignItems: 'center' }, pillStyle]}>
+        <SafePill payday={pay} />
+      </Animated.View>
     </View>
   );
 }
@@ -382,6 +438,7 @@ export default function Home() {
 
   const { payday } = useSafe();
   const [scrub, setScrub] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
   const empty = subscriptions.length === 0 && expenses.length === 0;
@@ -390,24 +447,39 @@ export default function Home() {
   const paydayDay = pay && pay.slice(0, 7) === ring.month ? Number(pay.slice(8, 10)) : null;
   const previewed = preview ? subscriptions.find((s) => s.id === preview) : undefined;
   // Leaving Home (a tab switch, a pushed screen) drops the preview.
-  useFocusEffect(useCallback(() => () => setPreview(null), []));
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setPreview(null);
+        setPicked(null);
+      },
+      [],
+    ),
+  );
   const openPreview = (id: string) => {
     haptic.buzz();
     setScrub(null);
+    setPicked(null);
     setPreview(id);
   };
 
-  // The centre: what's left to pay, or what's left after the scrubbed day, or what's left without the previewed plan.
+  // The centre: what's left to pay, or what's left after the scrubbed day, or a tapped day's charges, or what's left
+  // without the previewed plan. `figure` null: nothing due that day.
   const after = scrub !== null ? leftAfter(ring, scrub) : null;
-  const centre = after
-    ? { label: `Left after ${ringDayLabel(ring, scrub!)}`, figure: after.left, sub: `${after.n} ${after.n === 1 ? 'charge' : 'charges'} until then · ${cedi(after.sum)}` }
-    : previewed
-      ? { label: `If you cancel ${previewed.name}`, figure: withoutPlan(ring, previewed.id), sub: `left this month, was ${cedi(ring.left)}` }
-      : { label: 'Left to pay', figure: ring.left, sub: `of ${cedi(ring.total)} · ${ring.count} ${ring.count === 1 ? 'plan' : 'plans'}` };
+  const onDay = picked === null ? [] : ring.items.filter((i) => i.day === picked);
+  const centre: Centre = after
+    ? { mode: 'scrub', label: `Left after ${ringDayLabel(ring, scrub!)}`, figure: after.left, sub: `${after.n} ${after.n === 1 ? 'charge' : 'charges'} until then · ${cedi(after.sum)}` }
+    : picked !== null
+      ? { mode: 'day', label: ringDayLabel(ring, picked), figure: onDay.length ? onDay.reduce((n, i) => n + i.amount, 0) : null, sub: onDay.length ? `${onDay[0].sub.name}${onDay.length > 1 ? ` + ${onDay.length - 1} more` : ''}` : '' }
+      : previewed
+        ? { mode: 'preview', label: `If you cancel ${previewed.name}`, figure: withoutPlan(ring, previewed.id), sub: `left this month, was ${cedi(ring.left)}` }
+        : { mode: 'month', label: 'Left to pay', figure: ring.left, sub: `of ${cedi(ring.total)} · ${ring.count} ${ring.count === 1 ? 'plan' : 'plans'}` };
+  const figureText = centre.figure === null ? 'Nothing due' : cedi(centre.figure);
+  // The month's figure counts up on Home's entrance; any other rolls its digits; a day with nothing due says so.
+  const figureKind = centre.mode === 'month' ? 'count' : centre.figure === null ? 'none' : 'roll';
   // The figure fits 200 wide (inside the dial's charge ticks). Sized from the month's total, which no centre figure
   // exceeds, so the size holds still while scrubbing and every figure stays whole on one line.
   const size = fitFont(cedi(ring.total), 200, 40);
-  const figureStyle = { fontFamily: fonts.body, fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.04 };
 
   const upcoming = [...subscriptions].filter((s) => s.nextCharge >= todayIso).sort((a, b) => a.nextCharge.localeCompare(b.nextCharge));
 
@@ -460,33 +532,15 @@ export default function Home() {
             <MonthRing
               ring={ring}
               label={`${monthName}: ${cedi(ring.left)} left to pay of ${cedi(ring.total)}${paydayDay ? `. Payday ${ringDayLabel(ring, paydayDay)}` : ''}`}
-              value={`${centre.label}: ${cedi(centre.figure)}`}
+              value={`${centre.label}: ${figureText}`}
+              picked={picked}
+              onPick={setPicked}
               scrub={scrub}
               onScrub={setScrub}
               lifted={preview}
               onLongPressPlan={openPreview}
               payday={paydayDay}>
-              <View style={{ alignItems: 'center', gap: 6, maxWidth: 220 }}>
-                <Text variant="bodyRegular" color={c.aText3} numberOfLines={2} style={{ fontSize: 13, lineHeight: 17, textAlign: 'center' }}>
-                  {centre.label}
-                </Text>
-                {/* Scrub and preview figures change under the finger, so they show at once rather than count. */}
-                {after || previewed ? (
-                  <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={figureStyle}>
-                    {cedi(centre.figure)}
-                  </Text>
-                ) : (
-                  <CountUp value={ring.left} color={c.aText} style={figureStyle} />
-                )}
-                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
-                  {centre.sub}
-                </Text>
-                {!after && !previewed && (
-                  <View style={{ marginTop: 8 }}>
-                    <SafePill payday={pay} />
-                  </View>
-                )}
-              </View>
+              <DialCentre centre={centre} figureText={figureText} kind={figureKind} left={ring.left} month={ring.month} size={size} pay={pay} />
             </MonthRing>
 
             {needs.length > 0 && <NeedsDeck needs={needs} />}

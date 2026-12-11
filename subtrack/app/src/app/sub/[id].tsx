@@ -9,6 +9,7 @@ import { Button } from '@/components/button';
 import { Dialog } from '@/components/dialog';
 import { EmptyState } from '@/components/empty-state';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Menu } from '@/components/menu';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -59,9 +60,9 @@ function InfoRow({ label, value, tone, a11y, onPress, first, external }: { label
       </View>
     );
   return (
-    <Pressable onPress={onPress} accessibilityRole={external ? 'link' : 'button'} accessibilityLabel={a11y ?? `${label}: ${value}`} style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}>
+    <PressCard onPress={onPress} accessibilityRole={external ? 'link' : 'button'} accessibilityLabel={a11y ?? `${label}: ${value}`} fill="transparent" style={[style, { borderRadius: 0 }]}>
       {body}
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -249,12 +250,11 @@ export default function SubscriptionDetail() {
                   const rise = before && h.amount > before.amount ? h.amount - before.amount : 0;
                   const match = logged.find((e) => e.date === h.date);
                   return (
-                    <Pressable
+                    <PressCard
                       key={h.date}
-                      onPress={() => openSource(match?.id)}
-                      disabled={!match}
-                      accessibilityRole={match ? 'button' : undefined}
-                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline, opacity: pressed ? 0.6 : 1 })}>
+                      onPress={match ? () => openSource(match.id) : undefined}
+                      fill="transparent"
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 12, borderRadius: 0, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
                       <Text variant="bodyRegular" color={c.aText2}>
                         {new Date(h.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
                       </Text>
@@ -263,7 +263,7 @@ export default function SubscriptionDetail() {
                       <Text variant="body" color={c.aText}>
                         {cedi(h.amount)}
                       </Text>
-                    </Pressable>
+                    </PressCard>
                   );
                 })}
               </View>

@@ -1,9 +1,8 @@
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, interpolate, interpolateColor, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
@@ -17,6 +16,7 @@ import { useToday } from '@/data/today';
 import { cedi, monthlyEquivalent } from '@/domain/money';
 import { freeUntil } from '@/domain/trials';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
+import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, motion, radius, space } from '@/theme/tokens';
@@ -94,14 +94,32 @@ function CardBody({ item }: { item: Pending }) {
   );
 }
 
+/** One progress tick: lights up (`aText`) when its card is reached, fading 150 ms. */
+function Tick({ on }: { on: boolean }) {
+  const { c } = useTheme();
+  const t = useDerivedValue(() => withTiming(on ? 1 : 0, { duration: motion.fast, easing: out }), [on]);
+  const fill = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(t.get(), [0, 1], [c.aFill, c.aText]) }));
+  return <Animated.View style={[{ flex: 1, height: 4, borderRadius: 2 }, fill]} />;
+}
+
+/** The done tick settles in from 0.96 as the screen fades in. */
+const tickIn = () => {
+  'worklet';
+  return { initialValues: { transform: [{ scale: 0.96 }] }, animations: { transform: [{ scale: withTiming(1, { duration: motion.base, easing: out }) }] } };
+};
+
 /** All caught up: dark, a violet tick, what was added and what it adds a month, their logos, Done. Undo stays in the corner. */
 function AllCaughtUp({ kept, left, canUndo, onUndo }: { kept: Pending[]; left: number; canUndo: boolean; onUndo: () => void }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    haptic.success();
+  }, []);
   // Pending has a plan's amount and cycle, all monthlyEquivalent reads.
   const more = kept.reduce((sum, p) => sum + monthlyEquivalent(p as never), 0);
   return (
-    <View style={{ flex: 1, backgroundColor: c.aBand, paddingTop: insets.top + 4, paddingHorizontal: space.gutter }}>
+    <Animated.View entering={FadeIn.duration(motion.base)} style={{ flex: 1, backgroundColor: c.aBand, paddingTop: insets.top + 4, paddingHorizontal: space.gutter }}>
       <StatusBar style="light" />
       <View style={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flex: 1 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -10 }}>
@@ -109,9 +127,9 @@ function AllCaughtUp({ kept, left, canUndo, onUndo }: { kept: Pending[]; left: n
           {canUndo && <BarIcon ios="arrow.uturn.backward" android="undo" label="Undo" color={c.aBandText} onPress={onUndo} />}
         </View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 120 }}>
-          <View style={{ width: 72, height: 72, marginBottom: 6, borderRadius: 36, backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
+          <Animated.View entering={reduce ? undefined : tickIn} style={{ width: 72, height: 72, marginBottom: 6, borderRadius: 36, backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
             <Icon ios="checkmark" android="check" size={28} color={c.aOnViolet} />
-          </View>
+          </Animated.View>
           {kept.length ? (
             <>
               <Text variant="body" color={c.aBandText2} style={{ fontSize: 17, lineHeight: 22 }}>
@@ -150,7 +168,7 @@ function AllCaughtUp({ kept, left, canUndo, onUndo }: { kept: Pending[]; left: n
         />
         <Pill label="Done" fill={c.aBand} text={c.aBandText} outline={c.aBandFill} onPress={() => goBack()} />
       </Pinned>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -172,12 +190,13 @@ export default function Review() {
   const [skipped, setSkipped] = useState(false);
   // One decision per card: a second tap during the 220ms fly-out would otherwise decide it again.
   const deciding = useSharedValue(false);
+  // Past COMMIT_X while dragging: a tick on the way over, once, re-armed when the finger comes back.
+  const past = useSharedValue(false);
 
   const item = skipped ? undefined : pending[index];
 
   const advance = (keep: boolean) => {
     const current = pending[index];
-    if (process.env.EXPO_OS !== 'web') Haptics.impactAsync(keep ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
     const subId = keep
       ? addSubscription({
           brand: current.brand,
@@ -202,12 +221,16 @@ export default function Review() {
     opacity.set(withTiming(1, { duration: ENTER, easing: out }));
   };
 
-  // Card leaves the way it was thrown, fading as it goes (ease-out), then the next one arrives. Reduced motion: it fades.
-  const flyOut = (dir: number) => {
+  // Card leaves the way it was thrown, fading as it goes (ease-out), then the next one arrives. A swipe hands over the
+  // finger's speed (`v`, px/s) so it doesn't stall on release. The decision's haptic lands now, not when the card is gone.
+  // Reduced motion: it fades.
+  const flyOut = (dir: number, v = 0) => {
     if (deciding.get()) return;
     deciding.set(true);
+    if (dir > 0) haptic.thud();
+    else haptic.nudge();
     opacity.set(withTiming(0, { duration: LEAVE, easing: out }));
-    if (!reduce) x.set(withTiming(dir * OFFSCREEN, { duration: LEAVE, easing: out }));
+    if (!reduce) x.set(v ? withSpring(dir * OFFSCREEN, { velocity: v, dampingRatio: 1, duration: LEAVE }) : withTiming(dir * OFFSCREEN, { duration: LEAVE, easing: out }));
     setTimeout(() => advance(dir > 0), LEAVE);
   };
 
@@ -215,14 +238,23 @@ export default function Review() {
   const pan = Gesture.Pan()
     .runOnJS(GESTURE_JS)
     .activeOffsetX([-10, 10])
+    .onStart(() => {
+      'worklet';
+      past.set(false);
+    })
     .onUpdate((e) => {
       'worklet';
       x.set(band(e.translationX));
+      const over = Math.abs(e.translationX) > COMMIT_X;
+      if (over !== past.get()) {
+        past.set(over);
+        if (over) toJS(haptic.tick);
+      }
     })
     .onEnd((e) => {
       'worklet';
       const flick = Math.abs(e.velocityX) > FLICK && Math.abs(e.translationX) > 20;
-      if (Math.abs(e.translationX) > COMMIT_X || flick) toJS(flyOut, Math.sign(e.translationX || e.velocityX));
+      if (Math.abs(e.translationX) > COMMIT_X || flick) toJS(flyOut, Math.sign(e.translationX || e.velocityX), e.velocityX);
       else x.set(withSpring(0, { duration: 300, dampingRatio: 0.8, velocity: e.velocityX }));
     });
 
@@ -302,7 +334,7 @@ export default function Review() {
         {/* One tick per found plan: the decided ones and the current one in ink. */}
         <View style={{ flexDirection: 'row', gap: 4 }} importantForAccessibility="no-hide-descendants">
           {pending.map((p, i) => (
-            <View key={p.id} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= index ? c.aText : c.aFill }} />
+            <Tick key={p.id} on={i <= index} />
           ))}
         </View>
 

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { BarFill } from '@/components/ink';
 import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { goBack } from '@/navigation/go-back';
@@ -178,7 +179,7 @@ export function ABar({ share }: { share: number | null }) {
   const { c } = useTheme();
   return (
     <View style={{ height: 6, borderRadius: 3, backgroundColor: c.aFill, overflow: 'hidden' }}>
-      <View style={{ width: `${Math.round(Math.min(1, share ?? 0.12) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: share === null ? c.aBorder : c.aViolet }} />
+      <BarFill value={Math.min(1, share ?? 0.12)} height={6} color={share === null ? c.aBorder : c.aViolet} />
     </View>
   );
 }

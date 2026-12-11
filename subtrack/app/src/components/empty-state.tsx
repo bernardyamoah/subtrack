@@ -1,8 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { Mascot, type MascotState } from '@/components/mascot';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { fonts, motion } from '@/theme/tokens';
 
@@ -37,11 +38,11 @@ export function EmptyState({
         <View style={{ gap: 4 }}>
           {action && <Button label={action.label} onPress={action.onPress} />}
           {secondary && (
-            <Pressable accessibilityRole="button" onPress={secondary.onPress} style={({ pressed }) => ({ height: 52, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+            <PressCard accessibilityLabel={secondary.label} onPress={secondary.onPress} fill="transparent" style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}>
               <Text variant="body" style={{ fontFamily: fonts.body }}>
                 {secondary.label}
               </Text>
-            </Pressable>
+            </PressCard>
           )}
         </View>
       )}

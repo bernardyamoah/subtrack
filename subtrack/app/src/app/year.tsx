@@ -39,9 +39,16 @@ function Arc({ frac, color }: { frac: number; color: string }) {
   useEffect(() => {
     p.set(reduce ? frac : withTiming(frac, { duration: motion.surface, easing: out }));
   }, [frac, reduce, p]);
-  // No round-cap dot for an empty month.
-  const props = useAnimatedProps(() => ({ strokeDashoffset: LEN * (1 - p.get()), strokeOpacity: p.get() > 0.005 ? 1 : 0 }));
-  return <AnimatedCircle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={color} strokeWidth={STROKE} fill="none" strokeDasharray={[LEN, LEN]} strokeLinecap="round" transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} animatedProps={props} />;
+  // Round caps reach STROKE/2 past each end, so the dash is trimmed by STROKE to end where the month's share does; a
+  // sliver shorter than that is a dot. No dot for an empty month.
+  const dash = (f: number) => {
+    'worklet';
+    const trim = STROKE / LEN;
+    return { strokeDasharray: [Math.max(0.01, (f - trim) * LEN), LEN], strokeDashoffset: -LEN * (Math.min(trim, f) / 2), strokeOpacity: f > 0.0005 ? 1 : 0 };
+  };
+  const props = useAnimatedProps(() => dash(p.get()));
+  // The first frame draws the starting value too, so it never flashes a full circle.
+  return <AnimatedCircle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={color} strokeWidth={STROKE} fill="none" {...dash(frac)} strokeLinecap="round" transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} animatedProps={props} />;
 }
 
 /** A round 40 px chevron button. */

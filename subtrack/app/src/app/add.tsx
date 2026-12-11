@@ -1,7 +1,8 @@
 import { router, type Href } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Sheet, useSheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { useData } from '@/data/store';
@@ -33,11 +34,7 @@ function Options() {
   return (
     <View style={{ gap: 8 }}>
       {/* The loud one: an ink card with the violet tile. */}
-      <Pressable
-        onPress={() => go(add.href)}
-        accessibilityRole="button"
-        accessibilityLabel={add.label}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 20, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aBand, opacity: pressed ? 0.85 : 1 })}>
+      <PressCard onPress={() => go(add.href)} accessibilityLabel={add.label} fill={c.aBand} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 20 }}>
         <View style={{ width: 48, height: 48, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
           <Icon ios={add.ios as never} android={add.android} size={22} color={c.aOnViolet} />
         </View>
@@ -50,25 +47,22 @@ function Options() {
           </Text>
         </View>
         <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aBandText2} />
-      </Pressable>
+      </PressCard>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
         {tiles.map((o) => (
-          <Pressable
-            key={o.label}
-            onPress={() => go(o.href)}
-            accessibilityRole="button"
-            accessibilityLabel={o.label}
-            style={({ pressed }) => ({ flex: 1, gap: 6, padding: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aSurface, opacity: pressed ? 0.7 : 1 })}>
-            <View style={{ marginBottom: 8 }}>
-              <Icon ios={o.ios as never} android={o.android} size={20} color={c.aText} />
-            </View>
-            <Text variant="caption" color={c.aText2}>
-              {o.sub}
-            </Text>
-            <Text variant="body" color={c.aText} style={{ fontSize: 17, lineHeight: 22 }}>
-              {o.title}
-            </Text>
-          </Pressable>
+          <View key={o.label} style={{ flex: 1 }}>
+            <PressCard onPress={() => go(o.href)} accessibilityLabel={o.label} style={{ gap: 6, padding: 16 }}>
+              <View style={{ marginBottom: 8 }}>
+                <Icon ios={o.ios as never} android={o.android} size={20} color={c.aText} />
+              </View>
+              <Text variant="caption" color={c.aText2}>
+                {o.sub}
+              </Text>
+              <Text variant="body" color={c.aText} style={{ fontSize: 17, lineHeight: 22 }}>
+                {o.title}
+              </Text>
+            </PressCard>
+          </View>
         ))}
       </View>
     </View>

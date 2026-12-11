@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 
 import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { useTheme } from '@/theme/theme';
-import { accent, radius } from '@/theme/tokens';
+import { accent, motion, radius } from '@/theme/tokens';
+
+const out = Easing.bezier(...motion.easing.out);
 
 /**
  * The one dark card per screen (DESIGN.md › InkCard). Holds the figure the screen is about plus at most one row of
@@ -57,12 +60,22 @@ export function InkFigure({ label, value, size = 'display' }: { label?: string; 
 }
 
 /** Thin progress track. On an ink card the track is heroFill; on canvas it is fill. */
+/**
+ * A bar's fill: full width, scaled from the left to `value` (0..1), moving in 200 ms ease-out when it changes
+ * (transform, not width, so it never re-lays out). It starts where it is on mount. Reduced motion: it jumps.
+ */
+export function BarFill({ value, height, color }: { value: number; height: number; color: string }) {
+  const reduce = useReducedMotion();
+  const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: reduce ? value : withTiming(value, { duration: motion.base, easing: out }) }] }));
+  return <Animated.View style={[{ width: '100%', height, borderRadius: height / 2, backgroundColor: color, transformOrigin: 'left' }, fill]} />;
+}
+
 export function ProgressBar({ value, onInk = true, color, height = 6 }: { value: number; onInk?: boolean; color?: string; height?: number }) {
   const { c } = useTheme();
   const v = Math.max(0, Math.min(1, value));
   return (
     <View style={{ height, borderRadius: height / 2, backgroundColor: onInk ? c.heroFill : c.fill, overflow: 'hidden' }}>
-      <View style={{ width: `${v * 100}%`, height, borderRadius: height / 2, backgroundColor: color ?? accent.sun }} />
+      <BarFill value={v} height={height} color={color ?? accent.sun} />
     </View>
   );
 }

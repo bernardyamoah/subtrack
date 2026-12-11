@@ -1,16 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { BrandIcon } from '@/components/brand-icon';
 import { CategoryIcon } from '@/components/category-icon';
+import { CountUp } from '@/components/count-up';
 import { SpendBars } from '@/components/charts/spend-bars';
 import { EmptyState } from '@/components/empty-state';
 import { ExpenseRow } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { AaveScreen, AHeading, APill } from '@/components/aave';
 import { Menu } from '@/components/menu';
+import { PressCard } from '@/components/press-card';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { ToSortRow } from '@/components/to-sort-row';
@@ -29,12 +31,13 @@ import { fitFont, shareArcs } from '@/domain/rings';
 import { SegmentRing } from '@/features/rings/segment-ring';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { motion, radius } from '@/theme/tokens';
+import { fonts, motion, radius } from '@/theme/tokens';
 
 type Range = 'Week' | 'Month' | 'Year';
 type Scope = 'Subscriptions' | 'All spending';
 type Point = { label: string; value: number };
 const DAY = 86_400_000;
+const out = Easing.bezier(...motion.easing.out);
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const factor: Record<Range, number> = { Week: 12 / 52, Month: 1, Year: 12 };
 const rangeLabel: Record<Range, string> = { Week: 'This week', Month: 'This month', Year: 'This year' };
@@ -54,32 +57,65 @@ function versus(series: Point[], range: Range) {
 function ScopeChip({ scope, onPress }: { scope: Scope; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={`Showing ${scope.toLowerCase()}. Change`}
-      style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill, backgroundColor: c.aFill, opacity: pressed ? 0.7 : 1 })}>
-      <Text variant="body" color={c.aText} style={{ fontSize: 14 }}>
-        {scope === 'Subscriptions' ? 'Subscriptions' : 'All spending'}
-      </Text>
-      <Icon ios="chevron.down" android="expand_more" size={16} color={c.aText3} />
-    </Pressable>
+    <View style={{ alignSelf: 'flex-start' }}>
+      <PressCard
+        onPress={onPress}
+        hitSlop={6}
+        accessibilityLabel={`Showing ${scope.toLowerCase()}. Change`}
+        fill={c.aFill}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill }}>
+        <Text variant="body" color={c.aText} style={{ fontSize: 14 }}>
+          {scope === 'Subscriptions' ? 'Subscriptions' : 'All spending'}
+        </Text>
+        <Icon ios="chevron.down" android="expand_more" size={16} color={c.aText3} />
+      </PressCard>
+    </View>
   );
 }
 
-/** A figure tile (M03): label over a 22 px figure, half the width, `aSurface`, radius 20. */
-function Tile({ label, value, tone }: { label: string; value: string; tone?: string }) {
+const tileFigure = { fontFamily: fonts.body, fontSize: 22, lineHeight: 28, letterSpacing: -0.8 } as const;
+
+/** A figure tile (M03): label over a 22 px figure, half the width, `aSurface`, radius 20. Money (`amount`) counts to its value. */
+function Tile({ label, value, amount, tone }: { label: string; value?: string; amount?: number; tone?: string }) {
+  'use no memo'; // cedi() reads the hide-amounts flag at call time
   const { c } = useTheme();
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, gap: 4, padding: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aSurface }}>
+    <View accessible accessibilityLabel={`${label}: ${value ?? cedi(amount ?? 0)}`} style={{ flex: 1, gap: 4, padding: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aSurface }}>
       <Text variant="caption" color={c.aText2} numberOfLines={1}>
         {label}
       </Text>
-      <Text variant="body" color={tone ?? c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 22, lineHeight: 28, letterSpacing: -0.8 }}>
-        {value}
-      </Text>
+      {amount === undefined ? (
+        <Text variant="body" color={tone ?? c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={tileFigure}>
+          {value}
+        </Text>
+      ) : (
+        // CountUp's native field can't adjustsFontSizeToFit; a big amount steps down to fit the ~140 wide half tile.
+        <CountUp value={amount} color={tone ?? c.aText} style={{ ...tileFigure, fontSize: fitFont(cedi(amount), 140, 22, 15), lineHeight: 28 }} />
+      )}
     </View>
+  );
+}
+
+/** A legend row: the pick fades its `aFill` in over 150ms ease-out, and a press shows the same fill. */
+function LegendRow({ on, first, plain, children, ...press }: { on: boolean; first: boolean; plain: boolean; children: ReactNode; onPress: () => void; disabled: boolean; accessibilityLabel: string }) {
+  const { c } = useTheme();
+  const sel = useSharedValue(on ? 1 : 0);
+  const pressed = useSharedValue(0);
+  useEffect(() => {
+    sel.set(withTiming(on ? 1 : 0, { duration: motion.fast, easing: out }));
+  }, [on, sel]);
+  const fill = useAnimatedStyle(() => ({ opacity: Math.max(sel.get(), pressed.get()) }));
+  return (
+    <Pressable
+      {...press}
+      onPressIn={() => pressed.set(withTiming(1, { duration: motion.press, easing: out }))}
+      onPressOut={() => pressed.set(withTiming(0, { duration: motion.release, easing: out }))}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 8, marginHorizontal: -8, borderTopWidth: first ? 0 : 1, borderTopColor: plain ? c.aHairline : 'transparent' }}>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: first || plain ? 0 : -1, bottom: 0, left: 0, right: 0, borderRadius: radius.md, backgroundColor: c.aFill }, fill]} />
+      {children}
+    </Pressable>
   );
 }
 
@@ -104,7 +140,7 @@ function WhereItGoes({ rows, label, amount, foot, of }: { rows: Row[]; label: st
   const row = rows.find((r) => r.key === picked && r.value > 0);
   // A pick whose category has nothing in this range is dropped (set during render, not in an effect).
   if (picked !== null && !row) setPicked(null);
-  const centre = row ? { label: row.label, figure: cedi(row.value), foot: `${pct(row.value)}% of ${of}` } : { label, figure: cedi(amount), foot };
+  const centre = row ? { label: row.label, value: row.value, figure: cedi(row.value), foot: `${pct(row.value)}% of ${of}` } : { label, value: amount, figure: cedi(amount), foot };
   // The middle is 200 wide inside the 236 hole; the figure steps down to stay whole on one line.
   const size = fitFont(centre.figure, 200, 44);
   const pick = (key: string | null) => {
@@ -115,15 +151,18 @@ function WhereItGoes({ rows, label, amount, foot, of }: { rows: Row[]; label: st
     <View style={{ gap: 20 }}>
       <SegmentRing arcs={arcs} size={280} stroke={22} motion="sweep" selected={picked} onSelect={setPicked} label="Categories">
         <View accessible accessibilityLabel={`${centre.label}: ${centre.figure}, ${centre.foot}`} style={{ alignItems: 'center', gap: 2, width: 200 }}>
-          <Text variant="caption" color={c.aText2} numberOfLines={2} style={{ textAlign: 'center' }}>
-            {centre.label}
-          </Text>
-          <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
-            {centre.figure}
-          </Text>
-          <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
-            {centre.foot}
-          </Text>
+          {/* A pick crossfades the words in (150ms); the figure counts to its new value. */}
+          <Animated.View key={`label:${centre.label}`} entering={FadeIn.duration(motion.fast)}>
+            <Text variant="caption" color={c.aText2} numberOfLines={2} style={{ textAlign: 'center' }}>
+              {centre.label}
+            </Text>
+          </Animated.View>
+          <CountUp value={centre.value} style={{ fontFamily: fonts.body, fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }} />
+          <Animated.View key={`foot:${centre.label}`} entering={FadeIn.duration(motion.fast)}>
+            <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
+              {centre.foot}
+            </Text>
+          </Animated.View>
         </View>
       </SegmentRing>
       {rows.length > 0 && (
@@ -131,14 +170,7 @@ function WhereItGoes({ rows, label, amount, foot, of }: { rows: Row[]; label: st
           {rows.map((r, i) => {
             const on = r.key === row?.key;
             return (
-              <Pressable
-                key={r.key}
-                onPress={() => pick(on ? null : r.key)}
-                disabled={r.value <= 0}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`${r.label}, ${pct(r.value)} percent, ${cedi(r.value)}`}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: radius.md, backgroundColor: on ? c.aFill : 'transparent', borderTopWidth: i ? 1 : 0, borderTopColor: on || rows[i - 1]?.key === row?.key ? 'transparent' : c.aHairline }}>
+              <LegendRow key={r.key} on={on} first={!i} plain={!on && rows[i - 1]?.key !== row?.key} onPress={() => pick(on ? null : r.key)} disabled={r.value <= 0} accessibilityLabel={`${r.label}, ${pct(r.value)} percent, ${cedi(r.value)}`}>
                 <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: tones[i % tones.length] }} />
                 <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
                   {r.label}
@@ -149,7 +181,7 @@ function WhereItGoes({ rows, label, amount, foot, of }: { rows: Row[]; label: st
                 <Text variant="body" color={c.aText} style={{ minWidth: 88, textAlign: 'right' }}>
                   {cedi(r.value)}
                 </Text>
-              </Pressable>
+              </LegendRow>
             );
           })}
         </View>
@@ -233,7 +265,12 @@ function WorthALook({ cuts }: { cuts: Cut[] }) {
         {cuts.map((cut, i) => {
           const r = row(cut);
           return (
-            <Pressable key={cut.key} onPress={r.go} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.6 : 1 })}>
+            <Pressable
+              key={cut.key}
+              onPress={r.go}
+              accessibilityRole="button"
+              accessibilityLabel={r.label}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: pressed ? c.aFill : 'transparent' })}>
               {r.lead}
               <View style={{ flex: 1, gap: 4, minHeight: 76, justifyContent: 'center', paddingVertical: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -258,22 +295,7 @@ function WorthALook({ cuts }: { cuts: Cut[] }) {
 function RiseRow({ lead, title, detail, pct, label, onPress }: { lead: ReactNode; title: string; detail: string; pct: number; label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        minHeight: 80,
-        paddingVertical: 14,
-        paddingHorizontal: 16,
-        borderRadius: radius.lg,
-        borderCurve: 'continuous',
-        backgroundColor: c.aSurface,
-        opacity: pressed ? 0.7 : 1,
-      })}>
+    <PressCard onPress={onPress} accessibilityLabel={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 80, paddingVertical: 14, paddingHorizontal: 16 }}>
       {lead}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="body" color={c.aText} numberOfLines={1}>
@@ -285,7 +307,7 @@ function RiseRow({ lead, title, detail, pct, label, onPress }: { lead: ReactNode
       </View>
       <APill label={`+${pct}%`} bg={c.aDangerSoft} fg={c.aDanger} />
       <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -365,10 +387,7 @@ export default function Insights() {
     expenses.length > 0 ? (
       <ScopeChip
         scope={all ? 'All spending' : 'Subscriptions'}
-        onPress={() => {
-          haptic.select();
-          setPicking(true);
-        }}
+        onPress={() => setPicking(true)} // PressCard gives the haptic
       />
     ) : undefined;
 
@@ -421,26 +440,39 @@ export default function Insights() {
               foot={range === 'Month' ? 'a month' : `${range === 'Year' ? 'a year' : 'a week'} · ${cedi(Math.round(monthly))} a month`}
             />
             {range === 'Year' && (
-              <Pressable
-                onPress={() => router.push('/year')}
-                accessibilityRole="button"
-                accessibilityLabel="Year of rings"
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.aHairline, opacity: pressed ? 0.6 : 1 })}>
-                <Text variant="body" color={c.aText} style={{ flex: 1 }}>
-                  Year of rings
-                </Text>
-                <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
-              </Pressable>
+              <Animated.View entering={FadeIn.duration(motion.fast)}>
+                <Pressable
+                  onPress={() => router.push('/year')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Year of rings"
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    minHeight: 56,
+                    paddingHorizontal: 8,
+                    marginHorizontal: -8,
+                    borderTopWidth: 1,
+                    borderBottomWidth: 1,
+                    borderColor: c.aHairline,
+                    backgroundColor: pressed ? c.aFill : 'transparent',
+                  })}>
+                  <Text variant="body" color={c.aText} style={{ flex: 1 }}>
+                    Year of rings
+                  </Text>
+                  <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
+                </Pressable>
+              </Animated.View>
             )}
 
             <View style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <Tile label="Plans" value={String(subscriptions.length)} />
-                <Tile label="Average plan" value={cedi(Math.round(monthly / subscriptions.length))} />
+                <Tile label="Average plan" amount={Math.round(monthly / subscriptions.length)} />
               </View>
               <View style={{ flexDirection: 'row', gap: 12 }}>
-                <Tile label="Due this week" value={cedi(dueWeek)} />
-                <Tile label="Could save" value={cedi(Math.round(couldSave))} tone={couldSave > 0 ? c.aSuccess : undefined} />
+                <Tile label="Due this week" amount={dueWeek} />
+                <Tile label="Could save" amount={Math.round(couldSave)} tone={couldSave > 0 ? c.aSuccess : undefined} />
               </View>
             </View>
 
@@ -500,11 +532,11 @@ function AllSpending({
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <AHeading>Latest payments</AHeading>
-            <Pressable onPress={() => router.push('/spend')} accessibilityRole="button" accessibilityLabel="See all payments" hitSlop={14}>
+            <PressCard onPress={() => router.push('/spend')} accessibilityLabel="See all payments" hitSlop={14} fill="transparent">
               <Text variant="caption" color={c.aText3}>
                 See all
               </Text>
-            </Pressable>
+            </PressCard>
           </View>
           <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' }}>
             {latest.map((e, i) => (

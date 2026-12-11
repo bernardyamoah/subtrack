@@ -33,12 +33,19 @@ function ArcLayer({ arc, o, r, width, delay, focus, reduce }: { arc: RingArc; o:
   const t = useDerivedValue(() => withTiming(focus === 1 && !reduce ? 1 : 0, { duration: tokens.base, easing: out }), [focus, reduce]);
   const dim = useDerivedValue(() => withTiming(focus === -1 ? 0.35 : 1, { duration: tokens.base, easing: out }), [focus]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get() * dim.get(), transform: [{ scale: 1 + (s - 1) * t.get() }] }));
-  // The layer's scale thickens the stroke too, so draw it thinner to land on width + 6.
-  const props = useAnimatedProps(() => ({ strokeWidth: width + ((width + 6) / s - width) * t.get() }));
+  // The layer's scale thickens the stroke too, so draw it thinner to land on width + 6. Round caps reach w/2 past each
+  // end, so the dash is trimmed by w (for the width it has now) to keep the gaps; a sliver shorter than that is a dot.
+  const dash = (w: number) => {
+    'worklet';
+    const trim = w / len;
+    const span = arc.to - arc.from;
+    return { strokeWidth: w, strokeDasharray: [Math.max(0.01, (span - trim) * len), len], strokeDashoffset: -len * (arc.from + Math.min(trim, span) / 2) };
+  };
+  const props = useAnimatedProps(() => dash(width + ((width + 6) / s - width) * t.get()));
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', inset: 0 }, style]}>
       <Svg width={o * 2} height={o * 2}>
-        <AnimatedCircle cx={o} cy={o} r={r} stroke={arc.color} strokeWidth={width} fill="none" strokeDasharray={[len * (arc.to - arc.from), len]} strokeDashoffset={-len * arc.from} transform={`rotate(-90 ${o} ${o})`} animatedProps={props} />
+        <AnimatedCircle cx={o} cy={o} r={r} stroke={arc.color} {...dash(width)} fill="none" strokeLinecap="round" transform={`rotate(-90 ${o} ${o})`} animatedProps={props} />
       </Svg>
     </Animated.View>
   );
@@ -58,10 +65,10 @@ type Props = {
 };
 
 /**
- * A ring of flat arcs with gaps of canvas between, `children` in the middle. `sweep`: drawn clockwise once on mount, 600 ms
+ * A ring of round-ended arcs with gaps of canvas between, `children` in the middle. `sweep`: drawn clockwise once on mount, 600 ms
  * ease-out (a canvas-coloured cover pulls back, so only the dash offset animates). `stagger`: each arc fades in 20 ms
  * after the one before. Reduced motion: the whole ring fades in. Taps are found from the touch point (arcAt), not SVG
- * presses, which Android drops.
+ * presses, which Android drops; they test the untrimmed segments, so the gaps between arcs still pick the nearest.
  */
 export function SegmentRing({ arcs, size, stroke, motion, selected = null, onSelect, label, children }: Props) {
   const { c } = useTheme();

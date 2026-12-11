@@ -10,6 +10,7 @@ import { goBack } from '@/navigation/go-back';
 import { useTheme } from '@/theme/theme';
 import { layout, motion, radius, space } from '@/theme/tokens';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
+import { haptic } from '@/lib/haptics';
 
 const drawer = Easing.bezier(...motion.easing.drawer);
 const out = Easing.bezier(...motion.easing.out);
@@ -25,7 +26,7 @@ export const useSheet = () => use(SheetContext);
  * underneath stays visible on every platform (native form sheets don't exist on web).
  * Ink: `surface`, top corners radius 20, a 36 x 4 `fill` grab handle; the float shadow in light, a hairline
  * edge in dark. Enters from the bottom on the drawer curve (300ms) over a fading scrim and leaves faster
- * (240ms); drag the top down to dismiss (rubber-bands upward, flick or 120px commits); tap the scrim to
+ * (240ms); drag the top down to dismiss (rubber-bands upward, flick or 120px commits, and a flick keeps its speed); tap the scrim to
  * close. Reduced motion: it fades. No title when the rows say what the sheet is for.
  * `tall` fixes the height for long forms; otherwise it fits its content.
  */
@@ -61,11 +62,13 @@ export function Sheet({
     else y.set(withTiming(0, { duration: motion.surface, easing: drawer }));
   }, [reduce, scrim, y, fade]);
 
-  const close = (then?: () => void) => {
+  // `v`: a flick's speed (px/s), so the sheet leaves at the finger's pace instead of restarting from rest.
+  const close = (then?: () => void, v = 0) => {
     // An explicit follow-up wins; otherwise an in-page drawer reports it was dismissed, and a route sheet leaves.
     const leave = () => (then ? then() : onDismiss ? onDismiss() : goBack());
     scrim.set(withTiming(0, { duration: motion.base, easing: out }));
     if (reduce) fade.set(withTiming(0, { duration: motion.fast }));
+    else if (v) y.set(withSpring(h + 40, { velocity: v, dampingRatio: 1, duration: motion.base + 40 }));
     else y.set(withTiming(h + 40, { duration: motion.base + 40, easing: drawer }));
     setTimeout(leave, motion.base + 40);
   };
@@ -74,7 +77,10 @@ export function Sheet({
     if (closeRef) closeRef.current = close;
   });
 
-  const dismiss = () => close();
+  const dismiss = (v: number) => {
+    haptic.release();
+    close(undefined, v);
+  };
   const drag = Gesture.Pan()
     .runOnJS(GESTURE_JS)
     .onUpdate((e) => {
@@ -84,7 +90,7 @@ export function Sheet({
     })
     .onEnd((e) => {
       'worklet';
-      if (e.translationY > DISMISS || e.velocityY > FLICK) toJS(dismiss);
+      if (e.translationY > DISMISS || e.velocityY > FLICK) toJS(dismiss, Math.max(0, e.velocityY));
       else y.set(withSpring(0, { duration: 300, dampingRatio: 1, velocity: e.velocityY }));
     });
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -7,6 +7,25 @@ import { motion, radius } from '@/theme/tokens';
 import { haptic } from '@/lib/haptics';
 
 const out = Easing.bezier(...motion.easing.out);
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** Scale to 0.97 under the finger in 120 ms, back in 160 ms, ease-out. Nothing under reduced motion. */
+export function usePressScale() {
+  const reduce = useReducedMotion();
+  const pressed = useSharedValue(0);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: reduce ? 1 : 1 - pressed.get() * (1 - motion.pressScale) }] }));
+  return {
+    style,
+    onPressIn: () => pressed.set(withTiming(1, { duration: motion.press, easing: out })),
+    onPressOut: () => pressed.set(withTiming(0, { duration: motion.release, easing: out })),
+  };
+}
+
+/** A bare Pressable with the press scale: no surface, no haptic (the caller picks its own). Style takes animated styles. */
+export function ScalePress({ style, ...props }: Omit<PressableProps, 'style'> & { style?: ComponentProps<typeof AnimatedPressable>['style'] }) {
+  const press = usePressScale();
+  return <AnimatedPressable {...props} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={[style, press.style]} />;
+}
 
 type Props = {
   children: ReactNode;
@@ -29,12 +48,7 @@ type Props = {
  */
 export function PressCard({ children, onPress, style, fill, outline, accessibilityLabel, hitSlop, disabled, accessibilityRole, accessibilityState, ...rest }: Props) {
   const { c } = useTheme();
-  const reduce = useReducedMotion();
-  const pressed = useSharedValue(0);
-
-  const animated = useAnimatedStyle(() => ({
-    transform: [{ scale: reduce ? 1 : 1 - pressed.get() * (1 - motion.pressScale) }],
-  }));
+  const press = usePressScale();
 
   return (
     <Pressable
@@ -47,9 +61,9 @@ export function PressCard({ children, onPress, style, fill, outline, accessibili
       {...rest}
       onPressIn={() => {
         haptic.press();
-        pressed.set(withTiming(1, { duration: motion.press, easing: out }));
+        press.onPressIn();
       }}
-      onPressOut={() => pressed.set(withTiming(0, { duration: motion.release, easing: out }))}>
+      onPressOut={press.onPressOut}>
       <Animated.View
         style={[
           {
@@ -58,7 +72,7 @@ export function PressCard({ children, onPress, style, fill, outline, accessibili
             borderCurve: 'continuous',
           },
           outline && outline !== 'transparent' ? { borderWidth: 1, borderColor: outline } : null,
-          animated,
+          press.style,
           style,
         ]}>
         {children}

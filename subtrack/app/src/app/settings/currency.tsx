@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { AaveScreen, AHeading, ARow } from '@/components/aave';
@@ -15,7 +15,6 @@ import { updateSettings, useSettings } from '@/data/settings';
 import { useExpenses } from '@/data/spending';
 import { currency, figure, format, oftenUsed } from '@/domain/currency';
 import { original } from '@/domain/money';
-import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
 import { fonts, motion, radius } from '@/theme/tokens';
 
@@ -27,8 +26,7 @@ const SEAM = 6;
  */
 function showIn(code: string, home: string) {
   if (code !== home && !homePer(code)) return showToast('No rate for that currency yet', { tone: 'error' });
-  haptic.select();
-  updateSettings({ showIn: code });
+  updateSettings({ showIn: code }); // both callers are PressCards, which give the haptic
   showToast(`Showing amounts in ${code === home ? currency(code).name.toLowerCase() : currency(code).name}`);
   setTimeout(() => {
     router.navigate('/(tabs)/settings');
@@ -165,14 +163,17 @@ export default function Currency() {
           <Half label="Keep amounts in" amount={mask(sample, s.home)} code={s.home} top />
           <Half label={s.showIn === alt ? 'Showing in' : 'Also show in'} amount={per ? mask(sample / per, alt) : '–'} code={alt} top={false} onChip={() => router.push({ pathname: '/settings/country', params: { pick: 'currency' } })} />
         </View>
-        <Pressable
-          onPress={() => showIn(s.showIn === s.home ? alt : s.home, s.home)}
-          accessibilityRole="button"
-          accessibilityLabel={s.showIn === s.home ? `Show amounts in ${currency(alt).name}` : `Show amounts in ${currency(s.home).name}`}
-          hitSlop={4}
-          style={({ pressed }) => ({ position: 'absolute', alignSelf: 'center', top: '50%', marginTop: -20, width: 40, height: 40, borderRadius: 20, backgroundColor: c.aViolet, borderWidth: 3, borderColor: c.aCanvas, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
-          <Icon ios="arrow.up.arrow.down" android="swap_vert" size={18} color={c.aOnViolet} />
-        </Pressable>
+        <View style={{ position: 'absolute', alignSelf: 'center', top: '50%', marginTop: -20 }}>
+          <PressCard
+            onPress={() => showIn(s.showIn === s.home ? alt : s.home, s.home)}
+            accessibilityLabel={s.showIn === s.home ? `Show amounts in ${currency(alt).name}` : `Show amounts in ${currency(s.home).name}`}
+            hitSlop={4}
+            fill={c.aViolet}
+            outline={c.aCanvas}
+            style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 3, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon ios="arrow.up.arrow.down" android="swap_vert" size={18} color={c.aOnViolet} />
+          </PressCard>
+        </View>
       </View>
 
       <RateRows key={alt} home={s.home} alt={alt} />

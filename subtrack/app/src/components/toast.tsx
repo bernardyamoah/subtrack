@@ -1,6 +1,6 @@
 import { useSegments } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { useFloat } from '@/components/ink';
 import { TAB_H } from '@/components/tab-bar';
 import { Icon } from '@/components/icon';
+import { ScalePress } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
@@ -109,8 +110,11 @@ function Snackbar({ toast, exiting }: { toast: Toast; exiting: boolean }) {
     })
     .onEnd((e) => {
       'worklet';
-      if (e.translationY > SWIPE_DISMISS || e.velocityY > 600) toJS(dismiss);
-      drag.set(withSpring(0, { duration: 300, dampingRatio: 1 }));
+      // Committed: it carries on down at the finger's speed while it fades. Otherwise it settles back.
+      if (e.translationY > SWIPE_DISMISS || e.velocityY > 600) {
+        drag.set(withSpring(e.translationY + RISE * 4, { velocity: Math.max(0, e.velocityY), dampingRatio: 1, duration: EXIT_MS }));
+        toJS(dismiss);
+      } else drag.set(withSpring(0, { duration: 300, dampingRatio: 1, velocity: e.velocityY }));
     });
 
   const style = useAnimatedStyle(() => {
@@ -152,18 +156,18 @@ function Snackbar({ toast, exiting }: { toast: Toast; exiting: boolean }) {
           {toast.message}
         </Text>
         {toast.undo && (
-          <Pressable
+          <ScalePress
             onPress={() => {
               toast.undo?.();
               dismiss();
             }}
             accessibilityRole="button"
             accessibilityLabel={`Undo: ${toast.message}`}
-            style={({ pressed }) => ({ height: 40, paddingHorizontal: 14, borderRadius: 12, borderCurve: 'continuous', justifyContent: 'center', backgroundColor: '#FFFFFF14', opacity: pressed ? 0.7 : 1 })}>
+            style={{ height: 40, paddingHorizontal: 14, borderRadius: 12, borderCurve: 'continuous', justifyContent: 'center', backgroundColor: '#FFFFFF14' }}>
             <Text color={c.aViolet} style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 20 }}>
               Undo
             </Text>
-          </Pressable>
+          </ScalePress>
         )}
       </Animated.View>
     </GestureDetector>

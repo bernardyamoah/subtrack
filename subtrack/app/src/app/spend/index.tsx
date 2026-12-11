@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, TextInput, View } from 'react-native';
+import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CategoryIcon } from '@/components/category-icon';
@@ -10,6 +11,7 @@ import { BrandIcon } from '@/components/brand-icon';
 import { ExpenseRow, paidFrom, sourceLogo } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
+import { PressCard, ScalePress } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { ToSortRow } from '@/components/to-sort-row';
 import { useAmountsHidden } from '@/data/privacy';
@@ -22,9 +24,10 @@ import { haptic } from '@/lib/haptics';
 import { Band, BandIcon, BandPage, DayGroup, GrowBar, Heading } from '@/screens/band';
 import { figure, group } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { fonts, layout, radius, space } from '@/theme/tokens';
+import { fonts, layout, motion, radius, space } from '@/theme/tokens';
 
 const MONTHS = 5;
+const out = Easing.bezier(...motion.easing.out);
 const dayLabel = (iso: string, today: string) =>
   iso === today ? 'Today' : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 /** Converted amounts (dollars and other currencies) make a sum approximate. */
@@ -38,17 +41,17 @@ const SHOWN = 150;
 function BandLink({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable
+    <ScalePress
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={a11y}
       hitSlop={8}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill, backgroundColor: c.aBandFill, opacity: pressed ? 0.7 : 1 })}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill, backgroundColor: c.aBandFill }}>
       <Text variant="body" color={c.aBandText} style={{ fontSize: 13, lineHeight: 18 }}>
         {label}
       </Text>
       <Icon ios="chevron.right" android="chevron_right" size={14} color={c.aBandText2} />
-    </Pressable>
+    </ScalePress>
   );
 }
 
@@ -81,11 +84,11 @@ function CategoryCard({ cat, amount, month }: { cat: Category; amount: number; m
   const { c } = useTheme();
   const loud = cat.id === SUBSCRIPTIONS;
   return (
-    <Pressable
+    <PressCard
       onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: cat.id, month } })}
-      accessibilityRole="button"
       accessibilityLabel={`${cat.label}, ${cedi(amount)}`}
-      style={({ pressed }) => ({ width: 140, padding: 16, gap: 14, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: loud ? c.aVioletSoft : c.aSurface, opacity: pressed ? 0.7 : 1 })}>
+      fill={loud ? c.aVioletSoft : c.aSurface}
+      style={{ width: 140, padding: 16, gap: 14 }}>
       <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.aRaised, alignItems: 'center', justifyContent: 'center' }}>
         <Icon ios={cat.ios as never} android={cat.android as never} size={18} color={loud ? c.aVioletText : c.aText} />
       </View>
@@ -97,7 +100,7 @@ function CategoryCard({ cat, amount, month }: { cat: Category; amount: number; m
           {cat.label}
         </Text>
       </View>
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -171,7 +174,7 @@ export default function Spending() {
         <Text accessibilityRole="header" color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 32, lineHeight: 38, letterSpacing: -1 }}>
           Spending
         </Text>
-        <Pressable
+        <ScalePress
           onPress={() => {
             haptic.select();
             setPicking(true);
@@ -179,12 +182,12 @@ export default function Spending() {
           accessibilityRole="button"
           accessibilityLabel={`${monthName(month, 'long')}. Change month`}
           hitSlop={8}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 10, borderRadius: radius.pill, backgroundColor: c.aBandFill, opacity: pressed ? 0.7 : 1 })}>
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 10, borderRadius: radius.pill, backgroundColor: c.aBandFill }}>
           <Text variant="body" color={c.aBandText} style={{ fontSize: 14, lineHeight: 18 }}>
             {monthName(month, 'long')}
           </Text>
           <Icon ios="chevron.down" android="expand_more" size={16} color={c.aBandText2} />
-        </Pressable>
+        </ScalePress>
       </View>
       {list.length || back.length ? (
         <>
@@ -243,9 +246,12 @@ export default function Spending() {
 
             <ToSortRow count={toSort.length} />
 
-            {days.map((d) => (
-              <Day key={month + d} day={d} label={dayLabel(d, today)} list={list.filter((e) => e.date === d)} back={back.filter((e) => e.date === d)} month={month} flagOf={flagOf} />
-            ))}
+            {/* A month's rows show at once (keyed, entering skipped); a payment added, filed or removed fades and the rest slide. */}
+            <LayoutAnimationConfig key={month} skipEntering>
+              {days.map((d) => (
+                <Day key={month + d} day={d} label={dayLabel(d, today)} list={list.filter((e) => e.date === d)} back={back.filter((e) => e.date === d)} month={month} flagOf={flagOf} />
+              ))}
+            </LayoutAnimationConfig>
           </>
         )}
       </BandPage>
@@ -282,15 +288,15 @@ function Search({ query, onChange, categories, today, flagOf }: { query: string;
   const shown = found.slice(0, SHOWN);
   const days = [...new Set(shown.map((e) => e.date))];
   return (
-    <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+    <Animated.View entering={FadeIn.duration(motion.fast)} style={{ flex: 1, backgroundColor: c.aCanvas }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: space.gutter, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: insets.top + 12 }}>
           <SearchField value={query} onChange={onChange} />
-          <Pressable onPress={() => onChange(null)} accessibilityRole="button" accessibilityLabel="Close search" hitSlop={12} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+          <ScalePress onPress={() => onChange(null)} accessibilityRole="button" accessibilityLabel="Close search" hitSlop={12}>
             <Text variant="body" color={c.aText}>
               Cancel
             </Text>
-          </Pressable>
+          </ScalePress>
         </View>
         {!query.trim() ? null : !found.length ? (
           <EmptyState state="searching" title="Nothing matches" />
@@ -324,7 +330,7 @@ function Search({ query, onChange, categories, today, flagOf }: { query: string;
         )}
         <View style={{ height: insets.bottom + 16 }} />
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -374,7 +380,9 @@ function Day({ day, label, list, back, month, flagOf }: { day: string; label: st
     // The date opens the day as a slip (E10).
     <DayGroup date={day} onDay={() => router.push({ pathname: '/spend/day', params: { date: day } })} a11y={`${label}, ${cedi(total(list))}. See the day's slip`}>
       {rows.map((e, i) => (
-        <ExpenseRow key={e.id} e={e} categories={categories} first={i === 0} flag={flagOf(e)} />
+        <Animated.View key={e.id} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
+          <ExpenseRow e={e} categories={categories} first={i === 0} flag={flagOf(e)} />
+        </Animated.View>
       ))}
       {fees.length > 0 && (
         // A day's fees and E-levy read as one line; tapping shows every fee this month.

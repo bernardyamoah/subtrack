@@ -9,6 +9,7 @@ import { ARow, AHeading } from '@/components/aave';
 import { Button } from '@/components/button';
 import { ChipRow } from '@/components/chip-row';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { categoryLabels } from '@/data/categories';
 import { brandAliases, brands, categoryWords } from '@/data/brands';
@@ -34,7 +35,6 @@ const filters: { id: string; label: string; match: (b: Brand) => boolean }[] = [
   { id: 'social', label: 'Gaming and social', match: (b) => b.group === 'gaming-social' },
   { id: 'local', label: 'Africa and local', match: (b) => !!b.local },
 ];
-
 
 /**
  * Pick a service (Aave): the question as the title, a pill search, category tabs on a hairline, and the services as
@@ -115,11 +115,11 @@ export default function PickBrand() {
         ) : null}
       </View>
       {searching && (
-        <Pressable onPress={cancel} accessibilityRole="button" hitSlop={10} style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+        <PressCard onPress={cancel} accessibilityLabel="Cancel" hitSlop={10} fill="transparent" style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text variant="body" color={c.aText}>
             Cancel
           </Text>
-        </Pressable>
+        </PressCard>
       )}
     </View>
   );
@@ -298,7 +298,7 @@ function BrandRow({ b, mark, first, onPress }: { b: Brand; mark?: [number, numbe
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${b.name}, ${category}${tracked ? ', already tracked' : ''}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline, opacity: pressed ? 0.6 : 1 })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline, backgroundColor: pressed ? c.aFill : 'transparent' })}>
       <BrandIcon slug={b.slug} label={b.name} size={40} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="body" color={c.aText} numberOfLines={1}>

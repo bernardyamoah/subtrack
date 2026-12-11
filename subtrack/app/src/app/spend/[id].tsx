@@ -9,6 +9,7 @@ import { CategoryPicker } from '@/components/category-picker';
 import { DateDrawer } from '@/components/date-drawer';
 import { logoFor, paidFrom, timeOf } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Menu } from '@/components/menu';
 import { MessageText } from '@/components/message-text';
 import { Segmented } from '@/components/segmented';
@@ -158,17 +159,17 @@ export default function PaymentDetail() {
         </View>
       )}
       {others.length > 0 && (
-        <Pressable
+        <PressCard
           onPress={() => router.push(`/twice/${twins!.at(-1)!.id}`)}
-          accessibilityRole="button"
           accessibilityLabel={`${others.length === 1 ? 'Charged twice' : `Charged ${others.length + 1} times`}. Same amount at ${times}. See the charges`}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: c.aBandFill, opacity: pressed ? 0.7 : 1 })}>
+          fill={c.aBandFill}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.tile }}>
           <Icon ios="doc.on.doc" android="content_copy" size={16} color={c.aViolet} />
           <Text variant="body" color={c.aViolet} numberOfLines={2} style={{ flex: 1, fontSize: 14, lineHeight: 18 }}>
             {others.length === 1 ? 'Charged twice?' : `Charged ${others.length + 1} times?`} Same amount at {times}
           </Text>
           <Icon ios="chevron.right" android="chevron_right" size={16} color={c.aBandText2} />
-        </Pressable>
+        </PressCard>
       )}
     </Band>
   );

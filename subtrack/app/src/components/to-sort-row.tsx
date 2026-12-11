@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { useTheme } from '@/theme/theme';
 import { fonts, radius } from '@/theme/tokens';
@@ -14,11 +15,10 @@ export function ToSortRow({ count, label = 'Payments to sort' }: { count: number
   const { c } = useTheme();
   if (!count) return null;
   return (
-    <Pressable
+    <PressCard
       onPress={() => router.push('/spend/sort')}
-      accessibilityRole="button"
       accessibilityLabel={`${count} payment${count === 1 ? '' : 's'} to sort`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.aFill : c.aSurface })}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 14, paddingHorizontal: 16 }}>
       <View style={{ minWidth: 28, height: 28, paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: c.aInk, alignItems: 'center', justifyContent: 'center' }}>
         <Text variant="caption" color={c.aOnInk} style={{ fontFamily: fonts.body }}>
           {count}
@@ -28,6 +28,6 @@ export function ToSortRow({ count, label = 'Payments to sort' }: { count: number
         {label}
       </Text>
       <Icon ios="chevron.right" android="chevron_right" size={20} color={c.aText2} />
-    </Pressable>
+    </PressCard>
   );
 }

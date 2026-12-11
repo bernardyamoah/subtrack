@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
 import { ARow, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
+import { PressCard } from '@/components/press-card';
 import { CountUp } from '@/components/count-up';
 import { paidFrom, timeOf } from '@/components/expense-row';
 import { Text } from '@/components/text';
@@ -17,7 +18,7 @@ import { weekdayDate } from '@/domain/today';
 import { Band, BandIcon, BandPage, DayGroup, Heading } from '@/screens/band';
 import { figure, group } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { palette, radius, space } from '@/theme/tokens';
+import { palette, space } from '@/theme/tokens';
 
 // The band is dark in both modes, so "over" takes the dark palette's danger.
 const OVER = palette.dark.aDanger;
@@ -98,11 +99,10 @@ export default function SafeToSpend() {
             const out = leftOut.includes(b.source);
             const sub = out ? 'Left out' : `${b.manual ? 'Set by you · ' : ''}${when(b.at)}`;
             return (
-              <Pressable
+              <PressCard
                 onPress={() => router.push({ pathname: '/safe/account', params: { source: b.source } })}
-                accessibilityRole="button"
                 accessibilityLabel={`${paidFrom(b.source)}, ${sub}: ${cedi(b.amount)}`}
-                style={({ pressed }) => ({ width: 150, padding: 16, gap: 12, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.aSurface, opacity: pressed ? 0.7 : out ? 0.5 : 1 })}>
+                style={{ width: 150, padding: 16, gap: 12, opacity: out ? 0.5 : 1 }}>
                 <BrandIcon slug={b.source} label={paidFrom(b.source)} size={36} />
                 <View style={{ gap: 2 }}>
                   <Text variant="body" color={c.aText} numberOfLines={1} style={{ fontSize: 17, lineHeight: 22, letterSpacing: -0.3 }}>
@@ -115,7 +115,7 @@ export default function SafeToSpend() {
                     {sub}
                   </Text>
                 </View>
-              </Pressable>
+              </PressCard>
             );
           }}
         />

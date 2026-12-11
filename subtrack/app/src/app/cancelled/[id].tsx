@@ -2,13 +2,14 @@ import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Confetti } from '@/components/confetti';
 import { CountUp } from '@/components/count-up';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { useAmountsHidden } from '@/data/privacy';
 import { cancelSubscription, getSubscription, restoreSubscription, useCancelled } from '@/data/store';
@@ -87,14 +88,9 @@ export default function Cancelled() {
       <StatusBar style="light" />
       <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 12, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 16, gap: 24 }}>
         <View style={{ flexDirection: 'row' }}>
-          <Pressable
-            onPress={() => goBack()}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            hitSlop={4}
-            style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.aBandFill, opacity: pressed ? 0.7 : 1, alignItems: 'center', justifyContent: 'center' })}>
+          <PressCard onPress={() => goBack()} accessibilityLabel="Close" hitSlop={4} fill={c.aBandFill} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}>
             <Icon ios="xmark" android="close" size={20} color={c.aBandText} />
-          </Pressable>
+          </PressCard>
         </View>
 
         <View style={{ flex: 1 }} />
@@ -142,24 +138,16 @@ export default function Cancelled() {
         <View style={{ flex: 1 }} />
 
         <View style={{ gap: 10 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Done"
-            onPress={() => goBack()}
-            style={({ pressed }) => ({ height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: c.aBandText, opacity: pressed ? 0.8 : 1 })}>
+          <PressCard accessibilityLabel="Done" onPress={() => goBack()} fill={c.aBandText} style={{ height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill }}>
             <Text variant="body" color={c.aBand}>
               Done
             </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Undo, keep ${sub.name}`}
-            onPress={undo}
-            style={({ pressed }) => ({ height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: c.aBandFill, opacity: pressed ? 0.6 : 1 })}>
+          </PressCard>
+          <PressCard accessibilityLabel={`Undo, keep ${sub.name}`} onPress={undo} fill="transparent" outline={c.aBandFill} style={{ height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill }}>
             <Text variant="body" color={c.aBandText}>
               Undo
             </Text>
-          </Pressable>
+          </PressCard>
         </View>
       </View>
       {/* Confetti bursts from the card as it lands; under reduced motion the still set above stands in. */}

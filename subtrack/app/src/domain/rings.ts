@@ -102,3 +102,30 @@ export function dialPills(chips: DialChip[], marks: (DialChip & { rise: boolean;
     }),
   };
 }
+
+/**
+ * One SVG path for many dial ticks, `s` flattened as x1, y1, x2, y2, k per tick of `n`: each whose middle lies in turn `from`..`to` (fractions clockwise from the top), grown
+ * from its inner end by `grow`; the tick the `to` edge is crossing grows with it, so a moving edge reads as smooth.
+ */
+export function ticksPath(s: number[], n: number, from: number, to: number, grow: number) {
+  'worklet';
+  let d = '';
+  for (let i = 0; i < s.length; i += 5) {
+    const k = s[i + 4];
+    if ((k + 0.5) / n < from) continue;
+    const f = Math.min(1, Math.max(0, (to - k / n) * n)) * grow;
+    if (f <= 0.001) continue;
+    d += `M${s[i]} ${s[i + 1]}L${s[i] + (s[i + 2] - s[i]) * f} ${s[i + 1] + (s[i + 3] - s[i + 1]) * f}`;
+  }
+  return d || 'M0 0';
+}
+
+/**
+ * Home's dial centre as fixed slots, top to bottom, for a figure of font size `figure`: the label, the figure, the
+ * sub line, and the Safe pill (10 above, 32 pill, 6, 16 payday line), with `gap` between. Every slot keeps its
+ * height whatever it shows, so swapping content never moves or overlaps anything.
+ */
+export const centreSlots = (figure: number) => {
+  const s = { label: 18, figure: figure + 6, sub: 16, pill: 10 + 32 + 6 + 16, gap: 4 };
+  return { ...s, total: s.label + s.figure + s.sub + s.pill + 3 * s.gap };
+};

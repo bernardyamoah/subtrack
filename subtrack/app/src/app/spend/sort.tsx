@@ -9,6 +9,8 @@ import { Confetti } from '@/components/confetti';
 import { Dialog } from '@/components/dialog';
 import { paidFrom } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
+import { BarFill } from '@/components/ink';
+import { ScalePress } from '@/components/press-card';
 import { Mascot } from '@/components/mascot';
 import { Text } from '@/components/text';
 import { Toggle } from '@/components/toggle';
@@ -269,7 +271,7 @@ export default function ToSort() {
           </View>
           {place && (
             <View accessible accessibilityLabel={`${done} of ${total} sorted`} style={{ height: 4, borderRadius: 2, backgroundColor: c.aFill, overflow: 'hidden' }}>
-              <View style={{ width: `${total ? Math.round((done / total) * 100) : 0}%`, height: 4, borderRadius: 2, backgroundColor: c.aInk }} />
+              <BarFill value={total ? done / total : 0} height={4} color={c.aInk} />
             </View>
           )}
         </View>
@@ -359,7 +361,7 @@ export default function ToSort() {
                 const ai = k.id === hintId;
                 const on = k.id === pick;
                 return (
-                  <Pressable
+                  <ScalePress
                     key={k.id}
                     onPress={() => {
                       haptic.select();
@@ -368,7 +370,8 @@ export default function ToSort() {
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
                     accessibilityLabel={ai ? `${k.label}, suggested` : k.label}
-                    style={({ pressed }) => ({
+                    // The 1.5 border is always there (clear when off) so picking doesn't shift the tile.
+                    style={{
                       width: '31.8%',
                       height: 72,
                       gap: 6,
@@ -377,16 +380,15 @@ export default function ToSort() {
                       paddingHorizontal: 6,
                       borderRadius: 16,
                       borderCurve: 'continuous',
-                      borderWidth: on ? 1.5 : 0,
-                      borderColor: c.aViolet,
-                      backgroundColor: on ? c.aVioletSoft : pressed ? c.aFill : c.aSurface,
-                      transform: [{ scale: pressed ? 0.97 : 1 }],
-                    })}>
+                      borderWidth: 1.5,
+                      borderColor: on ? c.aViolet : 'transparent',
+                      backgroundColor: on ? c.aVioletSoft : c.aSurface,
+                    }}>
                     <Icon ios={(ai ? 'sparkles' : k.ios) as never} android={(ai ? 'auto_awesome' : k.android) as never} size={18} color={on || ai ? c.aVioletText : c.aText} />
                     <Text variant="body" color={on || ai ? c.aVioletText : c.aText} numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>
                       {k.label}
                     </Text>
-                  </Pressable>
+                  </ScalePress>
                 );
               })}
             </View>

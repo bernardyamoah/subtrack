@@ -2,12 +2,13 @@ import { screenPendingWithAi } from '@/data/ai-sort';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import Animated, { Easing, FadeIn, useReducedMotion, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { askForReminders } from '@/data/phone-sync';
 import { BrandIcon } from '@/components/brand-icon';
+import { PressCard } from '@/components/press-card';
 import { APill } from '@/components/aave';
 import { Button } from '@/components/button';
 import { CountUp } from '@/components/count-up';
@@ -72,18 +73,17 @@ function Empty() {
             const b = brandBySlug(slug);
             const name = b?.name.replace(' Premium', '').replace(' Plus', '') ?? slug;
             return (
-              <Pressable
+              <PressCard
                 key={slug}
                 onPress={() => addBrand(slug)}
-                accessibilityRole="button"
                 accessibilityLabel={`Add ${b?.name ?? slug}`}
-                hitSlop={{ top: 4, bottom: 4 }}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: radius.pill, backgroundColor: c.aSurface, opacity: pressed ? 0.7 : 1 })}>
+                hitSlop={4}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: radius.pill }}>
                 <BrandIcon slug={slug} size={28} />
                 <Text variant="body" color={c.aText}>
                   {name}
                 </Text>
-              </Pressable>
+              </PressCard>
             );
           })}
         </View>
@@ -233,11 +233,11 @@ export default function Results() {
             </View>
           )}
           {!all && subs.length > listed.length && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Show ${subs.length - listed.length} more`} onPress={() => setAll(true)} style={({ pressed }) => ({ minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+            <PressCard accessibilityLabel={`Show ${subs.length - listed.length} more`} onPress={() => setAll(true)} fill="transparent" style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
               <Text variant="bodyRegular" color={c.aText2} style={{ fontSize: 14 }}>
                 + {subs.length - listed.length} more
               </Text>
-            </Pressable>
+            </PressCard>
           )}
           {found.length > 0 && others > 0 && (
             // The rest of what the scan read: not the headline here, just where it went.

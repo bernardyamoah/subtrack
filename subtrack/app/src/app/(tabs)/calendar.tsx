@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AaveScreen, ARoundButton } from '@/components/aave';
@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/empty-state';
 import { ExpenseRow } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
+import { PressCard } from '@/components/press-card';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { useAmountsHidden } from '@/data/privacy';
@@ -27,6 +28,14 @@ import { layout, motion, radius, space } from '@/theme/tokens';
 
 const out = Easing.bezier(...motion.easing.out);
 const ROW = 64;
+const BAND_AT = 140;
+
+/** Past BAND_AT the grid moves at 35% of the finger: rubber-band resistance (as review.tsx). */
+const band = (x: number) => {
+  'worklet';
+  const a = Math.abs(x);
+  return Math.sign(x) * (a < BAND_AT ? a : BAND_AT + (a - BAND_AT) * 0.35);
+};
 
 /** Charges that land on each day of a month. Monthly plans repeat; yearly ones only in their month; weekly ones every 7 days. */
 function chargesFor(subscriptions: Subscription[], year: number, month: number) {
@@ -55,19 +64,24 @@ function DayCell({ day, subs, spent, selected, isToday, past, onPress }: { day: 
   useAmountsHidden(); // re-render when amounts are hidden or shown
   const shown = subs.slice(0, subs.length > 2 ? 1 : 2);
   const extra = subs.length - shown.length;
+  const reduce = useReducedMotion();
+  const pressed = useSharedValue(0);
+  const press = useAnimatedStyle(() => ({ transform: [{ scale: reduce ? 1 : 1 - pressed.get() * (1 - motion.pressScale) }] }));
 
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => pressed.set(withTiming(1, { duration: motion.press, easing: out }))}
+      onPressOut={() => pressed.set(withTiming(0, { duration: motion.release, easing: out }))}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={`${day}${isToday ? ', today' : ''}${subs.length ? `, ${subs.length} charge${subs.length > 1 ? 's' : ''}` : ''}${spent ? `, ${cedi(spent)} spent` : ''}`}
       style={{ flex: 1, height: ROW, alignItems: 'center', paddingTop: 6, gap: 4 }}>
-      <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: isToday ? c.aInk : 'transparent' }}>
+      <Animated.View style={[{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: isToday ? c.aInk : 'transparent' }, press]}>
         <Text variant="body" color={isToday ? c.aOnInk : selected ? c.aVioletText : past ? c.aText3 : c.aText} style={{ fontSize: 14, lineHeight: 18 }}>
           {day}
         </Text>
-      </View>
+      </Animated.View>
       {shown.length > 0 ? (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {shown.map((s, i) => (
@@ -212,31 +226,46 @@ export default function Calendar() {
     setSelected(d);
     jump(d, d !== day && !byDay.has(d) && !spentByDay.has(d));
   };
+  // The arrows are PressCards (their own haptic); a swipe gets its tick in swipeGo.
   const go = (dir: number) => {
-    haptic.select();
     setCursor((p) => {
       const d = new Date(Date.UTC(p.y, p.m + dir, 1));
       return { y: d.getUTCFullYear(), m: d.getUTCMonth(), dir };
     });
     setSelected(1);
   };
+  // PressCard gives the Today pill its haptic.
   const toToday = () => {
-    haptic.select();
     setCursor({ y: today.getUTCFullYear(), m: today.getUTCMonth(), dir: isThisMonth ? 0 : cursor.y * 12 + cursor.m > today.getUTCFullYear() * 12 + today.getUTCMonth() ? -1 : 1 });
     setSelected(today.getUTCDate());
     const t = today.getUTCDate();
     jump(t, !isThisMonth || (t !== day && !byDay.has(t) && !spentByDay.has(t)));
   };
-  // Swipe the grid sideways for the next or previous month; vertical drags scroll the page.
+  // Swipe the grid sideways for the next or previous month; it follows the finger (rubber-banded), vertical drags scroll the page.
+  const dx = useSharedValue(0);
+  const swipeGo = (dir: number) => {
+    haptic.select();
+    go(dir);
+  };
+  // The grid lets go of the finger only once the new month has mounted, so the old one never snaps back first.
+  useEffect(() => {
+    dx.set(withTiming(0, { duration: motion.fast, easing: out }));
+  }, [cursor, dx]);
   const swipe = Gesture.Pan()
     .runOnJS(GESTURE_JS)
     .activeOffsetX([-14, 14])
     .failOffsetY([-12, 12])
+    .onUpdate((e) => {
+      'worklet';
+      if (!reduce) dx.set(band(e.translationX));
+    })
     .onEnd((e) => {
       'worklet';
-      if (e.translationX < -60 || e.velocityX < -500) toJS(go, 1);
-      else if (e.translationX > 60 || e.velocityX > 500) toJS(go, -1);
+      const dir = e.translationX < -60 || e.velocityX < -500 ? 1 : e.translationX > 60 || e.velocityX > 500 ? -1 : 0;
+      if (dir) toJS(swipeGo, dir);
+      else dx.set(withSpring(0, { dampingRatio: 0.8, duration: 300, velocity: e.velocityX }));
     });
+  const track = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
 
   const filterLabel = filters.find((f) => f.id === filter)!.label;
   const dateLabel = (d: Date, long = false) => d.toLocaleDateString('en-GB', { weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : 'short', timeZone: 'UTC' });
@@ -267,16 +296,11 @@ export default function Calendar() {
             {label}
           </Text>
           {!onToday && (
-            <Pressable
-              onPress={toToday}
-              accessibilityRole="button"
-              accessibilityLabel="Back to today"
-              hitSlop={4}
-              style={({ pressed }) => ({ height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.aFill, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+            <PressCard onPress={toToday} accessibilityLabel="Back to today" hitSlop={4} fill={c.aFill} style={{ height: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center' }}>
               <Text variant="body" color={c.aText} style={{ fontSize: 14 }}>
                 Today
               </Text>
-            </Pressable>
+            </PressCard>
           )}
           <ARoundButton ios="chevron.left" android="chevron_left" label="Previous month" onPress={() => go(-1)} />
           <ARoundButton ios="chevron.right" android="chevron_right" label="Next month" onPress={() => go(1)} />
@@ -306,20 +330,17 @@ export default function Calendar() {
           }}
         />
         {show === 'Subscriptions' && (
-          <Pressable
-            onPress={() => {
-              haptic.select();
-              setPicking(true);
-            }}
+          <PressCard
+            onPress={() => setPicking(true)}
             hitSlop={6}
-            accessibilityRole="button"
             accessibilityLabel={`Show: ${filterLabel}`}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingLeft: 14, paddingRight: 10, borderRadius: radius.pill, backgroundColor: filter !== 'all' ? c.aInk : c.aFill, opacity: pressed ? 0.7 : 1 })}>
+            fill={filter !== 'all' ? c.aInk : c.aFill}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingLeft: 14, paddingRight: 10, borderRadius: radius.pill }}>
             <Text variant="body" color={filter !== 'all' ? c.aOnInk : c.aText} style={{ fontSize: 14 }}>
               {filterLabel}
             </Text>
             <Icon ios="chevron.down" android="expand_more" size={14} color={filter !== 'all' ? c.aOnInk : c.aText} />
-          </Pressable>
+          </PressCard>
         )}
       </View>
       <Menu
@@ -330,37 +351,39 @@ export default function Calendar() {
       />
 
       <GestureDetector gesture={swipe}>
-        <Animated.View key={`${cursor.y}-${cursor.m}-${filter}-${show}`} entering={cursor.dir ? monthEntering(cursor.dir) : undefined} style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-              <Text key={i} variant="caption" color={c.aText3} style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>
-                {d}
-              </Text>
-            ))}
-          </View>
-          <View onLayout={(e) => setGridW(e.nativeEvent.layout.width / 7)}>
-            <SelectedTile col={selCell % 7} row={Math.floor(selCell / 7)} w={gridW} />
-            {weeks.map((w, i) => (
-              <View key={i} style={{ flexDirection: 'row' }}>
-                {w.map((d, j) =>
-                  d ? (
-                    <DayCell
-                      key={j}
-                      day={d}
-                      subs={byDay.get(d) ?? []}
-                      spent={(spentByDay.get(d) ?? []).reduce((n, e) => n + e.amount, 0)}
-                      selected={d === day}
-                      isToday={isThisMonth && d === today.getUTCDate()}
-                      past={dayIsPast(d)}
-                      onPress={() => pick(d)}
-                    />
-                  ) : (
-                    <View key={j} style={{ flex: 1 }} />
-                  ),
-                )}
-              </View>
-            ))}
-          </View>
+        <Animated.View style={track}>
+          <Animated.View key={`${cursor.y}-${cursor.m}-${filter}-${show}`} entering={cursor.dir ? monthEntering(cursor.dir) : undefined} style={{ gap: 4 }}>
+            <View style={{ flexDirection: 'row' }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+                <Text key={i} variant="caption" color={c.aText3} style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>
+                  {d}
+                </Text>
+              ))}
+            </View>
+            <View onLayout={(e) => setGridW(e.nativeEvent.layout.width / 7)}>
+              <SelectedTile col={selCell % 7} row={Math.floor(selCell / 7)} w={gridW} />
+              {weeks.map((w, i) => (
+                <View key={i} style={{ flexDirection: 'row' }}>
+                  {w.map((d, j) =>
+                    d ? (
+                      <DayCell
+                        key={j}
+                        day={d}
+                        subs={byDay.get(d) ?? []}
+                        spent={(spentByDay.get(d) ?? []).reduce((n, e) => n + e.amount, 0)}
+                        selected={d === day}
+                        isToday={isThisMonth && d === today.getUTCDate()}
+                        past={dayIsPast(d)}
+                        onPress={() => pick(d)}
+                      />
+                    ) : (
+                      <View key={j} style={{ flex: 1 }} />
+                    ),
+                  )}
+                </View>
+              ))}
+            </View>
+          </Animated.View>
         </Animated.View>
       </GestureDetector>
 
@@ -374,9 +397,12 @@ export default function Calendar() {
           const free = !subs.length && !paidOut.length;
           const on = d === day;
           return (
-            <View
+            <Animated.View
               // Keyed by month too: a new month remounts its groups, so onLayout fires and Today can scroll to its day.
               key={`${cursor.y}-${cursor.m}-${d}`}
+              // A free day's line fades in and out; no layout transition (it would fight the onLayout scroll).
+              entering={free ? FadeIn.duration(motion.fast) : undefined}
+              exiting={free ? FadeOut.duration(100) : undefined}
               onLayout={(e) => {
                 groupY.current.set(d, e.nativeEvent.layout.y);
                 scrollTo(d);
@@ -388,20 +414,17 @@ export default function Calendar() {
                   {relative(d)}
                 </Text>
                 {on && !dayIsPast(d) ? (
-                  <Pressable
-                    onPress={() => {
-                      haptic.press();
-                      router.push({ pathname: '/new/brand', params: { next: isoOf(cursor.y, cursor.m, d) } });
-                    }}
-                    accessibilityRole="button"
+                  <PressCard
+                    onPress={() => router.push({ pathname: '/new/brand', params: { next: isoOf(cursor.y, cursor.m, d) } })}
                     accessibilityLabel={`Add a charge on ${dateLabel(date, true)}`}
                     hitSlop={6}
-                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.aFill, opacity: pressed ? 0.7 : 1 })}>
+                    fill={c.aFill}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: radius.pill }}>
                     <Icon ios="plus" android="add" size={16} color={c.aText} />
                     <Text variant="body" color={c.aText} style={{ fontSize: 14 }}>
                       Add
                     </Text>
-                  </Pressable>
+                  </PressCard>
                 ) : !free ? (
                   <Text variant="body" color={c.aText3} style={{ fontSize: 14 }}>
                     {cedi(total)}
@@ -420,7 +443,7 @@ export default function Calendar() {
                       onPress={() => router.push(`/sub/${s.id}`)}
                       accessibilityRole="button"
                       accessibilityLabel={`${s.name}, ${cedi(s.amount)}, ${dayIsPast(d) ? 'paid' : 'due'} ${dateLabel(date, true)}`}
-                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
+                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.aFill : 'transparent' })}>
                       <BrandIcon slug={s.brand} label={s.name} size={40} />
                       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingVertical: 12, paddingRight: 16, borderTopWidth: k ? 1 : 0, borderTopColor: c.aHairline }}>
                         <View style={{ flex: 1, gap: 2 }}>
@@ -442,7 +465,7 @@ export default function Calendar() {
                   ))}
                 </View>
               )}
-            </View>
+            </Animated.View>
           );
         })}
       </View>

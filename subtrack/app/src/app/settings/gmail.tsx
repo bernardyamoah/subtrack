@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AaveScreen, AHeading, ARow, AStatus } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Dialog } from '@/components/dialog';
 import { Icon } from '@/components/icon';
+import { PressCard } from '@/components/press-card';
 import { ReadBox } from '@/components/read-box';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -28,12 +29,12 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 function Account({ a, onPress }: { a: MailAccount; onPress?: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable
+    <PressCard
       onPress={onPress}
-      disabled={!onPress}
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLabel={a.signedOut ? `${a.email}, signed out. Sign in` : onPress ? `${a.email}. Remove` : a.email}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: radius.pill, backgroundColor: c.aFill, alignSelf: 'flex-start', opacity: pressed ? 0.7 : 1 })}>
+      fill={c.aFill}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: radius.pill, alignSelf: 'flex-start' }}>
       <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
         <Text color={c.aOnViolet} style={{ fontFamily: fonts.body, fontSize: 13, lineHeight: 18 }}>
           {a.email.charAt(0).toUpperCase()}
@@ -49,7 +50,7 @@ function Account({ a, onPress }: { a: MailAccount; onPress?: () => void }) {
       ) : onPress ? (
         <Icon ios="xmark" android="close" size={14} color={c.aText3} />
       ) : null}
-    </Pressable>
+    </PressCard>
   );
 }
 
@@ -165,13 +166,9 @@ export default function GmailSettings() {
           // Signed out: it signs back in. With several accounts, a signed-in one asks whether to remove just it.
           <Account key={a.email} a={a} onPress={a.signedOut ? connect : many ? () => setRemoving(a) : undefined} />
         ))}
-        <Pressable
-          onPress={connect}
-          accessibilityRole="button"
-          accessibilityLabel="Add another account"
-          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+        <PressCard onPress={connect} accessibilityLabel="Add another account" fill={c.aFill} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}>
           <Icon ios="plus" android="add" size={18} color={c.aText} />
-        </Pressable>
+        </PressCard>
       </View>
 
       {reading ? (
@@ -230,15 +227,13 @@ export default function GmailSettings() {
         </View>
       )}
 
-      <Pressable
-        onPress={() => setLeaving(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Disconnect Gmail"
-        style={({ pressed }) => ({ height: 48, paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: c.aFill, alignSelf: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
-        <Text variant="body" color={c.aDanger}>
-          Disconnect Gmail
-        </Text>
-      </Pressable>
+      <View style={{ alignSelf: 'center' }}>
+        <PressCard onPress={() => setLeaving(true)} accessibilityLabel="Disconnect Gmail" fill={c.aFill} style={{ height: 48, paddingHorizontal: 20, borderRadius: radius.pill, justifyContent: 'center' }}>
+          <Text variant="body" color={c.aDanger}>
+            Disconnect Gmail
+          </Text>
+        </PressCard>
+      </View>
 
       <Dialog
         open={!!removing}

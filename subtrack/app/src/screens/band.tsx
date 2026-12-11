@@ -1,12 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useReducedMotion, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
-import { PressCard } from '@/components/press-card';
+import { PressCard, ScalePress } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
@@ -25,9 +25,9 @@ const OUT = Easing.bezier(0.23, 1, 0.32, 1);
 /** A plain 24 px glyph in a 44 hit area, as in the designs' bars. */
 export function BarIcon({ ios, android, label, color, onPress }: Glyph & { label: string; color: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+    <ScalePress onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
       <Icon ios={ios} android={android} size={24} color={color} />
-    </Pressable>
+    </ScalePress>
   );
 }
 
@@ -97,11 +97,11 @@ export function Heading({ title, right, onRight }: { title: string; right?: stri
       </Text>
       {right ? (
         onRight ? (
-          <Pressable onPress={onRight} accessibilityRole="button" accessibilityLabel={right} hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+          <ScalePress onPress={onRight} accessibilityRole="button" accessibilityLabel={right} hitSlop={14}>
             <Text variant="caption" color={c.aText3}>
               {right}
             </Text>
-          </Pressable>
+          </ScalePress>
         ) : (
           <Text variant="caption" color={c.aText3}>
             {right}
@@ -132,9 +132,9 @@ export function DayGroup({ date, children, onDay, a11y }: { date: string; childr
   return (
     <View style={{ flexDirection: 'row', gap: 12 }}>
       {onDay ? (
-        <Pressable onPress={onDay} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={8} style={({ pressed }) => ({ width: 40, paddingTop: 14, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+        <ScalePress onPress={onDay} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={8} style={{ width: 40, paddingTop: 14, alignItems: 'center', alignSelf: 'flex-start' }}>
           {day}
-        </Pressable>
+        </ScalePress>
       ) : (
         <View accessible accessibilityLabel={a11y} style={{ width: 40, paddingTop: 14, alignItems: 'center' }}>
           {day}

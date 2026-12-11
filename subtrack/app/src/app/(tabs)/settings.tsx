@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AaveScreen } from '@/components/aave';
 import { Icon } from '@/components/icon';
@@ -20,6 +20,7 @@ import { defaultReminder, useData, useReminders } from '@/data/store';
 import { country, currency } from '@/domain/currency';
 import { remindLabel } from '@/domain/reminder';
 import { paydayLabel } from '@/domain/safe';
+import { haptic } from '@/lib/haptics';
 import { useShortcutLast } from '@/lib/shortcut';
 import { setThemePref, useTheme, type ThemePref } from '@/theme/theme';
 import { fonts, radius } from '@/theme/tokens';
@@ -55,7 +56,17 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** A 50-high row: a 30 glyph tile, the name, a value, then a chevron when it opens something (or a control). */
-function Row({ ios: i, android, label, value, right, first, danger, href }: Glyph & { label: string; value?: string; right?: ReactNode; first?: boolean; danger?: boolean; href?: Href | (() => void) }) {
+function Row({
+  ios: i,
+  android,
+  label,
+  value,
+  right,
+  first,
+  danger,
+  href,
+  flip,
+}: Glyph & { label: string; value?: string; right?: ReactNode; first?: boolean; danger?: boolean; href?: Href | (() => void); /** A toggle row: a tap anywhere on it flips the switch. */ flip?: () => void }) {
   const { c } = useTheme();
   const body = (
     <>
@@ -74,6 +85,19 @@ function Row({ ios: i, android, label, value, right, first, danger, href }: Glyp
     </>
   );
   const style = { height: 50, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline };
+  // The Toggle inside stays the one accessible switch; the row only widens its tap target.
+  if (flip)
+    return (
+      <Pressable
+        accessible={false}
+        onPress={() => {
+          haptic.select();
+          flip();
+        }}
+        style={style}>
+        {body}
+      </Pressable>
+    );
   if (!href) return <View style={style}>{body}</View>;
   return (
     <PressCard onPress={() => (typeof href === 'function' ? href() : router.push(href))} fill="transparent" accessibilityLabel={[label, value].filter(Boolean).join(', ')} style={[style, { borderRadius: 0 }]}>
@@ -134,8 +158,14 @@ export default function Settings() {
         <Row ios="arrow.left.arrow.right" android="currency_exchange" label="Currency" value={moneyLabel(s.home, s.showIn)} href="/settings/currency" />
         <Row ios="globe" android="public" label="Country" value={country(s.country).name} href="/settings/country" />
         <Row ios="square.grid.2x2" android="category" label="Categories" value={`${categories.length}`} href="/spend/categories" />
-        <Row ios="eye.slash" android="visibility_off" label="Hide amounts" right={<Toggle aave value={hidden} onChange={setAmountsHidden} label="Hide amounts" />} />
-        <Row ios="sparkles" android="auto_awesome" label="Use AI" right={<Toggle aave value={s.aiSortOk} onChange={(aiSortOk) => updateSettings({ aiSortOk })} label="Use AI to sort payments and check scans" />} />
+        <Row ios="eye.slash" android="visibility_off" label="Hide amounts" flip={() => setAmountsHidden(!hidden)} right={<Toggle aave value={hidden} onChange={setAmountsHidden} label="Hide amounts" />} />
+        <Row
+          ios="sparkles"
+          android="auto_awesome"
+          label="Use AI"
+          flip={() => updateSettings({ aiSortOk: !s.aiSortOk })}
+          right={<Toggle aave value={s.aiSortOk} onChange={(aiSortOk) => updateSettings({ aiSortOk })} label="Use AI to sort payments and check scans" />}
+        />
       </Group>
 
       <Group label="Your data">

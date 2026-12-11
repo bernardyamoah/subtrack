@@ -44,7 +44,7 @@ function Bar({ value, max, height, width, on, index, ink }: { value: number; max
 }
 
 /**
- * Spend bars, single hue (DESIGN.md › Charts): bars are `ink` at 45%, the selected one (the latest by
+ * Spend bars on the web (phones use spend-bars.native.tsx, Victory on Skia). Single hue (DESIGN.md › Charts): bars are `ink` at 45%, the selected one (the latest by
  * default) `aViolet`. `ink` (6-digit hex) defaults to `aText`.
  * Tap a bar, or drag across the chart to scrub; the amount label glides to the selected bar (200 ms
  * ease-in-out) and a selection tick marks each change. Values morph when the data changes (Week / Month /
