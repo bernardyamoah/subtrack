@@ -4,6 +4,7 @@ import { BackHandler, Pressable, ScrollView, TextInput, View } from 'react-nativ
 import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ARoundButton, StatusScrim } from '@/components/aave';
 import { CategoryIcon } from '@/components/category-icon';
 import { CountUp } from '@/components/count-up';
 import { EmptyState } from '@/components/empty-state';
@@ -16,13 +17,15 @@ import { Text } from '@/components/text';
 import { ToSortRow } from '@/components/to-sort-row';
 import { useAmountsHidden } from '@/data/privacy';
 import { categoryOf, useCategories, useChargeGroups, useExpenses, useRefunded, useSpending, useToSort, type Category, type Expense } from '@/data/spending';
+import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
+import { spentIn, spentList } from '@/domain/month-feed';
 import { cedi } from '@/domain/money';
 import { byCategory, FEES, inMonth, matchesSearch, monthOf, SUBSCRIPTIONS, total, twiceLabel } from '@/domain/spending';
 import { monthName } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
-import { Band, BandIcon, BandPage, DayGroup, GrowBar, Heading } from '@/screens/band';
-import { figure, group } from '@/screens/band-style';
+import { BandPage, GrowBar, Heading, PageTop } from '@/screens/band';
+import { figure } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, motion, radius, space } from '@/theme/tokens';
 
@@ -37,7 +40,7 @@ const byTime = (a: Expense, b: Expense) => (b.at ?? '').localeCompare(a.at ?? ''
 /** Search shows at most this many payments; the line above still counts them all. */
 const SHOWN = 150;
 
-/** A link pill on the band ("GH₵ 38 fees ›"): `aBandFill`, 32 high, a 48 hit area. */
+/** A link pill under the figure ("GH₵ 38 fees ›"): `aFill`, 32 high, a 48 hit area. */
 function BandLink({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
@@ -46,11 +49,11 @@ function BandLink({ label, a11y, onPress }: { label: string; a11y: string; onPre
       accessibilityRole="button"
       accessibilityLabel={a11y}
       hitSlop={8}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill, backgroundColor: c.aBandFill }}>
-      <Text variant="body" color={c.aBandText} style={{ fontSize: 13, lineHeight: 18 }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingLeft: 12, paddingRight: 8, borderRadius: radius.pill, backgroundColor: c.aFill }}>
+      <Text variant="body" color={c.aText} style={{ fontSize: 13, lineHeight: 18 }}>
         {label}
       </Text>
-      <Icon ios="chevron.right" android="chevron_right" size={14} color={c.aBandText2} />
+      <Icon ios="chevron.right" android="chevron_right" size={14} color={c.aText3} />
     </ScalePress>
   );
 }
@@ -72,13 +75,13 @@ function Pulse({ month, list, today }: { month: string; list: Expense[]; today: 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={`Spending by day${max > 1 ? `, most on day ${top + 1}` : ''}`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 56 }}>
       {perDay.map((v, i) => (
-        <GrowBar key={i} index={i} style={{ flex: 1, height: Math.max(4, Math.round((v / max) * 56)), borderRadius: 3, backgroundColor: i === hot ? c.aViolet : now >= 0 && i > now ? `${c.aBandFill}80` : c.aBandFill }} />
+        <GrowBar key={i} index={i} style={{ flex: 1, height: Math.max(4, Math.round((v / max) * 56)), borderRadius: 3, backgroundColor: i === hot ? c.aViolet : now >= 0 && i > now ? c.aFill : c.aBorder }} />
       ))}
     </View>
   );
 }
 
-/** A category as a card in the side-scrolling row: glyph on a round, the amount, the name. Plans lead in violet. */
+/** A category as a card in the side-scrolling row: a hairline outline, glyph on a round, the amount, the name. Plans lead in violet. */
 function CategoryCard({ cat, amount, month }: { cat: Category; amount: number; month: string }) {
   'use no memo';
   const { c } = useTheme();
@@ -87,9 +90,10 @@ function CategoryCard({ cat, amount, month }: { cat: Category; amount: number; m
     <PressCard
       onPress={() => router.push({ pathname: '/spend/category/[id]', params: { id: cat.id, month } })}
       accessibilityLabel={`${cat.label}, ${cedi(amount)}`}
-      fill={loud ? c.aVioletSoft : c.aSurface}
+      fill="transparent"
+      outline={c.aHairline}
       style={{ width: 140, padding: 16, gap: 14 }}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.aRaised, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: loud ? c.aVioletSoft : c.aFill, alignItems: 'center', justifyContent: 'center' }}>
         <Icon ios={cat.ios as never} android={cat.android as never} size={18} color={loud ? c.aVioletText : c.aText} />
       </View>
       <View style={{ gap: 2 }}>
@@ -148,12 +152,15 @@ export default function Spending() {
   }, [today]);
   const [month, setMonth] = useState(months[0]);
 
-  const list = useMemo(() => inMonth(expenses, month), [expenses, month]);
+  const subs = useSubscriptions();
+  // Every row the header adds up: payments, and plan charges due with no payment logged (they open their plan).
+  const list = useMemo(() => spentList(month, today, subs, expenses), [month, today, subs, expenses]);
   const back = useMemo(() => inMonth(refunded, month), [refunded, month]);
   const split = useMemo(() => byCategory(list), [list]);
+  // The one "spent" figure (as Home, Calendar and Insights), the sum of the rows below.
   const sum = total(list);
   const prev = months[months.indexOf(month) + 1];
-  const before = prev ? total(inMonth(expenses, prev)) : 0;
+  const before = prev ? spentIn(prev, today, subs, expenses) : 0;
   const change = before > 0 ? Math.round(((sum - before) / before) * 100) : null;
   const fees = split.find((s) => s.category === FEES)?.amount ?? 0;
   const sofar = month === monthOf(today);
@@ -162,18 +169,16 @@ export default function Spending() {
   if (searching) return <Search query={query} onChange={setQuery} categories={categories} today={today} flagOf={flagOf} />;
 
   const band = (
-    <Band
+    <PageTop
+      title="Spending"
       actions={
         <>
-          <BandIcon ios="magnifyingglass" android="search" label="Search spending" onPress={() => setQuery('')} />
+          <ARoundButton ios="magnifyingglass" android="search" label="Search spending" onPress={() => setQuery('')} />
           {/* Shares the month being viewed; with nothing spent there is nothing to share. */}
-          {list.length > 0 && <BandIcon ios="square.and.arrow.up" android="ios_share" label={`Share ${monthName(month, 'long')} spending`} onPress={() => router.push({ pathname: '/share', params: { kind: 'spending', month } })} />}
+          {list.length > 0 && <ARoundButton ios="square.and.arrow.up" android="ios_share" label={`Share ${monthName(month, 'long')} spending`} onPress={() => router.push({ pathname: '/share', params: { kind: 'spending', month } })} />}
         </>
-      }>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <Text accessibilityRole="header" color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 32, lineHeight: 38, letterSpacing: -1 }}>
-          Spending
-        </Text>
+      }
+      right={
         <ScalePress
           onPress={() => {
             haptic.select();
@@ -182,31 +187,31 @@ export default function Spending() {
           accessibilityRole="button"
           accessibilityLabel={`${monthName(month, 'long')}. Change month`}
           hitSlop={8}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 10, borderRadius: radius.pill, backgroundColor: c.aBandFill }}>
-          <Text variant="body" color={c.aBandText} style={{ fontSize: 14, lineHeight: 18 }}>
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingLeft: 14, paddingRight: 10, borderRadius: radius.pill, backgroundColor: c.aFill }}>
+          <Text variant="body" color={c.aText} style={{ fontSize: 14, lineHeight: 18 }}>
             {monthName(month, 'long')}
           </Text>
-          <Icon ios="chevron.down" android="expand_more" size={16} color={c.aBandText2} />
+          <Icon ios="chevron.down" android="expand_more" size={16} color={c.aText3} />
         </ScalePress>
-      </View>
+      }>
       {list.length || back.length ? (
         <>
           <View style={{ gap: 4 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-              <Text variant="bodyRegular" color={c.aBandText2} style={{ fontSize: 14, lineHeight: 18 }}>
+              <Text variant="bodyRegular" color={c.aText2} style={{ fontSize: 14, lineHeight: 18 }}>
                 {sofar ? 'Out this month' : `Out in ${monthName(month, 'long')}`}
               </Text>
               {back.length > 0 && (
-                <Text variant="caption" color={c.aBandText2} numberOfLines={1} style={{ flexShrink: 1 }}>
+                <Text variant="caption" color={c.aText2} numberOfLines={1} style={{ flexShrink: 1 }}>
                   {approx(back)}
                   {cedi(total(back))} refunded
                 </Text>
               )}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 }}>
-              <CountUp value={sum} color={c.aBandText} style={{ ...figure(cedi(sum)), flexShrink: 1 }} />
+              <CountUp value={sum} color={c.aText} style={{ ...figure(cedi(sum)), flexShrink: 1 }} />
               {change !== null && change !== 0 && (
-                <Text variant="body" color={c.aViolet} style={{ fontSize: 14, lineHeight: 18, paddingBottom: 8 }}>
+                <Text variant="body" color={c.aVioletText} style={{ fontSize: 14, lineHeight: 18, paddingBottom: 8 }}>
                   {change > 0 ? '+' : '−'}
                   {Math.abs(change)}% vs {monthName(prev, 'short')}
                 </Text>
@@ -215,7 +220,7 @@ export default function Spending() {
           </View>
           <Pulse key={month} month={month} list={list} today={today} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <Text variant="caption" color={c.aBandText2}>
+            <Text variant="caption" color={c.aText3}>
               {list.length} payment{list.length === 1 ? '' : 's'}
             </Text>
             {/* What the month cost in fees and E-levy (35 Fees). */}
@@ -223,12 +228,12 @@ export default function Spending() {
           </View>
         </>
       ) : null}
-    </Band>
+    </PageTop>
   );
 
   return (
     <>
-      <BandPage band={band}>
+      <BandPage onCanvas band={band}>
         {!list.length && !back.length ? (
           <EmptyState key={month} state="sleepy" title={sofar ? `Nothing spent yet in ${monthName(month, 'long')}` : `Nothing spent in ${monthName(month, 'long')}`} action={{ label: 'Log a payment', onPress: () => router.push('/spend/log') }} />
         ) : (
@@ -244,7 +249,7 @@ export default function Spending() {
               </View>
             )}
 
-            <ToSortRow count={toSort.length} />
+            <ToSortRow count={toSort.length} flat />
 
             {/* A month's rows show at once (keyed, entering skipped); a payment added, filed or removed fades and the rest slide. */}
             <LayoutAnimationConfig key={month} skipEntering>
@@ -302,12 +307,12 @@ function Search({ query, onChange, categories, today, flagOf }: { query: string;
           <EmptyState state="searching" title="Nothing matches" />
         ) : (
           <>
-            <View accessibilityLiveRegion="polite" style={{ backgroundColor: c.aBand, borderRadius: radius.lg, borderCurve: 'continuous', paddingVertical: 16, paddingHorizontal: 18, gap: 2 }}>
-              <Text variant="caption" color={c.aBandText2} style={{ fontSize: 12, lineHeight: 16 }}>
+            <View accessibilityLiveRegion="polite" style={{ paddingHorizontal: 4, gap: 2 }}>
+              <Text variant="caption" color={c.aText3} style={{ fontSize: 12, lineHeight: 16 }}>
                 {counted.length} payment{counted.length === 1 ? '' : 's'}
                 {back ? ` · ${back} refunded` : ''}
               </Text>
-              <Text color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 22, lineHeight: 28, letterSpacing: -0.6 }}>
+              <Text color={c.aText} style={{ fontFamily: fonts.body, fontSize: 22, lineHeight: 28, letterSpacing: -0.6 }}>
                 {approx(counted)}
                 {cedi(total(counted))}
               </Text>
@@ -317,7 +322,7 @@ function Search({ query, onChange, categories, today, flagOf }: { query: string;
                 <Text variant="caption" color={c.aText3} style={{ paddingHorizontal: 4 }}>
                   {dayLabel(d, today)}
                 </Text>
-                <View style={group(c)}>
+                <View style={{ marginHorizontal: -space.gutter }}>
                   {shown
                     .filter((e) => e.date === d)
                     .map((e, i) => (
@@ -330,6 +335,7 @@ function Search({ query, onChange, categories, today, flagOf }: { query: string;
         )}
         <View style={{ height: insets.bottom + 16 }} />
       </ScrollView>
+      <StatusScrim />
     </Animated.View>
   );
 }
@@ -377,8 +383,14 @@ function Day({ day, label, list, back, month, flagOf }: { day: string; label: st
   // The day's fees all from one wallet or bank show its logo; a mix keeps the fees icon.
   const feeLogo = sourceLogo(fees);
   return (
-    // The date opens the day as a slip (E10).
-    <DayGroup date={day} onDay={() => router.push({ pathname: '/spend/day', params: { date: day } })} a11y={`${label}, ${cedi(total(list))}. See the day's slip`}>
+    // A day label over flat rows (ExpenseRow pads itself, so the rows run edge to edge); the label opens the day as a slip (E10).
+    <View style={{ gap: 4 }}>
+      <ScalePress onPress={() => router.push({ pathname: '/spend/day', params: { date: day } })} accessibilityRole="button" accessibilityLabel={`${label}, ${cedi(total(list))}. See the day's slip`} hitSlop={8} style={{ alignSelf: 'flex-start', paddingHorizontal: 4 }}>
+        <Text variant="caption" color={c.aText3}>
+          {label}
+        </Text>
+      </ScalePress>
+      <View style={{ marginHorizontal: -space.gutter }}>
       {rows.map((e, i) => (
         <Animated.View key={e.id} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
           <ExpenseRow e={e} categories={categories} first={i === 0} flag={flagOf(e)} />
@@ -415,6 +427,7 @@ function Day({ day, label, list, back, month, flagOf }: { day: string; label: st
           </Text>
         </Pressable>
       )}
-    </DayGroup>
+      </View>
+    </View>
   );
 }

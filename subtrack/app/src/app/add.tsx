@@ -9,7 +9,7 @@ import { useData } from '@/data/store';
 import { useTheme } from '@/theme/theme';
 import { radius } from '@/theme/tokens';
 
-type Option = { label: string; title: string; sub: string; ios: string; android: 'add' | 'receipt_long' | 'account_balance_wallet' | 'sync'; href: Href };
+type Option = { label: string; title: string; /** A value under the title (when the texts were last read); no explainers. */ sub?: string; ios: string; android: 'add' | 'receipt_long' | 'account_balance_wallet' | 'sync'; href: Href };
 
 /** "2 min ago", "3 h ago", or the day: when the texts were last read. */
 const since = (iso: string) => {
@@ -25,11 +25,11 @@ function Options() {
   const lastScan = useData((d) => d.lastScanAt);
   // The sheet slides away first, then the chosen flow takes its place.
   const go = (href: Href) => close(() => router.replace(href));
-  const add: Option = { label: 'Add a subscription', title: 'Add a subscription', sub: 'Pick from 200+ services', ios: 'plus', android: 'add', href: '/new/brand' };
+  const add: Option = { label: 'Add a subscription', title: 'Add subscription', ios: 'plus', android: 'add', href: '/new/brand' };
   const tiles: Option[] = [
-    { label: 'Scan a receipt', title: 'Scan a receipt', sub: 'Photo or screenshot', ios: 'doc.text.viewfinder', android: 'receipt_long', href: '/new/scan' },
-    { label: 'Log a payment', title: 'Log a payment', sub: 'Cash, card, MoMo', ios: 'wallet.pass', android: 'account_balance_wallet', href: '/spend/log' },
-    { label: 'Rescan my texts', title: 'Rescan texts', sub: lastScan ? since(lastScan) : 'Texts and Gmail', ios: 'arrow.triangle.2.circlepath', android: 'sync', href: '/new/rescan' },
+    { label: 'Scan a receipt', title: 'Scan receipt', ios: 'doc.text.viewfinder', android: 'receipt_long', href: '/new/scan' },
+    { label: 'Log a payment', title: 'Log payment', ios: 'wallet.pass', android: 'account_balance_wallet', href: '/spend/log' },
+    { label: 'Rescan my texts', title: 'Rescan texts', sub: lastScan ? since(lastScan) : undefined, ios: 'arrow.triangle.2.circlepath', android: 'sync', href: '/new/rescan' },
   ];
   return (
     <View style={{ gap: 8 }}>
@@ -38,14 +38,9 @@ function Options() {
         <View style={{ width: 48, height: 48, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: c.aViolet, alignItems: 'center', justifyContent: 'center' }}>
           <Icon ios={add.ios as never} android={add.android} size={22} color={c.aOnViolet} />
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="body" color={c.aBandText} style={{ fontSize: 17, lineHeight: 22 }}>
-            {add.title}
-          </Text>
-          <Text variant="caption" color={c.aBandText2}>
-            {add.sub}
-          </Text>
-        </View>
+        <Text variant="body" color={c.aBandText} style={{ flex: 1, fontSize: 17, lineHeight: 22 }}>
+          {add.title}
+        </Text>
         <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aBandText2} />
       </PressCard>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
@@ -55,12 +50,14 @@ function Options() {
               <View style={{ marginBottom: 8 }}>
                 <Icon ios={o.ios as never} android={o.android} size={20} color={c.aText} />
               </View>
-              <Text variant="caption" color={c.aText2}>
-                {o.sub}
-              </Text>
               <Text variant="body" color={c.aText} style={{ fontSize: 17, lineHeight: 22 }}>
                 {o.title}
               </Text>
+              {o.sub ? (
+                <Text variant="caption" color={c.aText3}>
+                  {o.sub}
+                </Text>
+              ) : null}
             </PressCard>
           </View>
         ))}

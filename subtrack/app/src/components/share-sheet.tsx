@@ -8,7 +8,7 @@ import { money, SubReceipt, SummaryReceipt, type OnCanvas, type Paging, type Rec
 import { PagePager, useReceiptPages } from '@/components/receipt-pages';
 import { Printer, PRINTER, SlotShade, usePrint } from '@/components/receipt-printer';
 import { Scaled } from '@/components/scaled';
-import { Segmented } from '@/components/segmented';
+import { ChoiceRows } from '@/components/filter-button';
 import { Sheet } from '@/components/sheet';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -213,7 +213,7 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
         {heading}
       </Text>
 
-      {!sub && <Segmented options={TABS} value={tab} fill onChange={pickTab} />}
+      {!sub && <ChoiceRows options={TABS.map((t) => ({ id: t, label: t === 'Subscriptions' ? 'Plans' : t }))} value={tab} onChange={(v) => pickTab(v as Tab)} />}
 
       {/* The preview is the image: what you see is exactly what gets saved, apart from the printer on top. */}
       {/* Any touch on the preview (a tap, a swipe of the pager, a scroll) jumps the print to its end. */}
@@ -281,9 +281,18 @@ export function ShareSheet({ initial = 'subscriptions', month: monthKey, sub }: 
       </View>
 
       {long && !empty && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
-          <Text variant="body">Long receipt</Text>
-          <Segmented options={['Split', 'One image'] as const} value={split ? 'Split' : 'One image'} small onChange={pick((v) => setPrefs({ receiptSplit: v === 'Split' }))} />
+        <View style={{ gap: 4 }}>
+          <Text variant="caption" soft>
+            Long receipt
+          </Text>
+          <ChoiceRows
+            options={[
+              { id: 'Split', label: 'Split' },
+              { id: 'One image', label: 'One image' },
+            ]}
+            value={split ? 'Split' : 'One image'}
+            onChange={pick((v: string) => setPrefs({ receiptSplit: v === 'Split' }))}
+          />
         </View>
       )}
     </Sheet>

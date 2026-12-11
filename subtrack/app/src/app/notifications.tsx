@@ -1,56 +1,30 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, interpolateColor, LayoutAnimationConfig, LinearTransition, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 
 import { AaveScreen, ARoundButton } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Icon } from '@/components/icon';
-import { PressCard, ScalePress } from '@/components/press-card';
+import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { markRead, useNotifications, type Note } from '@/data/notifications';
 import { useAmountsHidden } from '@/data/privacy';
 import { markTwiceOk, restoreSpending, snapshot } from '@/data/spending';
-import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
 import { motion, radius } from '@/theme/tokens';
 
 const out = Easing.bezier(...motion.easing.out);
 
-const FILTERS = ['All', 'Trials', 'Prices', 'Found'] as const;
-type Filter = (typeof FILTERS)[number];
-// Which chip a note sits under, from its id: due-… (a trial when it says so), rise-…, review-… and scan-…. Double charges show under All.
-const kindOf = (n: Note): Filter | null => (n.id.startsWith('due-') && n.title.includes('trial') ? 'Trials' : n.id.startsWith('rise-') ? 'Prices' : /^(review|scan)-/.test(n.id) ? 'Found' : null);
-
-/** A filter chip: `aInk` when on, `aSurface` otherwise, fading between them in 150 ms. */
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  const { c } = useTheme();
-  const t = useDerivedValue(() => withTiming(on ? 1 : 0, { duration: motion.fast, easing: out }), [on]);
-  const bg = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(t.get(), [0, 1], [c.aSurface, c.aInk]) }));
-  return (
-    <ScalePress
-      onPress={() => {
-        haptic.select();
-        onPress();
-      }}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: on }}
-      accessibilityLabel={label}
-      hitSlop={6}
-      style={[{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center' }, bg]}>
-      <Text variant="body" color={on ? c.aOnInk : c.aText} style={{ fontSize: 14, lineHeight: 18 }}>
-        {label}
-      </Text>
-    </ScalePress>
-  );
-}
+type Kind = 'Trials' | 'Prices' | 'Found';
+// A note's kind, from its id: due-… (a trial when it says so), rise-…, review-… and scan-…; it picks the glyph's tint.
+const kindOf = (n: Note): Kind | null => (n.id.startsWith('due-') && n.title.includes('trial') ? 'Trials' : n.id.startsWith('rise-') ? 'Prices' : /^(review|scan)-/.test(n.id) ? 'Found' : null);
 
 /** A small pill inside a note card (A03): `aInk` for the main one, `aRaised` for the other. */
 function NotePill({ label, main, onPress }: { label: string; main?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <PressCard onPress={onPress} fill={main ? c.aInk : c.aRaised} accessibilityLabel={label} hitSlop={6} style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center' }}>
+    <PressCard onPress={onPress} fill={main ? c.aInk : c.aFill} accessibilityLabel={label} hitSlop={6} style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center' }}>
       <Text variant="body" color={main ? c.aOnInk : c.aText} numberOfLines={1} style={{ fontSize: 14, lineHeight: 18 }}>
         {label}
       </Text>
@@ -90,10 +64,11 @@ function actionsFor(n: Note): Action[] {
 }
 
 /** One note as a card (A03): a trial ending on `aDangerSoft`, something found on `aVioletSoft`, the rest on `aSurface`. */
-function NoteCard({ n }: { n: Note & { unread: boolean } }) {
+function NoteCard({ n, first }: { n: Note & { unread: boolean }; first: boolean }) {
   const { c } = useTheme();
   const kind = kindOf(n);
-  const fill = kind === 'Trials' ? c.aDangerSoft : n.badge?.tone === 'sun' ? c.aVioletSoft : c.aSurface;
+  // Flat rows: the kind's tint is on the glyph's round, not the row.
+  const tint = kind === 'Trials' ? c.aDangerSoft : n.badge?.tone === 'sun' ? c.aVioletSoft : c.aFill;
   const glyph = n.badge?.tone === 'alert' || n.badge?.tone === 'tomato' ? c.aDanger : n.badge?.tone === 'sun' ? c.aVioletText : c.aText;
   const actions = actionsFor(n);
   return (
@@ -102,7 +77,7 @@ function NoteCard({ n }: { n: Note & { unread: boolean } }) {
         markRead([n.id]);
         router.push(n.href);
       }}
-      fill={fill}
+      fill="transparent"
       accessibilityLabel={`${n.unread ? 'Unread. ' : ''}${n.title}. ${n.detail}. ${n.time}`}
       // The pills sit inside this one button for screen readers, so each is offered as an action on it.
       accessibilityActions={actions.map((a) => ({ name: a.label, label: a.label }))}
@@ -112,11 +87,11 @@ function NoteCard({ n }: { n: Note & { unread: boolean } }) {
         markRead([n.id]);
         a.run();
       }}
-      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderRadius: radius.xl }}>
+      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 16, paddingHorizontal: 4, borderRadius: 0, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline }}>
       {n.brand ? (
         <BrandIcon slug={n.brand} label={n.brandName} size={40} />
       ) : (
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.aRaised, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
           <Icon ios={n.badge!.ios as never} android={n.badge!.android as never} size={18} color={glyph} />
         </View>
       )}
@@ -153,15 +128,14 @@ function NoteCard({ n }: { n: Note & { unread: boolean } }) {
   );
 }
 
-/** K27 Notifications (A03): what's due, what to review, what changed, as cards with a filter. Unread gets a violet dot; tapping opens it and marks it read. */
+/** K27 Notifications (A03): what's due, what to review, what changed, as one list of flat rows. Unread gets a violet dot; tapping opens it and marks it read. */
 export default function Notifications() {
   'use no memo'; // the notes' details are built with cedi(), which reads the hide-amounts flag at call time
   const { c } = useTheme();
   useAmountsHidden();
   const { notes, unread } = useNotifications();
-  const [filter, setFilter] = useState<Filter>('All');
-  // Today first, then earlier: one list, no group labels (the times say when).
-  const list = [...notes.filter((n) => n.when === 'today'), ...notes.filter((n) => n.when === 'earlier')].filter((n) => filter === 'All' || kindOf(n) === filter);
+  // One list, newest first: today, then earlier; no group labels (the times say when).
+  const list = [...notes.filter((n) => n.when === 'today'), ...notes.filter((n) => n.when === 'earlier')];
 
   return (
     <AaveScreen
@@ -175,19 +149,13 @@ export default function Notifications() {
           </View>
         ) : undefined
       }>
-      <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 8, marginTop: -8 }}>
-        {FILTERS.map((f) => (
-          <Chip key={f} label={f} on={f === filter} onPress={() => setFilter(f)} />
-        ))}
-      </View>
-
       {list.length > 0 ? (
-        // A switched filter shows its list at once (keyed, entering skipped); within one, cards fade in and out and the rest slide.
-        <LayoutAnimationConfig key={filter} skipEntering>
-          <View style={{ gap: 12 }}>
-            {list.map((n) => (
+        // Cards fade in and out and the rest slide; the first show skips the entrance.
+        <LayoutAnimationConfig skipEntering>
+          <View>
+            {list.map((n, i) => (
               <Animated.View key={n.id} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
-                <NoteCard n={n} />
+                <NoteCard n={n} first={i === 0} />
               </Animated.View>
             ))}
           </View>

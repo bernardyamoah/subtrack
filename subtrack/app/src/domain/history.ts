@@ -10,7 +10,11 @@ export const iso = (y: number, m: number, d: number) => {
 };
 
 /** Half a cycle in days: an estimate closer than this after a real charge is that same renewal. */
-const HALF_CYCLE = { weekly: 4, monthly: 15, yearly: 183 } as const;
+export const HALF_CYCLE = { weekly: 4, monthly: 15, yearly: 183 } as const;
+
+/** A logged payment of `sub` within half a cycle of `date`: that charge is paid, by this payment. */
+export const loggedNear = (logged: { subId?: string; date: string }[], sub: Pick<Subscription, 'id' | 'cycle'>, date: string) =>
+  logged.some((e) => e.subId === sub.id && Math.abs(Date.parse(e.date) - Date.parse(date)) / 86_400_000 < HALF_CYCLE[sub.cycle]);
 
 /** The renewal dates a plan's cycle puts between `start` and `today` (inclusive), any order. */
 function renewals(sub: Subscription, start: string, today: string) {

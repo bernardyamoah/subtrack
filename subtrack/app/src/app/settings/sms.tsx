@@ -114,7 +114,7 @@ function InboxSettings() {
   const line = newest ? `${texts.length.toLocaleString('en-GH')} read · last at ${hm(newest.receivedAt)}` : last ? `Checked ${hm(last)}` : 'Not checked yet';
   const tags = {
     plan: { label: 'Plan', bg: c.aVioletSoft, fg: c.aVioletText },
-    spending: { label: 'Spending', bg: c.aSurface, fg: c.aText2 },
+    spending: { label: 'Spending', bg: c.aFill, fg: c.aText2 },
     ignored: { label: 'Ignored', fg: c.aText3, outline: c.aBorder },
   } as const;
 
@@ -124,9 +124,9 @@ function InboxSettings() {
       subtitle={s.sms ? line : 'Off'}
       actions={<Toggle aave value={s.sms} label="Read payment texts" onChange={(v) => (v ? updateSettings({ sms: true }) : setAsking(true))} />}>
       {recent.length > 0 && (
-        <View style={{ gap: 8 }}>
-          {recent.map(({ text, tag, entry }) => (
-            <View key={`${text.sender}${text.receivedAt}${text.body.length}`} style={{ gap: 8, padding: 14, borderRadius: 16, borderCurve: 'continuous', backgroundColor: c.aFill, opacity: tag === 'ignored' ? 0.6 : 1 }}>
+        <View>
+          {recent.map(({ text, tag, entry }, i) => (
+            <View key={`${text.sender}${text.receivedAt}${text.body.length}`} style={{ gap: 8, paddingVertical: 14, paddingHorizontal: 4, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline, opacity: tag === 'ignored' ? 0.6 : 1 }}>
               <Text color={c.aText2} numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 12, lineHeight: 16 }}>
                 {senderName(text.sender)}
               </Text>

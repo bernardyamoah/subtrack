@@ -1,5 +1,5 @@
 import { currency, figure as figureIn, type CurrencyCode } from './currency.ts';
-import { chargeHistory } from './history.ts';
+import { chargeHistory, loggedNear } from './history.ts';
 import type { Subscription } from './types.ts';
 
 const DAY = 86_400_000;
@@ -45,6 +45,8 @@ export const setShowIn = (code: CurrencyCode | null, perUnit: number | null) => 
 export const setShowDollars = (rate: number | null) => setShowIn(rate ? 'USD' : null, rate);
 
 const showCode = () => shownIn?.code ?? home;
+/** Everything a written figure depends on besides its value: the mask, the home currency, the shown one and its rate. */
+export const amountsKey = () => `${masked ? 1 : 0}|${home}|${shownIn ? `${shownIn.code}@${shownIn.perUnit}` : ''}`;
 /**
  * The currency in use for figures built elsewhere (the counting totals, the receipts): its marks,
  * how its digits are grouped, and the home-to-shown factor.
@@ -97,9 +99,10 @@ export const monthlyEquivalent = (s: Subscription) => (s.cycle === 'monthly' ? s
  * Home's month ring: every charge this month, one entry per occurrence. Paid ones are the plan's charges from the 1st
  * to yesterday (chargeHistory: real SMS amounts first, then the cycle, nothing before `since`); unpaid ones walk
  * forward from nextCharge to the month's end, so a charge due today is unpaid and `next`. `elapsedFrac` puts today in
- * the middle of its day, so the arc ends on today's dot. Assumes the store has already rolled nextCharge forward to today or later.
+ * the middle of its day, so the arc ends on today's dot. `logged`: payments linked to plans (useExpenses), which mark a
+ * charge they paid as paid even before its date. Assumes the store has already rolled nextCharge forward to today or later.
  */
-export function monthRing(subs: Subscription[], todayIso: string) {
+export function monthRing(subs: Subscription[], todayIso: string, logged: { subId?: string; date: string }[] = []) {
   const today = new Date(todayIso + 'T00:00:00Z');
   const days = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
   const month = todayIso.slice(0, 7);
@@ -114,7 +117,8 @@ export function monthRing(subs: Subscription[], todayIso: string) {
   for (const sub of subs) {
     // Monthly and yearly plans land at most once a month; weekly ones every 7 days.
     for (let d = sub.nextCharge; d.slice(0, 7) === month; d = new Date(Date.parse(d) + 7 * DAY).toISOString().slice(0, 10)) {
-      if (d > todayIso || (d === todayIso && !paidToday.has(sub.id))) unpaid.push({ sub, day: dayOf(d), amount: sub.amount, paid: false });
+      // A charge already paid by a logged payment of the plan (early, or a day or two off) is paid, not left to pay.
+      if (d > todayIso || (d === todayIso && !paidToday.has(sub.id))) (loggedNear(logged, sub, d) ? paid : unpaid).push({ sub, day: dayOf(d), amount: sub.amount, paid: loggedNear(logged, sub, d) });
       if (sub.cycle !== 'weekly') break;
     }
   }

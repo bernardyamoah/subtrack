@@ -1,3 +1,4 @@
+import { useAmountsHidden } from '@/data/privacy';
 import { isKnownService } from '@/data/brands';
 import { getToday } from '@/data/today';
 import { router } from 'expo-router';
@@ -138,6 +139,8 @@ const cycleWord = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as 
 
 /** One found plan: its logo, name, where it was seen, then the amount and how often. */
 function Found({ f, first }: { f: Pending; first: boolean }) {
+  'use no memo'; // cedi() reads the mask, currency and rate at call time
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   return (
     <View accessible accessibilityLabel={`${f.name}, ${cedi(f.amount)} ${cycleWord[f.cycle].toLowerCase()}, new`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline }}>
@@ -198,6 +201,8 @@ function Reading({ reads }: { reads: Reads }) {
 }
 
 function Finder({ reads }: { reads: Reads }) {
+  'use no memo'; // cedi() reads the mask, currency and rate at call time
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const tracked = useSubscriptions();

@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import type { ComponentProps, ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -50,11 +51,13 @@ export function AaveScreen({
   tab?: boolean;
   back?: Parameters<typeof goBack>[0];
 }) {
-  const { c } = useTheme();
+  const { c, mode } = useTheme();
   const insets = useSafeAreaInsets();
   const pinned = primary || footer;
   return (
     <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
+      {/* A dark screen left behind in the stack may have set light icons: this page's canvas sets them back. */}
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -88,6 +91,7 @@ export function AaveScreen({
         {/* Room under the content for the tab bar or the pinned action (less the gap above it). */}
         <View style={{ height: (tab ? insets.bottom + 120 : pinned ? 200 : insets.bottom + 40) - 24 }} />
       </ScrollView>
+      <StatusScrim />
       {pinned && (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, backgroundColor: c.aCanvas }}>
           <View style={{ width: '100%', maxWidth: layout.maxWidth - space.gutter * 2, alignSelf: 'center' }}>
@@ -97,6 +101,13 @@ export function AaveScreen({
       )}
     </View>
   );
+}
+
+/** The canvas under the status bar, over a scroll view, so scrolled content never draws under the clock. */
+export function StatusScrim({ color }: { color?: string }) {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: color ?? c.aCanvas }} />;
 }
 
 /** A row's glyph: 20 px in a 36 px `aFill` tile, radius 10; `danger` on `aDangerSoft`. */

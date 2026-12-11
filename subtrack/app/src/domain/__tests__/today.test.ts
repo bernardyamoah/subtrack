@@ -23,3 +23,11 @@ test('yearly and weekly plans roll by their cycle', () => {
   assert.equal(rollForward('2025-03-02', 'yearly', '2026-11-03'), '2027-03-02');
   assert.equal(rollForward('2026-10-20', 'weekly', '2026-11-03'), '2026-11-03');
 });
+
+test('a renewal a week behind today moves to its next date, whatever the cycle', () => {
+  // Google One yearly, last renewed 4 Dec, seen on 11 Dec: next is 4 Dec next year, never a date already gone.
+  assert.equal(rollForward('2026-12-04', 'yearly', '2026-12-11'), '2027-12-04');
+  assert.equal(rollForward('2026-12-04', 'monthly', '2026-12-11'), '2027-01-04');
+  assert.equal(rollForward('2026-12-04', 'weekly', '2026-12-11'), '2026-12-11');
+  assert.equal(rollForward('2024-02-29', 'yearly', '2026-12-11'), '2027-02-28');
+});

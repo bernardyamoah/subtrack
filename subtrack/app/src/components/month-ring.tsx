@@ -8,6 +8,7 @@ import { BrandIcon } from '@/components/brand-icon';
 import { Text } from '@/components/text';
 import { recentRise } from '@/domain/history';
 import { cedi, cediShort, ringDayLabel, type monthRing } from '@/domain/money';
+import { spendTick } from '@/domain/month-feed';
 import { DIAL, dialAt, dialPills, ticksPath, type Box } from '@/domain/rings';
 import { trialLeft } from '@/domain/trials';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
@@ -25,6 +26,13 @@ const TICK = { r1: 110, r2: 124, w: 2 };
 const CHARGE = { r1: 100, r2: 128, w: 3.5 };
 // Payday's three ticks, longer still and always violet: the dial's own payday mark.
 const PAYDAY = { r1: 96, r2: 128, w: 3.5 };
+// Today's middle tick is the today marker: violet, heavier, reaching in past the others.
+const TODAY = { r1: 104, r2: 128, w: 4.5 };
+// The pin: a violet dot (white rim) 14 outside the ticks on a thin needle from the outer tick end. It rests on today and
+// is the scrub knob: it follows the finger day by day and springs back to today on release.
+const PIN = { r: 142, dot: 16, rim: 2, needle: 2 };
+// A logo on today's day steps out this far, clear of the pin's dot.
+const PIN_CLEAR = 12;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const out = Easing.bezier(...motion.easing.out);
@@ -124,24 +132,25 @@ type Props = {
   onLongPressPlan: (id: string) => void;
   /** Payday's day this month, when it's still to come. */
   payday: number | null;
+  /** What was spent each day of the month (index 0 is the 1st): a day up to today with spending gets a longer ink tick. */
+  spend: number[];
   children: ReactNode;
 };
 
 /**
- * Home's one loud element: the month as a dial of ticks, three a day. Ticks gone by are dark, today's violet
- * dot sits just outside, a charge day's tick is longer (violet while due); each charge's logo orbits outside on
+ * Home's one loud element: the month as a dial of ticks, three a day. Ticks gone by are dark, today's tick is
+ * violet, longer and heavier, with the pin (a needle out to a violet dot) on it, a charge day's tick is longer (violet while due); each charge's logo orbits outside on
  * its day (the next one larger with a violet edge; more on the same day step clockwise). A recent price rise shows as a red notch beside the logo; a trial gets a violet arc of the time left
- * round its logo, and a tag in its last week. Pills sit outside the ring or step along it, never over the centre. Dragging along the ring scrubs ahead through the month; a long press on a logo previews cancelling
- * it. The drawing is one adjustable element; `children` go in the middle and stay focusable on their own.
+ * round its logo, and a tag in its last week. Pills sit outside the ring or step along it, never over the centre. Dragging along the ring (or the pin) scrubs through the whole month, the pin following day by day and springing back to today; a long press on a logo previews cancelling
+ * it. A day up to today with spending gets an ink tick, longer the more went out (spendTick). The drawing is one adjustable element; `children` go in the middle and stay focusable on their own.
  */
-export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, lifted, onLongPressPlan, payday, children }: Props) {
+export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, lifted, onLongPressPlan, payday, spend, children }: Props) {
   const { c } = useTheme();
   const reduce = useReducedMotion();
   const { days, elapsedFrac } = ring;
   const todayDay = Math.round(elapsedFrac * days + 0.5);
   const frac = (day: number) => (day - 0.5) / days;
   const N = days * 3;
-  const todayStart = (todayDay - 1) / days;
 
   // Where every logo sits, for drawing and for finding the one under a finger. Items come in day order.
   const seen = new Map<number, number>();
@@ -151,7 +160,8 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
     const nth = seen.get(item.day) ?? 0;
     seen.set(item.day, nth + 1);
     const f = frac(item.day) + (nth * (size + 4)) / (2 * Math.PI * ORBIT);
-    return { item, size, f, r: ORBIT, place: (px: number) => at(f, px, ORBIT) };
+    const r = item.day === todayDay ? ORBIT + PIN_CLEAR : ORBIT;
+    return { item, size, f, r, place: (px: number) => at(f, px, r) };
   });
   // Price-rise and trial marks go once per plan: on its first charge still to come, else its first logo.
   const today = `${ring.month}-${String(todayDay).padStart(2, '0')}`;
@@ -194,36 +204,36 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
   const charged = (day: number) => ring.items.some((i) => i.day === day);
   const dayTip = (day: number) => {
     const on = ring.items.filter((i) => i.day === day);
-    return [ringDayLabel(ring, day), ...(on.length ? on.map((i: Item) => `${i.sub.name} ${cedi(i.amount)}`) : ['Nothing due'])].join(' · ');
+    const spent = spend[day - 1] ?? 0;
+    return [ringDayLabel(ring, day), ...(on.length ? on.map((i: Item) => `${i.sub.name} ${cedi(i.amount)}`) : spent ? [] : ['Nothing due']), ...(spent ? [`${cedi(spent)} spent`] : [])].join(' · ');
   };
 
   // The highlight (scrub range or picked day) is a plain violet path per day, faded and grown in by `hiGrow`; the
-  // thumb rides `thumbTurn`, shown by `thumbOn`, and a drag moves it every frame on the UI thread.
+  // pin rides `pinTurn`, and a drag moves it day by day on the UI thread.
   const hiGrow = useSharedValue(0);
-  const thumbTurn = useSharedValue(0);
-  const thumbOn = useSharedValue(0);
+  const pinTurn = useSharedValue(elapsedFrac);
   const scrubbing = useSharedValue(false);
   const pressed = useSharedValue(-1);
-  // React-driven changes (a tap, a screen reader step, the end of a drag) animate the same values.
+  // React-driven changes (a tap, a screen reader step, the end of a drag, a new day) animate the same values.
   useEffect(() => {
     const day = scrub ?? picked;
     if (day === null) {
       hiGrow.set(withTiming(0, { duration: 150, easing: out }));
-      if (!scrubbing.get()) thumbOn.set(withSpring(0, { dampingRatio: 1, duration: 300 }));
+      // Back to today, with a little give.
+      if (!scrubbing.get()) pinTurn.set(reduce ? elapsedFrac : withSpring(elapsedFrac, { dampingRatio: 0.8, duration: 400 }));
       return;
     }
     // A scrub's range only extends; a new picked day grows in afresh.
     if (scrub === null) hiGrow.set(0);
     hiGrow.set(withTiming(1, { duration: scrub === null ? 180 : 120, easing: out }));
     if (scrubbing.get()) return;
-    thumbTurn.set(frac(day));
-    thumbOn.set(withTiming(1, { duration: 150, easing: out }));
-  }, [scrub, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+    pinTurn.set(reduce ? frac(day) : withSpring(frac(day), { dampingRatio: 0.8, duration: 400 }));
+  }, [scrub, picked, elapsedFrac]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One haptic per day crossed: payday confirms, a charge day ticks, a plain day is a light selection.
   // `quiet` on a drag's first day, where the grab is the only pulse.
   const scrubTo = (day: number | null, quiet = false) => {
-    if (day !== null && !quiet) (day === payday ? haptic.confirm : ring.items.some((i) => !i.paid && i.day === day) ? haptic.tick : haptic.select)();
+    if (day !== null && !quiet) (day === payday ? haptic.confirm : charged(day) || (spend[day - 1] ?? 0) > 0 ? haptic.tick : haptic.select)();
     onScrub(day);
   };
   const startScrub = () => {
@@ -275,14 +285,19 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
   };
 
   const last = useSharedValue(0);
-  // The finger's turn, held between today and the month's end. Crossing 12 o'clock jumps half the month: backwards
-  // past today holds at today, forwards past the end holds at the end.
-  const turnAt = (x: number, y: number) => {
+  // The finger's day, anywhere in the month. Crossing 12 o'clock mid-drag holds at the month's end it came from: back
+  // past the 1st stays on the 1st, on past the last day stays on the last.
+  const dayAt = (x: number, y: number) => {
     'worklet';
-    const raw = ((Math.atan2(y - O, x - O) + Math.PI / 2) / (2 * Math.PI) + 1) % 1;
-    const turn = Math.max(todayStart, raw);
-    const prev = thumbTurn.get();
-    return last.get() > 0 && Math.abs(turn - prev) > 0.5 ? (turn > prev ? todayStart : 1) : turn;
+    const turn = ((Math.atan2(y - O, x - O) + Math.PI / 2) / (2 * Math.PI) + 1) % 1;
+    const day = Math.min(days, Math.floor(turn * days) + 1);
+    const prev = last.get();
+    return prev > 0 && Math.abs(day - prev) > days / 2 ? (day > prev ? 1 : days) : day;
+  };
+  // The pin snaps to the day's centre.
+  const pinTo = (day: number) => {
+    'worklet';
+    pinTurn.set(reduce ? (day - 0.5) / days : withTiming((day - 0.5) / days, { duration: 90, easing: out }));
   };
   // Only a drag that starts on the track scrubs; anywhere else the page scrolls.
   const pan = Gesture.Pan()
@@ -297,15 +312,13 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
     .onStart((e) => {
       'worklet';
       scrubbing.set(true);
-      thumbTurn.set(turnAt(e.x, e.y));
-      thumbOn.set(withTiming(1, { duration: 120 }));
+      pinTo(dayAt(e.x, e.y));
       toJS(startScrub);
     })
     .onUpdate((e) => {
       'worklet';
-      const turn = turnAt(e.x, e.y);
-      thumbTurn.set(turn);
-      const day = Math.min(days, Math.floor(turn * days) + 1);
+      const day = dayAt(e.x, e.y);
+      pinTo(day);
       const prev = last.get();
       if (day === prev) return;
       last.set(day);
@@ -314,9 +327,9 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
     .onFinalize(() => {
       'worklet';
       if (!scrubbing.get()) return;
-      thumbOn.set(withSpring(0, { dampingRatio: 1, duration: 300 }));
       if (!last.get()) {
         scrubbing.set(false);
+        pinTurn.set(reduce ? elapsedFrac : withSpring(elapsedFrac, { dampingRatio: 0.8, duration: 400 }));
         return;
       }
       last.set(0);
@@ -349,11 +362,19 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
   const ticks = useMemo(() => dialTicks(days), [days]);
   const chargeDays = new Set(ring.items.map((i) => i.day));
   const dueDays = new Set(ring.items.filter((i) => !i.paid).map((i) => i.day));
-  const geo = (t: Tick) => (t.day === payday ? PAYDAY : t.k % 3 === 1 && chargeDays.has(t.day) ? CHARGE : TICK);
+  const maxSpend = Math.max(0, ...spend);
+  // A spending day's middle tick, up to today: its inner end reaches in by how much went out; a charge or payday keeps its own.
+  const spendGeo = (day: number) => {
+    const len = day <= todayDay ? spendTick(spend[day - 1] ?? 0, maxSpend) : 0;
+    return len ? { r1: CHARGE.r2 - len, r2: CHARGE.r2 } : null;
+  };
+  const geo = (t: Tick) => (t.day === payday ? PAYDAY : t.k % 3 !== 1 ? TICK : chargeDays.has(t.day) ? CHARGE : (spendGeo(t.day) ?? TICK));
   const thick = (t: Tick) => geo(t) !== TICK;
   const stretch = (t: Tick) => payday !== null && t.day >= todayDay && t.day <= payday;
   const violet = (t: Tick) => t.day >= todayDay && (t.day === payday || (geo(t) === CHARGE && dueDays.has(t.day)));
-  const pick = (f: (t: Tick) => boolean) => segs(ticks.filter(f), geo);
+  // Today's middle tick is drawn on its own (the marker), so every other path leaves it out.
+  const isToday = (t: Tick) => t.day === todayDay && t.k % 3 === 1;
+  const pick = (f: (t: Tick) => boolean) => segs(ticks.filter((t) => !isToday(t) && f(t)), geo);
   // Grey under everything (days gone by too, which colour in over it), the faint stretch to payday, due charges and payday.
   const greyThin = staticPath(
     pick((t) => !thick(t) && !(stretch(t) && !violet(t))),
@@ -370,6 +391,11 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
   const violetThick = staticPath(pick(violet), N);
   const pastThin = pick((t) => t.day < todayDay && !thick(t));
   const pastThick = pick((t) => t.day < todayDay && thick(t));
+  // The marker reaches at least TODAY.r1 in, further when today's spending, a charge or payday reach further.
+  const todayPath = staticPath(
+    segs(ticks.filter(isToday), (t) => ({ r1: Math.min(TODAY.r1, geo(t).r1), r2: TODAY.r2 })),
+    N,
+  );
   // Days gone by, coloured in clockwise from 12 o'clock to today as the clock runs.
   const pastTo = () => {
     'worklet';
@@ -377,35 +403,37 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
   };
   const pastThinD = useAnimatedProps(() => ({ d: ticksPath(pastThin, N, -1, pastTo(), 1) }));
   const pastThickD = useAnimatedProps(() => ({ d: ticksPath(pastThick, N, -1, pastTo(), 1) }));
-  // The highlight: today to the scrubbed day, or the picked day; the last one stays drawn while it fades out.
-  const hi = scrub !== null ? { from: todayDay, to: scrub } : picked !== null ? { from: picked, to: picked } : null;
+  // The highlight: today to the scrubbed day either way, or the picked day; the last one stays drawn while it fades out.
+  const hi = scrub !== null ? { from: Math.min(todayDay, scrub), to: Math.max(todayDay, scrub) } : picked !== null ? { from: picked, to: picked } : null;
   const [lastHi, setLastHi] = useState(hi);
   if (hi && (hi.from !== lastHi?.from || hi.to !== lastHi?.to)) setLastHi(hi);
   const range = hi ?? lastHi;
   const lit = (t: Tick) => range !== null && t.day >= range.from && t.day <= range.to;
+  // Days to come in violet; days gone by (scrubbed back) in a fainter violet over their ink.
+  const ahead = (t: Tick) => t.day >= todayDay;
   const hiThin = staticPath(
-    pick((t) => lit(t) && !thick(t)),
+    pick((t) => lit(t) && ahead(t) && !thick(t)),
     N,
   );
   const hiThick = staticPath(
-    pick((t) => lit(t) && thick(t)),
+    pick((t) => lit(t) && ahead(t) && thick(t)),
+    N,
+  );
+  const hiPastThin = staticPath(
+    pick((t) => lit(t) && !ahead(t) && !thick(t)),
+    N,
+  );
+  const hiPastThick = staticPath(
+    pick((t) => lit(t) && !ahead(t) && thick(t)),
     N,
   );
   // Grows out from the middle as it fades in; reduced motion fades only.
   const hiStyle = useAnimatedStyle(() => ({ opacity: hiGrow.get(), transform: [{ scale: reduce ? 1 : 0.96 + 0.04 * hiGrow.get() }] }));
-  // The thumb rides the finger's exact angle.
-  const thumbStyle = useAnimatedStyle(() => {
-    const t = 2 * Math.PI * thumbTurn.get() - Math.PI / 2;
-    const on = thumbOn.get();
-    return { opacity: on, left: MID + R * Math.cos(t) - 23, top: MID + R * Math.sin(t) - 23, transform: [{ scale: reduce ? 1 : 0.8 + 0.2 * on }] };
-  });
-
-  // A scrub wins over a tapped day. The last one shown stays in the thumb while it fades out.
-  const shown = scrub ?? picked;
-  const [lastShown, setLastShown] = useState(shown);
-  if (shown !== null && shown !== lastShown) setLastShown(shown);
-  const tipDay = shown ?? lastShown;
-  const scrubbed = tipDay === null ? [] : ring.items.filter((i) => i.day === tipDay);
+  // The pin turns about the dial's centre (drawn pointing at 12 o'clock); the entrance fades it in last.
+  const pinStyle = useAnimatedStyle(() => ({
+    opacity: reduce ? Math.min(1, clock.get() / FADE_MS) : Math.min(1, Math.max(0, (clock.get() - DOT.from) / DOT.ms)),
+    transform: [{ rotate: `${pinTurn.get() * 360}deg` }],
+  }));
 
   // Each plan's price rise and trial tag, so later pills step round earlier ones; none covers a logo.
   const placed = dialPills(
@@ -431,8 +459,8 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
           accessibilityValue={{ text: value }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => {
-            const next = (scrub ?? todayDay - 1) + (e.nativeEvent.actionName === 'increment' ? 1 : -1);
-            scrubTo(next < todayDay ? null : Math.min(days, next));
+            const next = (scrub ?? todayDay) + (e.nativeEvent.actionName === 'increment' ? 1 : -1);
+            scrubTo(next < 1 ? null : Math.min(days, next));
           }}
           style={{ position: 'absolute', inset: 0 }}>
           {/* The drawing keeps the box's coordinates. */}
@@ -458,6 +486,8 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
               <Svg width={SIZE + 2 * PAD} height={SIZE + 2 * PAD}>
                 <Path d={hiThin} stroke={c.aViolet} strokeWidth={TICK.w} {...tick} />
                 <Path d={hiThick} stroke={c.aViolet} strokeWidth={CHARGE.w} {...tick} />
+                <Path d={hiPastThin} stroke={c.aViolet} strokeOpacity={0.5} strokeWidth={TICK.w} {...tick} />
+                <Path d={hiPastThick} stroke={c.aViolet} strokeOpacity={0.5} strokeWidth={CHARGE.w} {...tick} />
               </Svg>
             </Animated.View>
             <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -PAD, top: -PAD }, late]}>
@@ -470,8 +500,11 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
                 })}
               </Svg>
             </Animated.View>
-            {/* Between the dial and the logos, drawn under them so a logo due today stays whole; it shows last. */}
-            <Animated.View style={[at(elapsedFrac, 8, 136), { backgroundColor: c.aViolet }, late]} />
+            <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -PAD, top: -PAD }, late]}>
+              <Svg width={SIZE + 2 * PAD} height={SIZE + 2 * PAD}>
+                <Path d={todayPath} stroke={c.aViolet} strokeWidth={TODAY.w} {...tick} />
+              </Svg>
+            </Animated.View>
             {spots.map(({ item, size, place }, i) => {
               const on = item.sub.id === lifted;
               const edge = on || item === ring.next ? 2 : 1;
@@ -507,14 +540,10 @@ export function MonthRing({ ring, label, value, picked, onPick, scrub, onScrub, 
                 )}
               </Animated.View>
             ))}
-            <Animated.View
-              pointerEvents="none"
-              style={[{ position: 'absolute', width: 46, height: 46, borderRadius: 999, backgroundColor: c.aCanvas, borderWidth: 4, borderColor: c.aViolet, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, thumbStyle]}>
-              {scrubbed[0] && (
-                <View style={{ width: 32, height: 32, borderRadius: 16, overflow: 'hidden' }}>
-                  <BrandIcon slug={scrubbed[0].sub.brand} label={scrubbed[0].sub.name} size={32} outline="transparent" />
-                </View>
-              )}
+            {/* The pin over everything, so it reads as the handle: needle from the outer tick end, then the dot. */}
+            <Animated.View pointerEvents="none" style={[{ position: 'absolute', inset: 0 }, pinStyle]}>
+              <View style={{ position: 'absolute', left: MID - PIN.needle / 2, top: MID - PIN.r, width: PIN.needle, height: PIN.r - TODAY.r2, backgroundColor: c.aViolet }} />
+              <View style={{ position: 'absolute', left: MID - PIN.dot / 2, top: MID - PIN.r - PIN.dot / 2, width: PIN.dot, height: PIN.dot, borderRadius: PIN.dot / 2, backgroundColor: c.aViolet, borderWidth: PIN.rim, borderColor: '#FFFFFF' }} />
             </Animated.View>
           </View>
         </View>

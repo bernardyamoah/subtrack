@@ -85,7 +85,16 @@ const get = useData.getState;
 const set = useData.setState;
 
 // Renewals that pass while the app stays open move on too, the moment the date changes.
-useTodayStore.subscribe(({ today }) => set((d) => ({ subscriptions: d.subscriptions.map((s) => ({ ...s, nextCharge: rollForward(s.nextCharge, s.cycle, today) })) })));
+useTodayStore.subscribe(({ today }) =>
+  set((d) => {
+    const rolled = d.subscriptions.map((s) => {
+      const next = rollForward(s.nextCharge, s.cycle, today);
+      return next === s.nextCharge ? s : { ...s, nextCharge: next };
+    });
+    // Nothing renewed: the same state, so nothing re-renders.
+    return rolled.some((s, i) => s !== d.subscriptions[i]) ? { subscriptions: rolled } : d;
+  }),
+);
 
 // --- Subscriptions ------------------------------------------------------------------------
 
@@ -97,14 +106,17 @@ export function usePriceChanges() {
 }
 export const getSubscription = (id: string) => get().subscriptions.find((s) => s.id === id);
 
+const rolled = (s: Subscription): Subscription => ({ ...s, nextCharge: rollForward(s.nextCharge, s.cycle, getToday()) });
+
 export function addSubscription(s: Omit<Subscription, 'id'>) {
   const id = `${s.brand}-${Date.now().toString(36)}`;
-  set((d) => ({ subscriptions: [...d.subscriptions, { since: getToday(), ...s, id }] }));
+  // A detected plan's renewal can already be behind today (a charge read late): start it on the next one.
+  set((d) => ({ subscriptions: [...d.subscriptions, rolled({ since: getToday(), ...s, id })] }));
   return id;
 }
 
 export function updateSubscription(id: string, patch: Partial<Omit<Subscription, 'id'>>) {
-  set((d) => ({ subscriptions: d.subscriptions.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+  set((d) => ({ subscriptions: d.subscriptions.map((s) => (s.id === id ? rolled({ ...s, ...patch }) : s)) }));
 }
 
 /** Puts a removed subscription back with its original id (undo after cancelling, which forgets the cancellation). */

@@ -148,3 +148,14 @@ export function oftenUsed(seen: (CurrencyCode | undefined)[], home: CurrencyCode
   const top = [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)!);
   return [...new Set([...top, ...CURRENCIES.map((x) => x.code).filter((x) => x !== home)])].slice(0, max);
 }
+
+/**
+ * The flag for a currency: its own country's, the EU's for the euro, the US's for the dollar. A currency several
+ * listed countries share (the CFA francs) has none.
+ */
+export function flagForCurrency(code: CurrencyCode): string | undefined {
+  if (code === 'EUR') return 'EU';
+  if (code === 'USD') return 'US';
+  const users = COUNTRIES.filter((c) => c.currency === code);
+  return users.length === 1 ? users[0].code : undefined;
+}

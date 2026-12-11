@@ -8,8 +8,8 @@ import type { Subscription } from './types.ts';
  * after today (by nextCharge, so it still works on the month's last day); `safe` is Home's pill text, left out
  * without a payday or a balance. The widget's logo is added by the caller.
  */
-export function monthLeftSnapshot(subs: Subscription[], today: string, safe: Safe | null) {
-  const ring = monthRing(subs, today);
+export function monthLeftSnapshot(subs: Subscription[], today: string, safe: Safe | null, logged: { subId?: string; date: string }[] = []) {
+  const ring = monthRing(subs, today, logged);
   const tomorrowIso = new Date(Date.parse(today + 'T00:00:00Z') + 86_400_000).toISOString().slice(0, 10);
   const next = subs.filter((s) => s.nextCharge === tomorrowIso).sort((a, b) => a.name.localeCompare(b.name))[0];
   return {

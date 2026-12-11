@@ -15,7 +15,7 @@ import { Icon } from '@/components/icon';
 import { MessageText } from '@/components/message-text';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
-import { useAmountsHidden } from '@/data/privacy';
+import { useAmountsKey } from '@/data/privacy';
 import { categoryOf, markTwiceOk, refundMessage, restoreSpending, snapshot, timeOf, useChargeGroups, useSources, type Expense } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { cedi } from '@/domain/money';
@@ -68,7 +68,8 @@ export default function ChargedTwice() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const hidden = useAmountsHidden();
+  // Keyed on every figure's inputs (mask, currency, rate), so memoised figures below redraw.
+  const amounts = useAmountsKey();
   const group = useChargeGroups().get(id);
   const sources = useSources(group ?? none);
   const subs = useSubscriptions();
@@ -102,7 +103,7 @@ export default function ChargedTwice() {
   const refund = () => void Share.share({ message: refundMessage(group, account) });
 
   return (
-    <ScrollView key={hidden ? 'hidden' : 'shown'} style={{ backgroundColor: c.aCanvas }} contentContainerStyle={page}>
+    <ScrollView key={amounts} style={{ backgroundColor: c.aCanvas }} contentContainerStyle={page}>
       <View style={{ height: 44, justifyContent: 'center' }}>
         <ARoundButton ios="chevron.left" android="arrow_back" label="Back" onPress={() => goBack()} />
       </View>

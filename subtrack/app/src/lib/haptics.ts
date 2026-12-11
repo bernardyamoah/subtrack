@@ -24,6 +24,8 @@ export const haptic = {
   success: () => on && Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
   /** Something was removed, or a destructive step is being confirmed. */
   warn: () => on && Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning),
+  /** Something failed (a connection that didn't go through). */
+  error: () => on && Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
   /** A heavier thump for a committed gesture (swipe away, stamp). */
   thud: () => on && Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium),
   /** The lightest tap: picking a plain thing, a step with nothing on it. */

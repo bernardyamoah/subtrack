@@ -4,27 +4,27 @@ import { Pressable, View } from 'react-native';
 import { BrandIcon, hasLogo } from '@/components/brand-icon';
 import { CategoryIcon } from '@/components/category-icon';
 import { Text } from '@/components/text';
-import { sourceLabels } from '@/data/brands';
+import { logoForMerchant, sourceLabels } from '@/data/brands';
 import { categoryOf, timeOf, type Category, type Expense } from '@/data/spending';
+import { useAmountsHidden } from '@/data/privacy';
 import { useSubscriptions } from '@/data/store';
 import { cedi, original } from '@/domain/money';
 import { CASH, FEES } from '@/domain/spending';
-import { vendorFor } from '@/domain/vendors';
 import { useTheme } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 export const paidFrom = (source: Expense['source']) => (source === 'cash' ? 'Cash' : sourceLabels[source]);
 
 /**
- * The logo a payment shows: its plan's, the service's, or the shop, bank or gateway's from the
- * vendor glossary (domain/vendors.ts). A cash withdrawal or a fee has no shop: it shows the wallet
+ * The logo a payment shows: its plan's, the service's, or the shop, bank, gateway or brand its merchant
+ * names (logoForMerchant). A cash withdrawal or a fee has no shop: it shows the wallet
  * or bank it came out of; so does money sent to a person from a mobile-money wallet (MTN MoMo,
  * Telecel Cash, AT Money…). Undefined when there's no artwork: the row shows its category.
  */
 export function logoFor(e: Expense, planBrand?: string): string | undefined {
   if (planBrand ?? e.brand) return planBrand ?? e.brand;
-  const vendor = vendorFor(e.merchant ?? e.name)?.slug;
-  if (vendor && hasLogo(vendor)) return vendor;
+  const known = logoForMerchant(e.merchant ?? e.name);
+  if (known && hasLogo(known)) return known;
   const fromWallet = e.category === TRANSFERS && WALLETS.has(e.source);
   return e.category === CASH || e.category === FEES || fromWallet ? sourceLogo([e]) : undefined;
 }
@@ -48,7 +48,10 @@ export { timeOf } from '@/data/spending';
  * padding, a hairline inset to the text between rows, `fill` when pressed.
  */
 export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, flag }: { e: Expense; categories: Category[]; first: boolean; sub?: string; onPress?: () => void; hideCategory?: boolean; flag?: string }) {
+  // cedi() reads the mask and the currency at call time: no memo, and the hook redraws the row when either changes.
+  'use no memo';
   const { c } = useTheme();
+  useAmountsHidden();
   // A refunded charge stays in its day, crossed out, and says so; a charge made twice says that instead (K05r).
   const refunded = !!e.refunded;
   const note = refunded ? 'Refunded' : flag;
@@ -60,7 +63,8 @@ export function ExpenseRow({ e, categories, first, sub, onPress, hideCategory, f
   const line = sub ?? [hideCategory || e.name === cat.label ? null : cat.label, paidFrom(e.source), e.fx ? original(e.fx.amount, e.fx.currency) : e.usd ? `$${e.usd}` : null, e.note ? `“${e.note}”` : null].filter(Boolean).join(' · ');
   return (
     <Pressable
-      onPress={onPress ?? (() => router.push(`/spend/${e.id}`))}
+      // A plan charge with no payment logged (`p-…`, from the merged log) opens its plan.
+      onPress={onPress ?? (() => router.push(e.id.startsWith('p-') && e.subId ? `/sub/${e.subId}` : `/spend/${e.id}`))}
       accessibilityRole="button"
       accessibilityLabel={`${e.name}, ${cedi(e.amount)}, ${note ?? line}${e.at ? `, ${timeOf(e.at)}` : ''}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, backgroundColor: pressed ? c.aFill : 'transparent' })}>

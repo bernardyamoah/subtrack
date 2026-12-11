@@ -6,7 +6,7 @@ import { AaveScreen, ARow } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Dialog } from '@/components/dialog';
 import { Icon } from '@/components/icon';
-import { Segmented } from '@/components/segmented';
+import { ChoiceRows, FilterButton } from '@/components/filter-button';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
@@ -88,7 +88,9 @@ function Ruler({ days, onPick, logo }: { days: number; onPick: (d: Reminder['day
             );
           })}
           {at >= 0 && (
-            <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: TOP, left: 0, width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, backgroundColor: c.aViolet, borderWidth: 4, borderColor: c.aCanvas, alignItems: 'center', justifyContent: 'center' }, slide]}>
+            <Animated.View
+              pointerEvents="none"
+              style={[{ position: 'absolute', top: TOP, left: 0, width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2, backgroundColor: c.aViolet, borderWidth: 4, borderColor: c.aCanvas, alignItems: 'center', justifyContent: 'center' }, slide]}>
               <Icon ios="bell.fill" android="notifications" size={18} color={c.aOnViolet} />
             </Animated.View>
           )}
@@ -99,7 +101,14 @@ function Ruler({ days, onPick, logo }: { days: number; onPick: (d: Reminder['day
               color={i === at ? c.aVioletText : c.aText2}
               numberOfLines={1}
               // The end labels line up with the ruler's ends, so "A week" never runs off the screen.
-              style={{ position: 'absolute', top: TOP + HANDLE + 4, left: i === 0 ? 0 : i === RULER.length - 1 ? w - 80 : x(i) - 40, width: 80, textAlign: i === 0 ? 'left' : i === RULER.length - 1 ? 'right' : 'center', fontFamily: i === at ? fonts.body : fonts.regular }}>
+              style={{
+                position: 'absolute',
+                top: TOP + HANDLE + 4,
+                left: i === 0 ? 0 : i === RULER.length - 1 ? w - 80 : x(i) - 40,
+                width: 80,
+                textAlign: i === 0 ? 'left' : i === RULER.length - 1 ? 'right' : 'center',
+                fontFamily: i === at ? fonts.body : fonts.regular,
+              }}>
               {STOP_LABEL[d]}
             </Text>
           ))}
@@ -131,7 +140,9 @@ export default function DefaultReminder() {
     <AaveScreen title="Reminders" primary={{ label: 'Save', onPress: () => setAsking(true) }}>
       <Ruler days={r.daysBefore} logo={next && { slug: next.brand, name: next.name }} onPick={(daysBefore) => setR({ ...r, daysBefore })} />
 
-      <Segmented aave options={hours.map((h) => h.label)} value={hour} fill onChange={(v) => setR({ ...r, hour: hours.find((h) => h.label === v)!.h })} />
+      <View style={{ flexDirection: 'row' }}>
+        <FilterButton label={hour} sections={[{ title: 'Time', options: hours.map((h) => ({ id: String(h.h), label: h.label })), value: String(r.hour), onChange: (v) => setR({ ...r, hour: Number(v) as Reminder['hour'] }) }]} />
+      </View>
 
       {next && nudge && (
         <View style={{ gap: 10 }}>
@@ -154,9 +165,6 @@ export default function DefaultReminder() {
               </Text>
             </View>
           </View>
-          <Text variant="caption" color={c.aText3} style={{ paddingHorizontal: 4 }}>
-            For new plans. Each plan can change it.
-          </Text>
         </View>
       )}
 
@@ -175,7 +183,7 @@ export default function DefaultReminder() {
           showToast(all ? `Reminders updated for ${subs.length} subscriptions` : 'Default reminder saved');
           goBack('/settings');
         }}>
-        {subs.length > 0 && <Segmented options={choices} value={choices[all ? 1 : 0]} fill onChange={(v) => setAll(v === choices[1])} />}
+        {subs.length > 0 && <ChoiceRows options={choices.map((x) => ({ id: x, label: x }))} value={choices[all ? 1 : 0]} onChange={(v) => setAll(v === choices[1])} />}
       </Dialog>
     </AaveScreen>
   );

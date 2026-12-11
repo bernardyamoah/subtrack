@@ -8,7 +8,7 @@ import { Icon } from '@/components/icon';
 import { ItemsReceipt } from '@/components/items-receipt';
 import { SubReceipt, type ReceiptRef } from '@/components/receipt';
 import { useReceiptPages } from '@/components/receipt-pages';
-import { Segmented } from '@/components/segmented';
+import { FilterButton } from '@/components/filter-button';
 import { StickerReceipt } from '@/components/sticker-receipt';
 import { Text } from '@/components/text';
 import { showToast } from '@/components/toast';
@@ -32,12 +32,30 @@ const MONTHS = 6;
 const monthName = (key: string, style: 'short' | 'long') => new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: style, year: style === 'long' ? 'numeric' : undefined, timeZone: 'UTC' });
 const RANGE_LABEL: Record<Range, string> = { year: 'This year', '12m': '12 months', all: 'All' };
 const RANGES = Object.keys(RANGE_LABEL) as Range[];
+const FORMATS = [
+  { id: 'CSV', label: 'CSV' },
+  { id: 'JSON', label: 'JSON' },
+  { id: 'Receipt', label: 'Receipt' },
+];
+const KINDS = [
+  { id: 'Plans', label: 'Plans' },
+  { id: 'Spending', label: 'Spending' },
+  { id: 'Each plan', label: 'Each plan' },
+];
+const IMAGES = [
+  { id: 'Split', label: 'Split' },
+  { id: 'One image', label: 'One image' },
+];
 // The page behind the receipt: fixed, never the app theme (receipts/SPEC.md › Export).
 const PAGE = '#F2F2F0';
 const web = process.env.EXPO_OS === 'web';
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 // A CSV line's cells, quotes and all ("Canva, Pro" stays one cell).
-const cells = (line: string) => line.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.filter((x) => x !== '').map((x) => x.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')) ?? [line];
+const cells = (line: string) =>
+  line
+    .match(/("([^"]|"")*"|[^,]*)(,|$)/g)
+    ?.filter((x) => x !== '')
+    .map((x) => x.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')) ?? [line];
 
 /** A preview line with its amounts masked (Hide amounts): JSON `"amount"` values, CSV cells under an Amount heading. */
 const maskJson = (line: string) => line.replace(/("amount":\s*)-?[\d.]+/g, '$1••••');
@@ -158,7 +176,7 @@ function ReceiptExport({ kind, saveRef }: { kind: Kind; saveRef: RefObject<(() =
       )}
       {kind === 'Spending' && long && (
         <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
-          <Segmented aave small options={['Split', 'One image'] as const} value={split ? 'Split' : 'One image'} onChange={(v) => setPrefs({ receiptSplit: v === 'Split' })} />
+          <FilterButton label={split ? 'Split' : 'One image'} sections={[{ title: 'Image', options: IMAGES, value: split ? 'Split' : 'One image', onChange: (v) => setPrefs({ receiptSplit: v === 'Split' }) }]} />
         </View>
       )}
       {empty ? (
@@ -280,7 +298,14 @@ export default function Export() {
   const { body, payments } = useMemo(() => {
     const list = expenses.filter((e) => inRange(e.date, range, today));
     // Each plan's own charges since it was first tracked, in the range.
-    const history = Object.fromEntries(subs.map((s) => [s.id, chargeSummary(s, today).charges.filter((ch) => inRange(ch.date, range, today)).map((ch) => ({ date: ch.date, amount: ch.amount }))]));
+    const history = Object.fromEntries(
+      subs.map((s) => [
+        s.id,
+        chargeSummary(s, today)
+          .charges.filter((ch) => inRange(ch.date, range, today))
+          .map((ch) => ({ date: ch.date, amount: ch.amount })),
+      ]),
+    );
     if (format === 'JSON') return { body: toJson({ subscriptions: subs, history }), payments: Object.values(history).reduce((n, h) => n + h.length, 0) };
     if (format === 'CSV') return { body: [toCsv({ subscriptions: subs, history }), spendingCsv(list, (id) => categoryOf(id, categories).label)].join('\n\n'), payments: list.length };
     return { body: '', payments: 0 };
@@ -317,10 +342,14 @@ export default function Export() {
     <AaveScreen title="Export" primary={{ label: busy ? 'Making it…' : 'Export file', onPress: run, disabled: receipt && (kind === 'Spending' ? !recentMonths(expenses, today).length : !subs.length) }}>
       <FileCard file={file} body={body} format={format} />
 
-      <View style={{ gap: 12 }}>
-        <Segmented aave options={['CSV', 'JSON', 'Receipt'] as const} value={format} fill onChange={setFormat} />
-        {receipt && <Segmented aave options={['Plans', 'Spending', 'Each plan'] as const} value={kind} fill onChange={setKind} />}
-        {!receipt && <Segmented aave options={RANGES.map((r) => RANGE_LABEL[r])} value={RANGE_LABEL[range]} fill onChange={(l) => setRange(RANGES.find((r) => RANGE_LABEL[r] === l) ?? 'all')} />}
+      <View style={{ flexDirection: 'row' }}>
+        <FilterButton
+          label={`${format} · ${receipt ? kind : RANGE_LABEL[range]}`}
+          sections={[
+            { title: 'Format', options: FORMATS, value: format, onChange: (v) => setFormat(v as Format) },
+            receipt ? { title: 'What', options: KINDS, value: kind, onChange: (v) => setKind(v as Kind) } : { title: 'Range', options: RANGES.map((r) => ({ id: r, label: RANGE_LABEL[r] })), value: range, onChange: (v) => setRange(v as Range) },
+          ]}
+        />
       </View>
 
       {receipt && <ReceiptExport kind={kind} saveRef={saveReceipt} />}

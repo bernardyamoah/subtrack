@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -18,7 +18,7 @@ import { categoryLabels } from '@/data/categories';
 import { chargeSummary, monthYear } from '@/data/charges';
 import { useAmountsHidden } from '@/data/privacy';
 import { useSettings } from '@/data/settings';
-import { useSpending } from '@/data/spending';
+import { useExpenses, useSpending } from '@/data/spending';
 import { reminderFor, removeSubscription, restoreSubscription, usePriceChanges, useReminders, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi, cediShort, daysUntil } from '@/domain/money';
@@ -85,15 +85,18 @@ export default function SubscriptionDetail() {
   const [menu, setMenu] = useState(false);
   // The ring's picked month (its index, 0 to 11), or null for the plan's price.
   const [picked, setPicked] = useState<string | null>(null);
+  // Leaving for Edit, a charge's source or a sheet drops the pick, so the page always comes back on the plan's price.
+  useFocusEffect(useCallback(() => () => setPicked(null), []));
   const [ask, setAsk] = useState<'delete' | 'cancel' | null>(cancel ? 'cancel' : null);
   const r = reminderFor(useReminders(), id);
   const reminder = remindLabel(r);
   const reminderOn = r.on;
   const { trials } = useSettings();
   // This plan's charges in the log, newest first: the price and each charge open where the amount came from.
-  const logged = useSpending((s) => s.expenses)
-    .filter((e) => e.subId === id)
-    .sort((a, b) => (b.at ?? b.date).localeCompare(a.at ?? a.date));
+  // The linked view (useExpenses), so a payment read as this plan's shows here too; refunded ones from the log as well.
+  const counted = useExpenses();
+  const raw = useSpending((s) => s.expenses);
+  const logged = [...counted.filter((e) => e.subId === id), ...raw.filter((e) => e.refunded && e.subId === id)].sort((a, b) => (b.at ?? b.date).localeCompare(a.at ?? a.date));
   const latest = logged.find((e) => !e.refunded);
   const openSource = (expenseId?: string) => expenseId && router.push({ pathname: '/source/[id]', params: { id: expenseId, subId: id } });
 
@@ -147,6 +150,21 @@ export default function SubscriptionDetail() {
   const dueIn = daysUntil(sub.nextCharge, today);
   // The middle is 198 wide inside the 242 hole; the figure steps down to stay whole on one line.
   const size = fitFont(cedi(month ? month.amount : sub.amount), 198, 48);
+  const logo = (
+    <View style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', paddingBottom: 8 }}>
+      <BrandIcon slug={sub.brand} label={sub.name} size={52} />
+    </View>
+  );
+  const figure = (amount: number) => (
+    <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
+      {cedi(amount)}
+    </Text>
+  );
+  const below = (line: string) => (
+    <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ position: 'absolute', top: '100%', left: 0, right: 0, fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
+      {line}
+    </Text>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
@@ -168,32 +186,20 @@ export default function SubscriptionDetail() {
         </View>
 
         <SegmentRing arcs={arcs} size={270} stroke={14} motion="stagger" selected={picked} onSelect={setPicked} label="Last 12 months">
-          <View style={{ alignItems: 'center', gap: 8, width: 198 }}>
-            <BrandIcon slug={sub.brand} label={sub.name} size={52} />
-            {month ? (
-              <View accessible accessibilityLabel={`${month.name}: ${cedi(month.amount)}, ${month.detail}`} style={{ alignItems: 'center' }}>
-                <Text variant="caption" color={c.aText2} numberOfLines={2} style={{ textAlign: 'center' }}>
-                  {month.name}
-                </Text>
-                <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
-                  {cedi(month.amount)}
-                </Text>
-                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
-                  {month.detail}
-                </Text>
-              </View>
-            ) : (
-              <Pressable onPress={() => openSource(latest?.id)} disabled={!latest} accessibilityRole={latest ? 'button' : undefined} accessible accessibilityLabel={`${cedi(sub.amount)} ${per[sub.cycle]}`} style={{ alignItems: 'center' }}>
-                <Text variant="body" color={c.aText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: size, lineHeight: size + 6, letterSpacing: -size * 0.05 }}>
-                  {cedi(sub.amount)}
-                </Text>
-                <Text variant="caption" color={c.aText3} numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
-                  {per[sub.cycle]}
-                  {sub.cycle === 'yearly' ? '' : ` · ${cedi(yearlySaving(sub))} a year`}
-                </Text>
-              </Pressable>
-            )}
-          </View>
+          {/* The figure sits on the ring's centre; the logo hangs above it and the line under it, so neither pushes it off. */}
+          {month ? (
+            <View accessible accessibilityLabel={`${month.name}: ${cedi(month.amount)}, ${month.detail}`} style={{ alignItems: 'center', width: 198 }}>
+              {logo}
+              {figure(month.amount)}
+              {below(`${month.name} · ${month.detail}`)}
+            </View>
+          ) : (
+            <Pressable onPress={() => openSource(latest?.id)} disabled={!latest} accessibilityRole={latest ? 'button' : undefined} accessible accessibilityLabel={`${cedi(sub.amount)} ${per[sub.cycle]}`} style={{ alignItems: 'center', width: 198 }}>
+              {logo}
+              {figure(sub.amount)}
+              {below(`${per[sub.cycle]}${sub.cycle === 'yearly' ? '' : ` · ${cedi(yearlySaving(sub))} a year`}`)}
+            </Pressable>
+          )}
         </SegmentRing>
 
         <View style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.aVioletSoft }}>
@@ -279,18 +285,22 @@ export default function SubscriptionDetail() {
       {/* Edit and the one way out, pinned: keeping a plan is what happens on its own, so there's no button for it. */}
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 16, backgroundColor: c.aCanvas }}>
         <View style={{ flexDirection: 'row', gap: 10, width: '100%', maxWidth: layout.maxWidth - space.gutter * 2, alignSelf: 'center' }}>
-          <Button tone="aFill" label="Edit" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/new/details', params: { subId: sub.id } })} />
-          {/* On a trial (C02) the way out has a deadline. Home's "How to cancel" opens this page, so the guidance is this page's cancel dialog. */}
-          <Button
-            tone="aInk"
-            label={trial ? `Cancel before ${new Date(sub.trialEnds! + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'I cancelled it'}
-            style={{ flex: 1 }}
-            onPress={() => {
-              // With a cancel page, a trial's button goes there first; "Cancelled it?" waits for the way back.
-              if (trial && link) open(link);
-              setAsk('cancel');
-            }}
-          />
+          {/* Button's style lands inside its Pressable, so each half gets a flex wrapper to share the row 50/50. */}
+          <View style={{ flex: 1 }}>
+            <Button tone="aFill" label="Edit" onPress={() => router.push({ pathname: '/new/details', params: { subId: sub.id } })} />
+          </View>
+          <View style={{ flex: 1 }}>
+            {/* On a trial (C02) the way out has a deadline. Home's "How to cancel" opens this page, so the guidance is this page's cancel dialog. */}
+            <Button
+              tone="aInk"
+              label={trial ? `Cancel before ${new Date(sub.trialEnds! + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'I cancelled it'}
+              onPress={() => {
+                // With a cancel page, a trial's button goes there first; "Cancelled it?" waits for the way back.
+                if (trial && link) open(link);
+                setAsk('cancel');
+              }}
+            />
+          </View>
         </View>
       </View>
 

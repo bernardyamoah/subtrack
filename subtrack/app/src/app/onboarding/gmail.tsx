@@ -1,57 +1,81 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
 import { BrandIcon } from '@/components/brand-icon';
-import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { connectGmail } from '@/data/gmail';
 import { markConnected, nextAfter, stepLabel } from '@/data/onboarding';
 import { format } from '@/domain/currency';
-import { AStep } from '@/screens/onboarding-step';
+import { Envelope } from '@/features/onboarding/art';
+import { overshoot, span, useLoop } from '@/features/onboarding/timing';
+import { OnbScreen } from '@/features/onboarding/screen';
 import { useTheme } from '@/theme/theme';
 import { radius } from '@/theme/tokens';
 
+// The art box: three receipts fanned over the envelope. Each sits at x, y with a slight turn; the envelope below.
+const W = 312;
+const ROW = { w: 250, h: 64 };
+const ENV = { x: 56, y: 200, w: 200, h: 128 };
 // The sample receipts are in cedis whatever the home currency, as the texts are.
-const ghs = (n: number) => format(n, 'GHS');
-
-const receipts = [
-  { slug: 'netflix', name: 'Netflix', line: 'Receipt · 18 Nov', amount: 140 },
-  { slug: 'spotify', name: 'Spotify', line: 'Receipt · 12 Nov', amount: 23 },
-  { slug: 'icloud', name: 'Apple', line: 'iCloud+ · 2 Nov', amount: 15 },
+const RECEIPTS = [
+  { slug: 'netflix', name: 'Netflix', amount: 140, x: 0, y: 0, turn: 4 },
+  { slug: 'spotify', name: 'Spotify', amount: 59, x: 62, y: 56, turn: -3 },
+  { slug: 'youtube', name: 'YouTube', amount: 75, x: 32, y: 128, turn: 1 },
 ];
+const STAGGER = 0.08 / 3.6; // 80 ms of the 3.6 s loop
 
-/** Three receipts as Gmail holds them, on the band. */
-function Receipts() {
+/** A receipt that flies up out of the envelope to its place, turning as it goes; all fade before the loop restarts. */
+function Receipt({ r, i, t }: { r: (typeof RECEIPTS)[number]; i: number; t: SharedValue<number> }) {
   const { c } = useTheme();
+  const dx = ENV.x + ENV.w / 2 - (r.x + ROW.w / 2);
+  const dy = ENV.y + ENV.h / 2 - (r.y + ROW.h / 2);
+  const fly = useAnimatedStyle(() => {
+    const a = 0.08 + i * STAGGER;
+    const p = overshoot(span(t.get(), a, a + 0.16));
+    const out = 1 - span(t.get(), 0.88, 0.97);
+    return {
+      opacity: Math.min(1, span(t.get(), a, a + 0.06)) * out,
+      transform: [{ translateX: dx * (1 - p) }, { translateY: dy * (1 - p) }, { scale: 0.5 + 0.5 * p }, { rotate: `${r.turn * p}deg` }],
+    };
+  });
   return (
-    <View style={{ gap: 8 }} accessible accessibilityLabel={`Receipts we read: ${receipts.map((r) => `${r.name}, ${ghs(r.amount)}`).join('; ')}`}>
-      {receipts.map((r) => (
-        <View key={r.slug} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.aBandFill, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 12, paddingVertical: 12 }}>
-          <BrandIcon slug={r.slug} label={r.name} size={32} outline="transparent" />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="body" color={c.aBandText} numberOfLines={1}>
-              {r.name}
-            </Text>
-            <Text variant="caption" color={c.aBandText2} numberOfLines={1}>
-              {r.line}
-            </Text>
-          </View>
-          <Text variant="body" color={c.aBandText}>
-            {ghs(r.amount)}
-          </Text>
+    <Animated.View
+      style={[
+        { position: 'absolute', left: r.x, top: r.y, width: ROW.w, height: ROW.h, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous' },
+        fly,
+      ]}>
+      <BrandIcon slug={r.slug} label={r.name} size={36} />
+      <Text variant="body" color={c.aText} style={{ flex: 1 }} numberOfLines={1}>
+        {r.name}
+      </Text>
+      <Text variant="body" color={c.aText}>
+        {format(r.amount, 'GHS')}
+      </Text>
+    </Animated.View>
+  );
+}
+
+/** Receipts fly up out of the envelope, 80 ms apart, every 3.6 s. Reduced motion: fanned out, still. */
+function GmailStage() {
+  const t = useLoop(3600, 0.6);
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: W, height: ENV.y + ENV.h }}>
+        <View style={{ position: 'absolute', left: ENV.x, top: ENV.y }}>
+          <Envelope />
         </View>
-      ))}
+        {RECEIPTS.map((r, i) => (
+          <Receipt key={r.slug} r={r} i={i} t={t} />
+        ))}
+      </View>
     </View>
   );
 }
 
-/**
- * G06 Gmail (O05). Receipts on the band; under it what we read and what we leave. Connected: next source or the
- * scan; cancelled: stays; failed: gmail-failed.
- */
+/** G06 Gmail (O05). Connected: next source or the scan; cancelled: stays; failed: gmail-failed. */
 export default function Gmail() {
-  const { c } = useTheme();
   const [busy, setBusy] = useState(false);
   const connect = async () => {
     if (busy) return;
@@ -64,26 +88,16 @@ export default function Gmail() {
     router.push(nextAfter('gmail'));
   };
 
-  const line = (on: boolean, label: string) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <Icon ios={on ? 'checkmark' : 'xmark'} android={on ? 'check' : 'close'} size={18} color={on ? c.aSuccess : c.aText3} />
-      <Text variant="bodyRegular" color={on ? c.aText : c.aText3} style={{ flex: 1, fontSize: 15, lineHeight: 20 }}>
-        {label}
-      </Text>
-    </View>
-  );
-
   return (
-    <AStep
+    <OnbScreen
+      tone="wash"
+      back
       step={stepLabel('gmail')}
-      title="Add Gmail receipts."
-      band={<Receipts />}
+      stage={<GmailStage />}
+      stageLabel={`Receipts from Gmail: ${RECEIPTS.map((r) => `${r.name}, ${format(r.amount, 'GHS')}`).join('; ')}`}
+      title="Add receipts from Gmail"
       primary={{ label: busy ? 'Connecting…' : 'Continue with Google', onPress: connect, disabled: busy }}
-      secondary={{ label: 'Skip', onPress: () => router.push(nextAfter('gmail')) }}>
-      <View accessible accessibilityLabel="We read receipts and renewals, and nothing else" style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
-        {line(true, 'Receipts and renewals')}
-        {line(false, 'Everything else')}
-      </View>
-    </AStep>
+      secondary={{ label: 'Skip', onPress: () => router.push(nextAfter('gmail')) }}
+    />
   );
 }

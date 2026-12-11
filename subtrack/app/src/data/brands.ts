@@ -1,4 +1,5 @@
 import type { PaymentSource, Subscription } from '@/domain/types';
+import { vendorFor } from '../domain/vendors.ts';
 
 // `popular`: worldwide favourites shown first. `local`: regional services (Africa / Ghana),
 // grouped under their own filter so the picker isn't limited to one country.
@@ -66,6 +67,7 @@ export const brands: Brand[] = [
   { slug: 'telegram', name: 'Telegram Premium', category: 'streaming', group: 'gaming-social' },
   { slug: 'chesscom', name: 'Chess.com', category: 'streaming', group: 'gaming-social' },
   { slug: 'enterpriselife', name: 'Enterprise Life', category: 'health', local: true },
+  { slug: 'gearup', name: 'GearUP Booster', category: 'streaming', group: 'gaming-social' },
 ];
 
 export const brandBySlug = (slug: string) => brands.find((b) => b.slug === slug);
@@ -173,6 +175,38 @@ export const isKnownService = (merchant: string) => merchant === 'APPLE' || desc
 export function brandForMerchant(merchant: string) {
   const slug = descriptors.find(([re]) => re.test(merchant))?.[1];
   return slug ? brandBySlug(slug) : undefined;
+}
+
+// A brand's first word that's an everyday word too: alone it says nothing about the payment.
+const LOOSE = new Set(['APPLE', 'PRIME', 'ENTERPRISE', 'GOOGLE']);
+const words = (s: string) =>
+  s
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * The logo for a payment's merchant or name, for spending rows only (never a plan: plan detection stays on
+ * brandForMerchant). Drops a card prefix ("POS "), then: the vendor glossary, a statement descriptor, then any brand by
+ * its slug, its whole alias, or its name's first word. Google bills Play purchases as "GOOGLE <app>": the app's logo when
+ * we have it, else Google's. Undefined for anything else (a person, a small shop).
+ */
+export function logoForMerchant(name?: string): string | undefined {
+  const key = words(name ?? '').replace(/^(POS|WEB PMT|WEB PUR|QT PYMT)\s+/, '');
+  if (!key) return undefined;
+  if (/^GOOGLE\b/.test(key)) return (key === 'GOOGLE' ? undefined : byName(key.slice(7))) ?? brandForMerchant(key)?.slug ?? 'googleone';
+  return byName(key);
+}
+function byName(key: string): string | undefined {
+  const known = vendorFor(key)?.slug ?? brandForMerchant(key)?.slug;
+  if (known) return known;
+  const first = key.split(' ')[0];
+  const compact = key.replace(/ /g, '');
+  return brands.find((b) => {
+    const lead = words(b.name).split(' ')[0];
+    return b.slug.toUpperCase() === compact || (b.slug.length >= 4 && b.slug.toUpperCase() === first) || (lead.length >= 4 && !LOOSE.has(lead) && lead === first) || brandAliases[b.slug]?.some((a) => words(a) === key);
+  })?.slug;
 }
 
 export const paymentSources = [

@@ -3,12 +3,13 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeInDown, FadeOut } from 'react-native-reanimated';
 
+import { useAmountsHidden } from '@/data/privacy';
 import { askForReminders } from '@/data/phone-sync';
-import { ARow, ATile } from '@/components/aave';
+import { ARow, ATile, StatusScrim } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { DateDrawer } from '@/components/date-drawer';
 import { Dialog, type Change } from '@/components/dialog';
-import { Segmented } from '@/components/segmented';
+import { FilterButton } from '@/components/filter-button';
 import { Sheet, useSheet } from '@/components/sheet';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
@@ -22,13 +23,15 @@ import { cedi } from '@/domain/money';
 import type { Cycle, PaymentSource, Subscription } from '@/domain/types';
 import { useTheme } from '@/theme/theme';
 import { fonts, layout, motion, radius, space } from '@/theme/tokens';
-import { FlowBand, Group, Pinned } from '@/screens/band';
+import { PageTop, Pinned } from '@/screens/band';
 import { figureAt } from '@/screens/band-style';
 import { goBack } from '@/navigation/go-back';
 import { haptic } from '@/lib/haptics';
 
 // A failed save: the message drops in 6px (200ms ease-out) rather than appearing in one frame.
-const errorIn = FadeInDown.duration(motion.base).easing(Easing.bezier(...motion.easing.out)).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
+const errorIn = FadeInDown.duration(motion.base)
+  .easing(Easing.bezier(...motion.easing.out))
+  .withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 
 const cycles: { id: Cycle; label: string }[] = [
   { id: 'weekly', label: 'Weekly' },
@@ -58,9 +61,7 @@ const pretty = (iso: string) =>
   });
 /** The row's short date ("Sat 12 Dec"); the year only when it isn't this one. */
 const short = (iso: string, today: string) =>
-  new Date(iso + 'T00:00:00Z')
-    .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' })
-    .replace(',', '');
+  new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(iso.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' }).replace(',', '');
 
 type Glyph = Pick<Parameters<typeof ATile>[0], 'ios' | 'android'>;
 
@@ -117,6 +118,8 @@ function PickSheet<T extends string>({ open, title, ...rest }: { open: boolean; 
 
 /** K22 Details: manual add (after the service picker), the receipt flow, fixing a detection in review, and editing a tracked subscription. */
 export default function Details() {
+  'use no memo'; // cedi() reads the mask, currency and rate at call time
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const today = useToday();
   const q = useLocalSearchParams<{
     subId?: string;
@@ -192,13 +195,12 @@ export default function Details() {
     router.push(`/sub/${id}`);
   };
 
-
   return (
     <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140, gap: 20 }}>
-        <FlowBand onBack={() => goBack()}>
+        <PageTop>
           {(reviewing || editing) && (
-            <Text variant="caption" color={c.aBandText2} accessibilityRole="header">
+            <Text variant="caption" color={c.aText3} accessibilityRole="header">
               Edit details
             </Text>
           )}
@@ -206,8 +208,8 @@ export default function Details() {
             {p.brand ? (
               <BrandIcon slug={p.brand} label={brand?.name} size={36} />
             ) : (
-              <View style={{ width: 36, height: 36, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: c.aBandFill, alignItems: 'center', justifyContent: 'center' }}>
-                <Text variant="body" color={c.aBandText}>
+              <View style={{ width: 36, height: 36, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center' }}>
+                <Text variant="body" color={c.aText}>
                   {(name.trim()[0] ?? '+').toUpperCase()}
                 </Text>
               </View>
@@ -217,15 +219,15 @@ export default function Details() {
               value={name}
               onChangeText={setName}
               placeholder="e.g. Showmax"
-              placeholderTextColor={c.aBandText2}
+              placeholderTextColor={c.aText3}
               selectionColor={c.aViolet}
               cursorColor={c.aViolet}
               accessibilityLabel="Name"
-              style={{ flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 17, color: c.aBandText, paddingVertical: 4, minHeight: 36 }}
+              style={{ flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 17, color: c.aText, paddingVertical: 4, minHeight: 36 }}
             />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-            <Text color={c.aBandText2} style={figureAt(28)}>
+            <Text color={c.aText3} style={figureAt(28)}>
               GH₵
             </Text>
             <TextInput
@@ -233,14 +235,14 @@ export default function Details() {
               onChangeText={(t) => setAmount(t.replace(/[^\d.,]/g, ''))}
               keyboardType="decimal-pad"
               placeholder="0.00"
-              placeholderTextColor={c.aBandText2}
+              placeholderTextColor={c.aText3}
               selectionColor={c.aViolet}
               cursorColor={c.aViolet}
               accessibilityLabel="Amount"
-              style={{ flex: 1, minWidth: 80, ...figureAt(64), color: c.aBandText, fontVariant: ['tabular-nums'], paddingVertical: 0 }}
+              style={{ flex: 1, minWidth: 80, ...figureAt(64), color: c.aText, fontVariant: ['tabular-nums'], paddingVertical: 0 }}
             />
           </View>
-        </FlowBand>
+        </PageTop>
 
         <View style={{ gap: 20, paddingHorizontal: space.gutter, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
           {(nameError || amountError) && (
@@ -251,14 +253,16 @@ export default function Details() {
             </Animated.View>
           )}
 
-          <Segmented aave fill options={cycles.map((x) => x.label)} value={cycles.find((x) => x.id === cycle)!.label} onChange={(l) => setCycle(cycles.find((x) => x.label === l)!.id)} />
+          <View style={{ flexDirection: 'row' }}>
+            <FilterButton label={cycles.find((x) => x.id === cycle)?.label ?? cycle} sections={[{ title: 'Billed', options: cycles, value: cycle, onChange: (v) => setCycle(v as Cycle) }]} />
+          </View>
 
-          <Group>
+          <View>
             <Row first ios="calendar" android="calendar_month" label="Next charge" value={short(next, today)} onPress={() => setPicking('date')} />
             <Row ios="creditcard" android="credit_card" label="Paid from" value={sourceLabel} onPress={() => setPicking('source')} />
             <Row ios="tag" android="sell" label="Category" value={categories.find((k) => k.id === category)?.label} onPress={() => setPicking('category')} />
             {!reviewing && !editing && <Row ios="bell" android="notifications" label="Remind me" detail="2 days before" right={<Toggle aave value={remind} onChange={setRemind} label="Remind me 2 days before" />} />}
-          </Group>
+          </View>
 
           {reviewing && (
             // The text it was found in, so the fix can be checked against it.
@@ -273,6 +277,7 @@ export default function Details() {
           )}
         </View>
       </ScrollView>
+      <StatusScrim />
       <Pinned bg={c.aCanvas}>
         <Button tone="aInk" label={reviewing || editing ? 'Save' : name.trim() ? `Add ${name.trim()}` : 'Save'} onPress={save} />
       </Pinned>

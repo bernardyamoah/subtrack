@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { codeFor, countryForRegion, format, formatShort, oftenUsed, readNumber } from '../currency.ts';
+import { codeFor, countryForRegion, flagForCurrency, format, formatShort, oftenUsed, readNumber } from '../currency.ts';
 
 test('Ghana is written exactly as before', () => {
   assert.equal(format(1863, 'GHS'), 'GH₵ 1,863');
@@ -47,4 +47,14 @@ test('the phone region picks the country; an unknown one falls back to Ghana', (
 test('often used currencies: most seen first, never home, filled from the list', () => {
   assert.deepEqual(oftenUsed(['USD', 'GBP', 'USD', 'GHS', undefined], 'GHS', 3), ['USD', 'GBP', 'EUR']);
   assert.deepEqual(oftenUsed([], 'GHS', 2), ['USD', 'GBP']);
+});
+
+test('each currency gets its country flag; shared CFA francs get none', () => {
+  assert.equal(flagForCurrency('GHS'), 'GH');
+  assert.equal(flagForCurrency('NGN'), 'NG');
+  assert.equal(flagForCurrency('KES'), 'KE');
+  assert.equal(flagForCurrency('GBP'), 'GB');
+  assert.equal(flagForCurrency('EUR'), 'EU');
+  assert.equal(flagForCurrency('USD'), 'US');
+  assert.equal(flagForCurrency('XOF'), undefined);
 });

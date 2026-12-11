@@ -13,7 +13,7 @@ import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
 import { connectGmail, FOREGROUND_PAGES, type MailFind, removeAccount, setServiceOn, stillReading, syncGmail, useGmail, useGmailStore, type MailAccount } from '@/data/gmail';
 import { brandForMerchant } from '@/data/brands';
-import { useAmountsHidden } from '@/data/privacy';
+import { useAmountsHidden, useAmountsKey } from '@/data/privacy';
 import { parseEmail } from '@/domain/email-parser';
 import { original } from '@/domain/money';
 import { titleCase } from '@/domain/spending';
@@ -71,6 +71,7 @@ export default function GmailSettings() {
   const { c } = useTheme();
   const g = useGmail();
   const hidden = useAmountsHidden();
+  const amounts = useAmountsKey();
   const [leaving, setLeaving] = useState(false);
   const [removing, setRemoving] = useState<MailAccount | null>(null);
   const [busy, setBusy] = useState(false);
@@ -160,7 +161,7 @@ export default function GmailSettings() {
   const kept = live.reduce((n, a) => n + (g.mail[a.email]?.kept.length ?? 0), 0);
 
   return (
-    <AaveScreen key={hidden ? 'hidden' : 'shown'} title="Gmail" primary={allOut ? undefined : { label: busy ? 'Checking…' : 'Check now', onPress: check }}>
+    <AaveScreen key={amounts} title="Gmail" primary={allOut ? undefined : { label: busy ? 'Checking…' : 'Check now', onPress: check }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {g.accounts.map((a) => (
           // Signed out: it signs back in. With several accounts, a signed-in one asks whether to remove just it.

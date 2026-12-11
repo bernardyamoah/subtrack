@@ -13,7 +13,9 @@ import { parseSms, sourceForSender } from '@/domain/sms-parser';
 import type { Sms } from '@/data/sample-sms';
 import { sendTest, useShortcutLast, whenLabel, type ShortcutLast } from '@/lib/shortcut';
 import { goBack } from '@/navigation/go-back';
-import { ACaption, AStep, BandMessage, KeptRow } from '@/screens/onboarding-step';
+import { Pop } from '@/features/onboarding/motion';
+import { OnbScreen } from '@/features/onboarding/screen';
+import { BandMessage, KeptRow } from '@/screens/onboarding-step';
 
 /** The text that just came in: the payment text it was, when the inbox has it, or only who sent it (a test from yourself). */
 type Arrived = { sender: string; body: string; at: number; text?: Sms };
@@ -58,11 +60,19 @@ export default function ShortcutTest() {
 
   if (!arrived)
     return (
-      <AStep step={step} within={0.9} title="Text yourself “GHS 1 test”." primary={{ label: 'Send a test', onPress: sendTest }} secondary={{ label: 'I’ll wait', onPress: next }}>
-        <View style={{ alignItems: 'center', paddingTop: 24 }}>
-          <Mascot state="searching" size="xl" />
-        </View>
-      </AStep>
+      <OnbScreen
+        tone="wash"
+        back
+        step={step}
+        stage={
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <Mascot state="searching" size="xl" />
+          </View>
+        }
+        title="Text yourself “GHS 1 test”."
+        primary={{ label: 'Send a test', onPress: sendTest }}
+        secondary={{ label: 'I’ll wait', onPress: next }}
+      />
     );
 
   const tx = arrived.text ? parseSms(arrived.text.sender, arrived.text.body, arrived.text.receivedAt) : null;
@@ -75,15 +85,21 @@ export default function ShortcutTest() {
 
   const label = tx ? 'First payment in' : 'First text in';
   return (
-    <AStep
+    <OnbScreen
+      tone="band"
+      back
       step={step}
-      within={1}
+      stage={
+        // A test from yourself isn't a payment: the text still shows, so you can see it came through.
+        <View style={{ flex: 1, justifyContent: 'center', gap: 16, paddingHorizontal: 24 }}>
+          <BandMessage brand={source ?? undefined} from={from} when={time} text={arrived.text?.body ?? arrived.body} lines={4} />
+          <Pop delay={200} from={{ y: 24, scale: 0.94 }}>
+            <KeptRow name={shop ?? from} detail={shop ? `${when} · ${from}` : when} amount={tx ? figure : undefined} a11y={tx ? `${label}: ${figure} to ${shop}, ${when}` : `${label} from ${from}, ${when}`} />
+          </Pop>
+        </View>
+      }
       title="It works."
-      // A test from yourself isn't a payment: the text still shows, so you can see it came through.
-      band={<BandMessage brand={source ?? undefined} from={from} when={time} text={arrived.text?.body ?? arrived.body} lines={4} />}
-      primary={{ label: 'Next', onPress: next }}>
-      <ACaption>{label}</ACaption>
-      <KeptRow name={shop ?? from} detail={shop ? `${when} · ${from}` : when} amount={tx ? figure : undefined} a11y={tx ? `${label}: ${figure} to ${shop}, ${when}` : `${label} from ${from}, ${when}`} />
-    </AStep>
+      primary={{ label: 'Next', onPress: next }}
+    />
   );
 }

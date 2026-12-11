@@ -11,6 +11,7 @@ import { usePrefs } from '@/data/prefs';
 import { reminderFor, useData } from '@/data/store';
 import { useSpending } from '@/data/spending';
 import { cedi, cediShort, monthlyEquivalent } from '@/domain/money';
+import { linkPlanPayments } from '@/domain/month-feed';
 import { monthLeftSnapshot } from '@/domain/month-left';
 import { safeToSpend } from '@/domain/safe';
 import { counted } from '@/domain/spending';
@@ -57,7 +58,8 @@ async function updateWidgets() {
   const payday = getSettings().payday;
   const out = new Set(leftOut);
   const safe = payday ? safeToSpend({ balances: balances.filter((b) => !out.has(b.source)), subs, payday, today, expenses: counted(expenses), raw: expenses }) : null;
-  const { tomorrow, ...left } = monthLeftSnapshot(subs, today, safe);
+  // The widget's ring agrees with Home's: a plan paid early (a linked payment) isn't left to pay.
+  const { tomorrow, ...left } = monthLeftSnapshot(subs, today, safe, linkPlanPayments(counted(expenses), subs, today));
   const tomorrowLogo = tomorrow && (await widgetLogo(tomorrow.brand));
   if (run !== widgetRun) return;
   const monthLeft = { ...left, ...(tomorrow ? { tomorrow: { name: tomorrow.name, amount: tomorrow.amount, ...(tomorrowLogo ? { logo: tomorrowLogo } : {}) } } : {}) };

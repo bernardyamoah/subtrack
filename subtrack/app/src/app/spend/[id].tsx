@@ -12,7 +12,7 @@ import { Icon } from '@/components/icon';
 import { PressCard } from '@/components/press-card';
 import { Menu } from '@/components/menu';
 import { MessageText } from '@/components/message-text';
-import { Segmented } from '@/components/segmented';
+import { ChoiceRows } from '@/components/filter-button';
 import { Sheet, useSheet } from '@/components/sheet';
 import { SourcePicker } from '@/components/source-picker';
 import { Text } from '@/components/text';
@@ -337,7 +337,14 @@ function SplitSheet({ open, amount, onSave, onClose }: { open: boolean; amount: 
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       {open && (
         <Sheet title="Split" onDismiss={onClose} footer={<SaveShare share={share} ok={ok} onSave={onSave} onClose={onClose} />}>
-          <Segmented aave fill options={['Split with', 'My share'] as const} value={by} onChange={setBy} />
+          <ChoiceRows
+            options={[
+              { id: 'Split with', label: 'Split with' },
+              { id: 'My share', label: 'My share' },
+            ]}
+            value={by}
+            onChange={(v) => setBy(v as SplitBy)}
+          />
           {by === 'Split with' ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <ARoundButton ios="minus" android="remove" label="Fewer people" onPress={() => setPeople((n) => Math.max(2, n - 1))} />

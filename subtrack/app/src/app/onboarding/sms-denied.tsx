@@ -1,43 +1,58 @@
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, Linking, PermissionsAndroid, Pressable, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { notificationsEnabled, openNotificationAccess } from '@/data/notification-feed';
-import { finishOnboarding, isConnected, markConnected, nextAfter, stepLabel } from '@/data/onboarding';
+import { finishOnboarding, isConnected, markConnected, nextAfter } from '@/data/onboarding';
+import { Pop } from '@/features/onboarding/motion';
+import { OnbScreen } from '@/features/onboarding/screen';
 import { haptic } from '@/lib/haptics';
-import { AStep } from '@/screens/onboarding-step';
 import { useTheme } from '@/theme/theme';
-import { radius } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
-type Way = { title: string; detail: string; ios: string; android: string; onPress: () => void };
+type Way = { label: string; ios: string; android: string; onPress: () => void };
 
-/** One way in: a 44 tile, the title over one line, a chevron. The first one leads on `aVioletSoft`. */
-function WayCard({ w, lead }: { w: Way; lead: boolean }) {
+/** One way in: a tile with its glyph on top and its label at the foot. The first one is ink. */
+function WayTile({ w, lead, i }: { w: Way; lead: boolean; i: number }) {
   const { c } = useTheme();
+  const ink = lead ? c.aOnInk : c.aText;
   return (
-    <Pressable
-      onPress={() => {
-        haptic.press();
-        w.onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${w.title}. ${w.detail}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 80, padding: 16, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: lead ? c.aVioletSoft : c.aSurface, opacity: pressed ? 0.7 : 1 })}>
-      <View style={{ width: 44, height: 44, borderRadius: radius.tile, borderCurve: 'continuous', backgroundColor: lead ? c.aViolet : c.aRaised, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon ios={w.ios as never} android={w.android as never} size={22} color={lead ? c.aOnViolet : c.aText} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="body" color={c.aText} style={{ fontSize: 16, lineHeight: 22 }}>
-          {w.title}
+    <Pop delay={250 + i * 80} from={{ y: 24, scale: 0.96 }} style={{ flex: 1 }}>
+      <Pressable
+        onPress={() => {
+          haptic.press();
+          w.onPress();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={w.label}
+        style={({ pressed }) => ({ height: 110, padding: 16, justifyContent: 'space-between', borderRadius: 28, borderCurve: 'continuous', backgroundColor: lead ? c.aInk : c.aSurface, opacity: pressed ? 0.7 : 1 })}>
+        <Icon ios={w.ios as never} android={w.android as never} size={24} color={ink} />
+        <Text color={ink} style={{ fontFamily: fonts.bodySemi, fontSize: 15, lineHeight: 20 }} numberOfLines={1}>
+          {w.label}
         </Text>
-        <Text variant="caption" color={c.aText2}>
-          {w.detail}
-        </Text>
-      </View>
-      <Icon ios="chevron.right" android="chevron_right" size={18} color={c.aText3} />
-    </Pressable>
+      </Pressable>
+    </Pop>
+  );
+}
+
+/** The muted texts bubble: shakes once on arrival. Reduced motion: still. */
+function Muted() {
+  const { c } = useTheme();
+  const reduce = useReducedMotion();
+  const x = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    const s = (to: number) => withTiming(to, { duration: 70 });
+    x.set(withDelay(150, withSequence(s(-8), s(8), s(-6), s(6), s(-3), s(0))));
+  }, [reduce, x]);
+  const shake = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  return (
+    <Animated.View style={[{ width: 160, height: 120, borderRadius: 40, borderBottomLeftRadius: 8, borderCurve: 'continuous', backgroundColor: c.aFill, alignItems: 'center', justifyContent: 'center' }, shake]}>
+      <Icon ios="exclamationmark.bubble" android="comments_disabled" size={44} color={c.aText3} />
+    </Animated.View>
   );
 }
 
@@ -57,12 +72,10 @@ export default function SmsDenied() {
   }, []);
 
   const ways: Way[] = [
-    ...(isConnected('gmail') ? [] : [{ title: 'Connect Gmail', detail: 'Receipts from Netflix, Apple, Spotify', ios: 'envelope', android: 'mail', onPress: () => router.push('/onboarding/gmail') }]),
-    { title: 'Use app alerts instead', detail: 'Reads your bank and wallet notifications', ios: 'bell', android: 'notifications', onPress: () => openNotificationAccess() },
-    { title: 'Try texts again', detail: 'Opens Android settings', ios: 'message', android: 'chat_bubble', onPress: () => Linking.openSettings() },
+    ...(isConnected('gmail') ? [] : [{ label: 'Gmail', ios: 'envelope', android: 'mail', onPress: () => router.push('/onboarding/gmail') }]),
+    { label: 'Alerts', ios: 'bell', android: 'notifications', onPress: () => openNotificationAccess() },
     {
-      title: 'Add by hand',
-      detail: 'Pick from popular services',
+      label: 'By hand',
       ios: 'plus',
       android: 'add',
       onPress: () => {
@@ -73,10 +86,22 @@ export default function SmsDenied() {
   ];
 
   return (
-    <AStep step={stepLabel('sms')} title="No texts, no problem." subtitle="Gmail and adding by hand still work." secondary={{ label: 'Skip for now', onPress: () => router.push(nextAfter('sms')) }}>
-      {ways.map((w, i) => (
-        <WayCard key={w.title} w={w} lead={i === 0} />
-      ))}
-    </AStep>
+    <OnbScreen
+      tone="wash"
+      back
+      stage={
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 36, paddingHorizontal: 24 }}>
+          <Muted />
+          <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
+            {ways.map((w, i) => (
+              <WayTile key={w.label} w={w} lead={i === 0} i={i} />
+            ))}
+          </View>
+        </View>
+      }
+      title="No texts? Use these."
+      primary={{ label: 'Continue', onPress: () => router.push(nextAfter('sms')) }}
+      secondary={{ label: 'Try texts again', onPress: () => Linking.openSettings() }}
+    />
   );
 }

@@ -3,6 +3,8 @@ import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'rea
 import Animated, { Easing, FadeIn, FadeOut, useReducedMotion, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StatusScrim } from '@/components/aave';
+import { useAmountsHidden } from '@/data/privacy';
 import { Button } from '@/components/button';
 import { CategoryIcon } from '@/components/category-icon';
 import { Confetti } from '@/components/confetti';
@@ -39,6 +41,7 @@ const NOT_ASKED = new Set([TO_SORT, 'subscriptions', 'cash', 'fees']);
 // (tried on real places: right picks came back at 0.44–0.62, guesses under 0.3).
 const SURE = 0.5;
 const GUESS = 0.25;
+const GAP = 8;
 const SHOWN = 3;
 // Categories listed on the end screen's card.
 const PEEK = 3;
@@ -82,8 +85,10 @@ function placesOf(waiting: Expense[], split: Set<string>): Place[] {
  */
 export default function ToSort() {
   'use no memo';
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const [gridW, setGridW] = useState(0);
   const reduce = useReducedMotion();
   const categories = useCategories();
   const waiting = useToSort();
@@ -257,7 +262,9 @@ export default function ToSort() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingBottom: place ? (canRule ? 210 : 150) : insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingBottom: place ? (canRule ? 210 : 150) : insets.bottom + 24, paddingHorizontal: space.gutter, gap: 16 }}>
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 88 }}>
@@ -308,7 +315,17 @@ export default function ToSort() {
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel={action.a11y}
-                style={({ pressed }) => ({ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: c.aVioletSoft, opacity: pressed || thinking ? 0.7 : 1 })}>
+                style={({ pressed }) => ({
+                  alignSelf: 'center',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 36,
+                  paddingHorizontal: 16,
+                  borderRadius: radius.pill,
+                  backgroundColor: c.aVioletSoft,
+                  opacity: pressed || thinking ? 0.7 : 1,
+                })}>
                 <Icon ios="sparkles" android="auto_awesome" size={14} color={c.aVioletText} />
                 <Text variant="body" color={c.aVioletText} style={{ fontSize: 14, lineHeight: 18 }}>
                   {action.label}
@@ -322,7 +339,8 @@ export default function ToSort() {
             )}
 
             {place.items.length > 1 ? (
-              <View style={[group(c), { paddingHorizontal: 16, paddingVertical: 4 }]}>
+              // Flat rows with hairlines, no box.
+              <View style={{ paddingHorizontal: 4 }}>
                 {place.items.slice(0, SHOWN).map((e, i) => (
                   <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
                     <Text variant="caption" color={c.aText2}>
@@ -356,7 +374,8 @@ export default function ToSort() {
               What was it?
             </Text>
             {/* Every category as a tile, the AI's pick first (with a spark), then the usual ones, then the rest. A tap picks it (violet); Next files it. */}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {/* Three equal columns across the full width (from the grid's measured width); the last row starts on the left. */}
+            <View onLayout={(ev) => setGridW(ev.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
               {chips.map((k) => {
                 const ai = k.id === hintId;
                 const on = k.id === pick;
@@ -370,9 +389,9 @@ export default function ToSort() {
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
                     accessibilityLabel={ai ? `${k.label}, suggested` : k.label}
-                    // The 1.5 border is always there (clear when off) so picking doesn't shift the tile.
+                    // The 1.5 border is always there (a hairline when off) so picking doesn't shift the tile.
                     style={{
-                      width: '31.8%',
+                      width: gridW ? (gridW - 2 * GAP) / 3 : '31%',
                       height: 72,
                       gap: 6,
                       alignItems: 'center',
@@ -381,8 +400,8 @@ export default function ToSort() {
                       borderRadius: 16,
                       borderCurve: 'continuous',
                       borderWidth: 1.5,
-                      borderColor: on ? c.aViolet : 'transparent',
-                      backgroundColor: on ? c.aVioletSoft : c.aSurface,
+                      borderColor: on ? c.aViolet : c.aHairline,
+                      backgroundColor: on ? c.aVioletSoft : 'transparent',
                     }}>
                     <Icon ios={(ai ? 'sparkles' : k.ios) as never} android={(ai ? 'auto_awesome' : k.android) as never} size={18} color={on || ai ? c.aVioletText : c.aText} />
                     <Text variant="body" color={on || ai ? c.aVioletText : c.aText} numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>
@@ -405,6 +424,7 @@ export default function ToSort() {
           </Animated.View>
         )}
       </ScrollView>
+      <StatusScrim />
 
       {place && (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: 12, paddingBottom: insets.bottom + 24, backgroundColor: c.aCanvas }}>
@@ -502,6 +522,7 @@ const stillConfetti: [number, number, number, number, number, 'sun' | 'ink' | 'f
  */
 function AllSorted({ before, places, categories }: { before: Expense[]; places: number; categories: Category[] }) {
   'use no memo';
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   const reduce = useReducedMotion();
   const { width } = useWindowDimensions();
@@ -614,4 +635,3 @@ function AllSorted({ before, places, categories }: { before: Expense[]; places: 
     </View>
   );
 }
-

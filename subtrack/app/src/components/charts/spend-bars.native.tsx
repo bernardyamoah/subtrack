@@ -1,5 +1,4 @@
-import { Geist_500Medium } from '@expo-google-fonts/geist/500Medium';
-import { DashPathEffect, Group, Line, matchFont, RoundedRect, Text as SkText, useFont, vec, type SkFont } from '@shopify/react-native-skia';
+import { DashPathEffect, Group, Line, matchFont, RoundedRect, Text as SkText, vec, type SkFont } from '@shopify/react-native-skia';
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Easing, useAnimatedReaction, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -22,6 +21,7 @@ const LABELS = 18; // the x labels' strip under the bars
 const MORPH = { type: 'timing', duration: 300, easing: out } as const;
 const CORNERS = { topLeft: 6, topRight: 6 };
 // The pill's amount uses the system sans: Geist has no ₵ (or ₦), and a Skia font doesn't fall back per glyph.
+// The x labels share it: Geist through useFont drew them with wide gaps ("2 0 2 4") on Android.
 const amountFont = matchFont({ fontSize: 11, fontWeight: '500' });
 
 /** `v`, eased there (200ms ease-in-out) on the UI thread whenever it changes; instant with reduced motion. */
@@ -73,7 +73,6 @@ export function SpendBars({ data, height = 120, ink: given }: { data: Point[]; h
   const { c } = useTheme();
   const ink = given ?? c.aText;
   const reduce = useReducedMotion();
-  const font = useFont(Geist_500Medium, 11);
   const [picked, setPicked] = useState(data.length - 1);
   const sel = Math.min(picked, data.length - 1);
   const max = Math.max(...data.map((d) => d.value), 1);
@@ -119,7 +118,7 @@ export function SpendBars({ data, height = 120, ink: given }: { data: Point[]; h
           domainPadding={{ left: 4, right: 4 }}
           padding={{ top: TIP }}
           frame={{ lineWidth: 0 }}
-          xAxis={{ font, lineWidth: 0, labelColor: c.aText3, tickValues: data.map((_, i) => i), formatXLabel: (i) => data[i]?.label ?? '' }}
+          xAxis={{ font: amountFont, lineWidth: 0, labelColor: c.aText3, tickValues: data.map((_, i) => i), formatXLabel: (i) => data[i]?.label ?? '' }}
           yAxis={[{ lineWidth: 0, tickCount: 0 }]}
           chartPressState={state}
           chartPressConfig={{ pan: { activateAfterLongPress: 100, activeOffsetX: [-6, 6], failOffsetY: [-12, 12] } }}

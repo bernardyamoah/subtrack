@@ -41,6 +41,7 @@ export const brandImages = {
   firstbank: require('@/assets/brands/firstbank.png'),
   fnb: require('@/assets/brands/fnb.png'),
   gcb: require('@/assets/brands/gcb.png'),
+  gearup: require('@/assets/brands/gearup.png'),
   gemini: require('@/assets/brands/gemini.png'),
   ghanapay: require('@/assets/brands/ghanapay.png'),
   github: require('@/assets/brands/github.png'),

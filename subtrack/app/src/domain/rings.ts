@@ -120,12 +120,31 @@ export function ticksPath(s: number[], n: number, from: number, to: number, grow
   return d || 'M0 0';
 }
 
+/** How far from the dial's centre its middle may reach: the innermost tick (payday's, the biggest spending day's, 96) less 8 clear. */
+export const CENTRE_R = 96 - 8;
+const halfChord = (y: number) => Math.sqrt(CENTRE_R ** 2 - y ** 2);
+
 /**
- * Home's dial centre as fixed slots, top to bottom, for a figure of font size `figure`: the label, the figure, the
- * sub line, and the Safe pill (10 above, 32 pill, 6, 16 payday line), with `gap` between. Every slot keeps its
- * height whatever it shows, so swapping content never moves or overlaps anything.
+ * Home's dial centre as fixed slots around the figure, whose middle is the dial's centre: the label (13/18) above it,
+ * the sub line (13/18) and the Safe chip (28 high, 6 below) under it; heights in pt. Every slot keeps its height
+ * whatever it shows, so nothing moves. The widths are what fits inside CENTRE_R at each slot's farthest edge: the
+ * text lines' outer edges, the figure's top and bottom, and the chip's round ends (a circle, not a square).
  */
-export const centreSlots = (figure: number) => {
-  const s = { label: 18, figure: figure + 6, sub: 16, pill: 10 + 32 + 6 + 16, gap: 4 };
-  return { ...s, total: s.label + s.figure + s.sub + s.pill + 3 * s.gap };
+export const centreSlots = () => {
+  const s = { figureMax: 34, label: 18, figure: 34 + 4, sub: 18, chip: 28, gap: 4, chipGap: 6 };
+  const half = s.figure / 2;
+  const above = half + s.gap + s.label;
+  const subEnd = half + s.gap + s.sub;
+  const chipMid = subEnd + s.chipGap + s.chip / 2;
+  return {
+    ...s,
+    /** From the centre to the label's top edge, and to the chip's bottom edge. */
+    above,
+    below: subEnd + s.chipGap + s.chip,
+    chipMid,
+    textW: Math.floor(2 * halfChord(Math.max(above, subEnd))),
+    figureW: Math.floor(2 * halfChord(half)),
+    // The chip's end caps are circles of radius chip/2: their centres sit inside CENTRE_R less that radius.
+    chipW: Math.floor(2 * (Math.sqrt((CENTRE_R - s.chip / 2) ** 2 - chipMid ** 2) + s.chip / 2)),
+  };
 };

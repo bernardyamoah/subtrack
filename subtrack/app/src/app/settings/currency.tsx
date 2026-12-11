@@ -1,70 +1,85 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { ScrollView, TextInput, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 
 import { AaveScreen, AHeading, ARow } from '@/components/aave';
+import { Flag } from '@/components/flag';
 import { Icon } from '@/components/icon';
 import { PressCard } from '@/components/press-card';
 import { Text } from '@/components/text';
+import { TextSwap } from '@/components/text-swap';
 import { showToast } from '@/components/toast';
 import { Toggle } from '@/components/toggle';
 import { homePer, setManualRate, useFx } from '@/data/fx';
 import { useAmountsHidden } from '@/data/privacy';
 import { updateSettings, useSettings } from '@/data/settings';
 import { useExpenses } from '@/data/spending';
-import { currency, figure, format, oftenUsed } from '@/domain/currency';
+import { currency, figure, flagForCurrency, format, oftenUsed } from '@/domain/currency';
 import { original } from '@/domain/money';
+import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { fonts, motion, radius } from '@/theme/tokens';
+import { fonts, motion, radius, space } from '@/theme/tokens';
 
 const SEAM = 6;
 
 /**
- * Show amounts in another currency. Every figure on every screen changes, and the app's screens are redrawn for it
- * (the stack is keyed on it), so it lands back here on top of Settings.
+ * Show amounts in another currency. Every figure on every screen changes: screens re-render through useAmountsHidden,
+ * and this page stays where it is.
  */
 function showIn(code: string, home: string) {
   if (code !== home && !homePer(code)) return showToast('No rate for that currency yet', { tone: 'error' });
   updateSettings({ showIn: code }); // both callers are PressCards, which give the haptic
   showToast(`Showing amounts in ${code === home ? currency(code).name.toLowerCase() : currency(code).name}`);
-  setTimeout(() => {
-    router.navigate('/(tabs)/settings');
-    router.push('/settings/currency');
-  }, 0);
 }
 
-/** One half of the converter: what it's for, the figure, and the currency as a chip. */
-function Half({ label, amount, code, top, onChip }: { label: string; amount: string; code: string; top: boolean; onChip?: () => void }) {
+/** A currency's flag, round; nothing for one shared by several countries (XOF, XAF), where the code beside it says it. */
+const CurrencyFlag = ({ code }: { code: string }) => {
+  const flag = flagForCurrency(code);
+  return flag ? <Flag code={flag} round size={18} /> : null;
+};
+
+/**
+ * One half of the converter: what it's for, the figure, and the currency as a chip; the words crossfade when they
+ * change (TextSwap). `shift`: how far it has moved to the other half's place (0 to 1, `dir` down or up), as a transform.
+ */
+function Half({ label, amount, code, top, onChip, shift, dir, onHeight }: { label: string; amount: string; code: string; top: boolean; onChip?: () => void; shift: SharedValue<number>; dir: 1 | -1; onHeight?: (h: number) => void }) {
   const { c } = useTheme();
   const big = 22;
   const small = SEAM;
+  const h = useSharedValue(0);
+  const move = useAnimatedStyle(() => ({ transform: [{ translateY: dir * shift.get() * (h.get() + SEAM) }] }));
   return (
-    <View style={{ backgroundColor: c.aFill, padding: 20, gap: 6, borderTopLeftRadius: top ? big : small, borderTopRightRadius: top ? big : small, borderBottomLeftRadius: top ? small : big, borderBottomRightRadius: top ? small : big }}>
-      <Text variant="caption" color={c.aText3}>
-        {label}
-      </Text>
+    <Animated.View
+      onLayout={(e) => {
+        h.set(e.nativeEvent.layout.height);
+        onHeight?.(e.nativeEvent.layout.height);
+      }}
+      style={[{ backgroundColor: c.aFill, padding: 20, gap: 6, borderTopLeftRadius: top ? big : small, borderTopRightRadius: top ? big : small, borderBottomLeftRadius: top ? small : big, borderBottomRightRadius: top ? small : big }, move]}>
+      <TextSwap value={label} color={c.aText3} style={{ fontSize: 13, lineHeight: 18, textAlign: 'left' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Text color={c.aText} numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, fontFamily: fonts.body, fontSize: 32, lineHeight: 38, letterSpacing: -1 }}>
-          {amount}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <TextSwap value={amount} color={c.aText} style={{ fontFamily: fonts.body, fontSize: 32, lineHeight: 38, letterSpacing: -1, textAlign: 'left' }} />
+        </View>
         {onChip ? (
-          <PressCard onPress={onChip} accessibilityLabel={`${label}: ${currency(code).name}. Change`} hitSlop={6} fill={c.aSurface} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 36, paddingHorizontal: 12, borderRadius: radius.pill }}>
-            <Text variant="body" color={c.aText}>
-              {code}
-            </Text>
+          <PressCard onPress={onChip} accessibilityLabel={`${label}: ${currency(code).name}. Change`} hitSlop={6} fill={c.aSurface} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: radius.pill }}>
+            <CurrencyFlag key={code} code={code} />
+            <View style={{ width: 36 }}>
+              <TextSwap value={code} color={c.aText} style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 20 }} />
+            </View>
             <Icon ios="chevron.down" android="expand_more" size={16} color={c.aText3} />
           </PressCard>
         ) : (
           // Home is set once, from the country at onboarding: shown, not changed here.
-          <View accessibilityLabel={`${label}: ${currency(code).name}`} style={{ height: 36, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.aSurface, justifyContent: 'center' }}>
+          <View accessibilityLabel={`${label}: ${currency(code).name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.aSurface }}>
+            <CurrencyFlag code={code} />
             <Text variant="body" color={c.aText}>
               {code}
             </Text>
           </View>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -155,23 +170,34 @@ export default function Currency() {
   const often = oftenUsed(expenses.map((e) => (e.usd !== undefined ? 'USD' : e.fx?.currency)), s.home);
   // "GH₵ 200", "US$ 16.63": with the mark, as everywhere else; the figure masked while amounts are hidden.
   const mask = (n: number, code: string) => (hidden ? format(n, code).replace(figure(n, code), '••••') : format(n, code));
+  // The half amounts show in sits on top: swapping slides the two past each other (a spring, transform only) as the
+  // button turns half a circle. Reduced motion: they change places at once and the words crossfade.
+  const reduce = useReducedMotion();
+  const showingAlt = s.showIn !== s.home;
+  const shift = useDerivedValue((): number => (reduce ? (showingAlt ? 1 : 0) : withSpring(showingAlt ? 1 : 0, { dampingRatio: 0.9, duration: 300 })), [showingAlt, reduce]);
+  const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${shift.get() * 180}deg` }] }));
 
   return (
     <AaveScreen title="Currency">
       <View>
         <View style={{ gap: SEAM }}>
-          <Half label="Keep amounts in" amount={mask(sample, s.home)} code={s.home} top />
-          <Half label={s.showIn === alt ? 'Showing in' : 'Also show in'} amount={per ? mask(sample / per, alt) : '–'} code={alt} top={false} onChip={() => router.push({ pathname: '/settings/country', params: { pick: 'currency' } })} />
+          <Half label="Keep amounts in" amount={mask(sample, s.home)} code={s.home} top={!showingAlt} shift={shift} dir={1} />
+          <Half label={s.showIn === alt ? 'Showing in' : 'Also show in'} amount={per ? mask(sample / per, alt) : '–'} code={alt} top={showingAlt} shift={shift} dir={-1} onChip={() => router.push({ pathname: '/settings/country', params: { pick: 'currency' } })} />
         </View>
         <View style={{ position: 'absolute', alignSelf: 'center', top: '50%', marginTop: -20 }}>
           <PressCard
-            onPress={() => showIn(s.showIn === s.home ? alt : s.home, s.home)}
+            onPress={() => {
+              haptic.select();
+              showIn(s.showIn === s.home ? alt : s.home, s.home);
+            }}
             accessibilityLabel={s.showIn === s.home ? `Show amounts in ${currency(alt).name}` : `Show amounts in ${currency(s.home).name}`}
             hitSlop={4}
             fill={c.aViolet}
             outline={c.aCanvas}
             style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 3, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon ios="arrow.up.arrow.down" android="swap_vert" size={18} color={c.aOnViolet} />
+            <Animated.View style={turn}>
+              <Icon ios="arrow.up.arrow.down" android="swap_vert" size={18} color={c.aOnViolet} />
+            </Animated.View>
           </PressCard>
         </View>
       </View>
@@ -180,7 +206,8 @@ export default function Currency() {
 
       <View style={{ gap: 10 }}>
         <AHeading>Often used</AHeading>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {/* One line that scrolls sideways. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" style={{ marginHorizontal: -space.gutter, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: space.gutter }}>
           {[s.home, ...often].map((code) => {
             const on = code === s.showIn;
             return (
@@ -191,14 +218,15 @@ export default function Currency() {
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={currency(code).name}
                 fill={on ? c.aVioletSoft : c.aFill}
-                style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center' }}>
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: radius.pill }}>
+                <CurrencyFlag code={code} />
                 <Text variant="body" color={on ? c.aVioletText : c.aText}>
-                  {`${currency(code).short.trim()} ${code}`}
+                  {code}
                 </Text>
               </PressCard>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
     </AaveScreen>
   );

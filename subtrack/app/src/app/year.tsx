@@ -3,16 +3,17 @@
  * priciest in danger and this month in violet. The chevrons step through the years; months still to
  * come are projected from each plan's cycle.
  */
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
-import { ARoundButton } from '@/components/aave';
+import { ARoundButton, StatusScrim } from '@/components/aave';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
-import { useAmountsHidden } from '@/data/privacy';
+import { useAmountsKey } from '@/data/privacy';
 import { useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
@@ -69,9 +70,10 @@ function Step({ ios, android, label, onPress, disabled }: { ios: string; android
 
 export default function YearOfRings() {
   'use no memo';
-  const { c } = useTheme();
+  const { c, mode } = useTheme();
   const insets = useSafeAreaInsets();
-  const hidden = useAmountsHidden();
+  // Keyed on every figure's inputs (mask, currency, rate), so memoised figures below redraw.
+  const amounts = useAmountsKey();
   const today = useToday();
   const subs = useSubscriptions();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
@@ -80,13 +82,13 @@ export default function YearOfRings() {
   const months = yearMonths(subs, year, today);
   const sum = months.reduce((n, x) => n + x, 0);
   const max = Math.max(...months);
-  // Every month at the most is marked; the headline names it only when there's one.
-  const top = max > 0 ? months.flatMap((x, m) => (x === max ? [m] : [])) : [];
   const current = year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) - 1 : -1;
 
   return (
+    <>
+    <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
     <ScrollView
-      key={hidden ? 'hidden' : 'shown'}
+      key={amounts}
       style={{ backgroundColor: c.aCanvas }}
       contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingTop: insets.top + 4, paddingHorizontal: space.gutter, paddingBottom: insets.bottom + 32, gap: 24 }}>
       <View style={{ height: 44, justifyContent: 'center' }}>
@@ -103,14 +105,14 @@ export default function YearOfRings() {
         </View>
         <Text color={c.aText} style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 21 }}>
           {cedi(sum)} this year
-          {top.length > 0 && <Text color={c.aText3} style={{ fontFamily: fonts.regular }}>{top.length === 1 ? ` · ${name(top[0], 'long')} was the most` : ` · ${top.length} months at ${cedi(max)}`}</Text>}
         </Text>
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 24 }}>
         {months.map((amount, m) => {
           const most = max > 0 && amount === max;
-          const arc = most ? c.aDanger : m === current ? c.aViolet : c.aText;
+          // The biggest month is the screen's one violet ring.
+          const arc = most ? c.aViolet : c.aText;
           return (
             <View key={m} accessible accessibilityLabel={`${name(m, 'long')}: ${cedi(amount)}`} style={{ width: '33.33%', alignItems: 'center', gap: 8 }}>
               <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}>
@@ -122,7 +124,7 @@ export default function YearOfRings() {
                   {name(m, 'short')}
                 </Text>
               </View>
-              <Text color={most ? c.aDanger : c.aText3} numberOfLines={1} style={{ fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 }}>
+              <Text color={most ? c.aVioletText : c.aText3} numberOfLines={1} style={{ fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 }}>
                 {cedi(amount)}
               </Text>
             </View>
@@ -130,5 +132,7 @@ export default function YearOfRings() {
         })}
       </View>
     </ScrollView>
+    <StatusScrim />
+    </>
   );
 }

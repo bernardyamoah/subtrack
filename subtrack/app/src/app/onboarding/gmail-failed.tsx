@@ -1,20 +1,28 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { Text } from '@/components/text';
 import { connectGmail } from '@/data/gmail';
-import { markConnected, nextAfter, stepLabel } from '@/data/onboarding';
+import { markConnected, nextAfter } from '@/data/onboarding';
 import { goBack } from '@/navigation/go-back';
-import { AStep } from '@/screens/onboarding-step';
+import { Envelope } from '@/features/onboarding/art';
+import { Pop } from '@/features/onboarding/motion';
+import { OnbScreen } from '@/features/onboarding/screen';
+import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { radius } from '@/theme/tokens';
 
-/** G07 Gmail didn't connect: one line of why on `aDangerSoft`, then "Try again" or carry on without it. */
+const BADGE_MS = 250;
+
+/** G07 Gmail didn't connect: the envelope with a red cross popping onto it, then "Try again" or carry on without it. */
 export default function GmailFailed() {
   const { c } = useTheme();
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    // The buzz lands with the cross.
+    const t = setTimeout(haptic.error, BADGE_MS);
+    return () => clearTimeout(t);
+  }, []);
   const retry = async () => {
     if (busy) return;
     setBusy(true);
@@ -26,19 +34,25 @@ export default function GmailFailed() {
   };
 
   return (
-    <AStep
-      step={stepLabel('gmail')}
-      title="Gmail didn’t connect."
-      subtitle="Google closed before we got access."
+    <OnbScreen
+      tone="wash"
+      back
       onBack={() => goBack('/onboarding/gmail')}
+      stageLabel="Gmail didn't connect"
+      stage={
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Envelope color={c.aText3}>
+            <Pop delay={BADGE_MS} from={{ scale: 0.4 }} style={{ position: 'absolute', right: -24, top: -24 }}>
+              <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 4, borderColor: c.aRaised, backgroundColor: c.aDanger, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon ios="xmark" android="close" size={22} color={c.aOnInk} />
+              </View>
+            </Pop>
+          </Envelope>
+        </View>
+      }
+      title="Gmail didn't connect"
       primary={{ label: busy ? 'Connecting…' : 'Try again', onPress: retry, disabled: busy }}
-      secondary={{ label: 'Skip Gmail', onPress: () => router.replace(nextAfter('gmail')) }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.aDangerSoft, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14 }}>
-        <Icon ios="exclamationmark.circle" android="error" size={20} color={c.aDanger} />
-        <Text variant="bodyRegular" color={c.aDanger} style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
-          Tap Allow on the Google screen, then try again.
-        </Text>
-      </View>
-    </AStep>
+      secondary={{ label: 'Skip', onPress: () => router.replace(nextAfter('gmail')) }}
+    />
   );
 }

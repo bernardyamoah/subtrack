@@ -9,7 +9,6 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import '@/data/privacy';
-import { useSettings } from '@/data/settings';
 import { startPhoneSync, useReminderTaps } from '@/data/phone-sync';
 import { startLiveSync } from '@/data/live-sync';
 import { startDayWatch } from '@/data/today';
@@ -32,8 +31,6 @@ function ThemedStatusBar() {
 
 function Navigator() {
   const { c } = useTheme();
-  // Cedis ↔ dollars changes every figure: redraw every screen once (a rare switch).
-  const { showIn } = useSettings();
   useEffect(() => setThemeColor(c.canvas), [c.canvas]);
   // Widgets and charge reminders follow the saved data; a tapped reminder opens its subscription.
   useEffect(() => startDayWatch(), []);
@@ -44,7 +41,7 @@ function Navigator() {
   return (
     <>
       <ThemedStatusBar />
-      <AppStack key={showIn} screenOptions={transition('push', c.canvas) as never}>
+      <AppStack screenOptions={transition('push', c.canvas) as never}>
         <AppStack.Screen name="(tabs)" />
         <AppStack.Screen name="sub/[id]" />
         <AppStack.Screen name="cancelled/[id]" options={{ ...transition('fade', c.canvas), gestureEnabled: false } as never} />

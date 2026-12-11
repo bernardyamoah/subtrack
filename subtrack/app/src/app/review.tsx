@@ -6,6 +6,7 @@ import Animated, { Easing, FadeIn, interpolate, interpolateColor, useAnimatedSty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { useAmountsHidden } from '@/data/privacy';
 import { APill } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
@@ -44,6 +45,8 @@ const seenTimes = (n: number) => (n === 1 ? 'seen once' : n === 2 ? 'seen twice'
 
 /** What's on the dark card: the plan, its amount, a free trial's terms, and the message it was found in. */
 function CardBody({ item }: { item: Pending }) {
+  'use no memo'; // cedi() reads the mask, currency and rate at call time
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   const today = useToday();
   // "MobileMoney · 3 Nov": sender on the left, date on the right.
@@ -110,6 +113,8 @@ const tickIn = () => {
 
 /** All caught up: dark, a violet tick, what was added and what it adds a month, their logos, Done. Undo stays in the corner. */
 function AllCaughtUp({ kept, left, canUndo, onUndo }: { kept: Pending[]; left: number; canUndo: boolean; onUndo: () => void }) {
+  'use no memo'; // cedi() reads the mask, currency and rate at call time
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
@@ -174,6 +179,8 @@ function AllCaughtUp({ kept, left, canUndo, onUndo }: { kept: Pending[]; left: n
 
 /** Review: one found plan at a time on the dark card. Swipe right or Keep; swipe left or Not a subscription. */
 export default function Review() {
+  'use no memo'; // cedi() reads the mask, currency and rate at call time
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();

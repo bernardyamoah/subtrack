@@ -1,12 +1,15 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
-import { BackHandler, Linking, Pressable, ScrollView, View } from 'react-native';
+import { BackHandler, Linking, PixelRatio, Pressable, ScrollView, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeIn, FadeInDown, FadeOutDown, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, FadeOutDown, LayoutAnimationConfig, LinearTransition, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StatusScrim } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
+import { CategoryIcon } from '@/components/category-icon';
 import { CountUp } from '@/components/count-up';
+import { logoFor } from '@/components/expense-row';
 import { Icon } from '@/components/icon';
 import { MonthRing } from '@/components/month-ring';
 import { NumberRoll } from '@/components/number-roll';
@@ -18,18 +21,18 @@ import { showToast } from '@/components/toast';
 import { cancelLink } from '@/data/cancel-links';
 import { markRead, pruneKeptNeeds, useNotifications } from '@/data/notifications';
 import { usePrefs } from '@/data/prefs';
-import { setAmountsHidden, useAmountsHidden } from '@/data/privacy';
+import { setAmountsHidden, useAmountsHidden, useAmountsKey } from '@/data/privacy';
 import { useSafe } from '@/data/safe';
-import { timesOf, useExpenses, useRecentTwice } from '@/data/spending';
+import { categoryOf, timesOf, useCategories, useExpenses, useRecentTwice, type Category } from '@/data/spending';
 import { usePending, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { yearlySaving } from '@/domain/cut-list';
 import { recentRise } from '@/domain/history';
+import { feedDays, monthFeed, spendByDay, spentIn, type FeedItem } from '@/domain/month-feed';
 import { cedi, daysUntil, leftAfter, monthRing, ringDayLabel, withoutPlan } from '@/domain/money';
 import { centreSlots, fitFont } from '@/domain/rings';
 import { nextPayday } from '@/domain/safe';
-import { twiceLabel } from '@/domain/spending';
-import { weekdayDate } from '@/domain/today';
+import { inMonth, twiceLabel } from '@/domain/spending';
 import { onTrial } from '@/domain/trials';
 import type { Subscription } from '@/domain/types';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
@@ -39,8 +42,8 @@ import { fonts, layout, motion, radius } from '@/theme/tokens';
 
 // Home on Aave (DESIGN.md top block; Pencil "App · Aave", Home light/dark). A light canvas with the month ring as its
 // one loud element: what's left to pay in the middle, every charge on its day round the edge. Under it one stacked
-// card for what needs a look and the next three charges. Drag along the ring to see what's left after a day; long-press
-// a logo or an Up next row to preview cancelling that plan. Empty: the same header over three ways to start.
+// card for what needs a look, then this month's plans and spending as one list. Drag along the ring to see what's left
+// after a day; long-press a logo or a plan's row to preview cancelling that plan. Empty: the same header over three ways to start.
 
 const per = { weekly: 'a week', monthly: 'a month', yearly: 'a year' } as const;
 const inDays = (d: number) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
@@ -86,47 +89,50 @@ function Header({ month }: { month: string }) {
   );
 }
 
-/** Safe to spend today as a pill under the figure; nothing without a balance to work it from. */
-/** `payday`: the next payday's date, when one is set; it goes on its own line under the pill, so the pill never wraps. */
-function SafePill({ payday }: { payday: string | null }) {
+/**
+ * Safe to spend today as a compact chip under the figure (28 high, 13/500), `width` at most, so it stays inside the
+ * dial; nothing without a balance to work it from. Payday is on the ring as its own ticks, so it isn't repeated here.
+ */
+function SafeChip({ width, font }: { width: number; font: (n: number) => number }) {
   const { c } = useTheme();
   const { ready, safe } = useSafe();
   if (!ready) return null;
   const over = !!safe && safe.left < 0;
-  const label = !safe ? 'Set payday' : over ? 'Over today' : `Safe today ${cedi(safe.left)}`;
+  const label = !safe ? 'Set payday' : over ? 'Over today' : `Safe ${cedi(safe.left)}`;
   return (
-    <View style={{ alignItems: 'center', gap: 6 }}>
-      <Pressable
-        onPress={() => router.push(safe ? '/safe' : '/safe/payday')}
-        accessibilityRole="button"
-        accessibilityLabel={over ? `Over today by ${cedi(-safe.left)}` : label}
-        hitSlop={8}
-        style={({ pressed }) => ({ height: 32, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: over ? c.aDangerSoft : c.aVioletSoft, opacity: pressed ? 0.7 : 1 })}>
-        <Text variant="body" color={over ? c.aDanger : c.aVioletText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 13, lineHeight: 18 }}>
-          {label}
-        </Text>
-      </Pressable>
-      {safe && payday && (
-        <Text variant="caption" color={c.aText3} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>
-          Payday {weekdayDate(payday)}
-        </Text>
-      )}
-    </View>
+    <Pressable
+      onPress={() => router.push(safe ? '/safe' : '/safe/payday')}
+      accessibilityRole="button"
+      accessibilityLabel={over ? `Over today by ${cedi(-safe.left)}` : safe ? `Safe to spend today, ${cedi(safe.left)}` : label}
+      hitSlop={10}
+      style={({ pressed }) => ({ height: 28, maxWidth: width, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: over ? c.aDangerSoft : c.aVioletSoft, opacity: pressed ? 0.7 : 1 })}>
+      <Text variant="body" color={over ? c.aDanger : c.aVioletText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontSize: font(13), lineHeight: font(18) }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
 type Centre = { mode: 'month' | 'scrub' | 'day' | 'preview'; label: string; figure: number | null; sub: string };
 
 /**
- * The dial's middle as fixed slots (see centreSlots), so nothing ever moves or overlaps: the label and sub line
+ * The dial's middle as fixed slots (see centreSlots), so nothing ever moves or overlaps. The figure slot's centre is the
+ * box's centre, which the ring centres on the dial: the label sits above it and the sub line and pill below it, in a box
+ * as tall below as above so the figure stays on the dial's centre in every state. The label and sub line
  * crossfade in place (TextSwap); the figure slot crossfades between three centred layers (the month's count-up, a
  * rolling figure for a day, a scrub or a preview, and "Nothing due"); the Safe pill's slot is always kept and fades
  * out (and stops taking taps) away from the month. All motion is on the UI thread, no layout animation.
  */
-function DialCentre({ centre, figureText, kind, left, month, size, pay }: { centre: Centre; figureText: string; kind: 'count' | 'roll' | 'none'; left: number; month: string; size: number; pay: string | null }) {
+function DialCentre({ centre, figureText, noneText, kind, left, month, size }: { centre: Centre; figureText: string; noneText: string; kind: 'count' | 'roll' | 'none'; left: number; month: string; size: number }) {
   const { c } = useTheme();
-  const slots = centreSlots(size);
-  const figureStyle = { fontFamily: fonts.body, fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.04 };
+  const slots = centreSlots();
+  // The dial is a fixed 300 pt drawing, so its middle keeps its sizes at any system font size (they'd leave the ring).
+  // shortcut: divides out the font scale; NumberRoll's clipped cells can crop a little above 1x. Upgrade: a font-scale cap prop on the text parts.
+  const scale = Math.max(1, PixelRatio.getFontScale());
+  const font = (n: number) => n / scale;
+  const figureStyle = { fontFamily: fonts.body, fontSize: font(size), lineHeight: font(slots.figure), letterSpacing: -size * 0.04 };
+  // The label and sub line shrink (to 11) rather than leave the dial.
+  const line = (text: string) => ({ fontSize: font(fitFont(text, slots.textW, 13, 11)), lineHeight: font(slots.label) });
   // The rolling layer keeps its last figure while it fades out, and rolls from it next time.
   const [rolled, setRolled] = useState(() => cedi(left));
   if (kind === 'roll' && figureText !== rolled) setRolled(figureText);
@@ -141,10 +147,17 @@ function DialCentre({ centre, figureText, kind, left, month, size, pay }: { cent
   const pillStyle = useAnimatedStyle(() => ({ opacity: pill.get() }));
   const layer = { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' } as const;
   const shownPill = centre.mode === 'month';
+  // A box as tall above the centre as below it, so its middle (which the ring puts on the dial's centre) is the figure's.
+  const below = slots.below;
+  const mid = below;
+  const half = slots.figure / 2;
+  const across = (w: number) => ({ position: 'absolute', left: (slots.textW - w) / 2, width: w }) as const;
   return (
-    <View style={{ width: 220, alignItems: 'center', gap: slots.gap }}>
-      <TextSwap value={centre.label} color={c.aText3} style={{ fontSize: 13, lineHeight: slots.label }} />
-      <View style={{ height: slots.figure, alignSelf: 'stretch' }}>
+    <View pointerEvents="box-none" style={{ width: slots.textW, height: 2 * below }}>
+      <View pointerEvents="none" style={[across(slots.textW), { top: mid - slots.above }]}>
+        <TextSwap value={centre.label} color={c.aText3} style={line(centre.label)} />
+      </View>
+      <View style={[across(slots.figureW), { top: mid - half, height: slots.figure }]}>
         <Animated.View pointerEvents="none" importantForAccessibility={kind === 'count' ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={kind !== 'count'} style={[layer, countStyle]}>
           <CountUp value={left} color={c.aText} style={figureStyle} replay={month} />
         </Animated.View>
@@ -152,19 +165,19 @@ function DialCentre({ centre, figureText, kind, left, month, size, pay }: { cent
           <NumberRoll text={rolled} color={c.aText} style={figureStyle} />
         </Animated.View>
         <Animated.View pointerEvents="none" importantForAccessibility={kind === 'none' ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={kind !== 'none'} style={[layer, noneStyle]}>
-          <Text variant="body" color={c.aText} style={{ fontSize: 20, lineHeight: 26 }}>
-            Nothing due
+          <Text variant="body" color={c.aText} style={{ fontSize: font(20), lineHeight: font(26) }}>
+            {noneText}
           </Text>
         </Animated.View>
       </View>
-      <TextSwap value={centre.sub} color={c.aText3} style={{ fontSize: 12, lineHeight: slots.sub }} />
-      <Animated.View
-        pointerEvents={shownPill ? 'box-none' : 'none'}
-        importantForAccessibility={shownPill ? 'auto' : 'no-hide-descendants'}
-        accessibilityElementsHidden={!shownPill}
-        style={[{ height: slots.pill, paddingTop: 10, alignItems: 'center' }, pillStyle]}>
-        <SafePill payday={pay} />
-      </Animated.View>
+      <View pointerEvents="none" style={[across(slots.textW), { top: mid + half + slots.gap }]}>
+        <TextSwap value={centre.sub} color={c.aText3} style={line(centre.sub)} />
+      </View>
+      <View pointerEvents="box-none" style={[across(slots.chipW), { top: mid + slots.chipMid - slots.chip / 2, height: slots.chip, alignItems: 'center' }]}>
+        <Animated.View pointerEvents={shownPill ? 'box-none' : 'none'} importantForAccessibility={shownPill ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!shownPill} style={pillStyle}>
+          <SafeChip width={slots.chipW} font={font} />
+        </Animated.View>
+      </View>
     </View>
   );
 }
@@ -296,41 +309,97 @@ function NeedsDeck({ needs }: { needs: Need[] }) {
   );
 }
 
-/** One upcoming charge as a flat row: logo, name, when, amount. A long press previews cancelling it. */
-function UpNextRow({ sub, today, first, onLongPress }: { sub: Subscription; today: string; first: boolean; onLongPress: () => void }) {
+const FEED_ROWS = 8;
+const feedDay = (iso: string, today: string) => {
+  const d = daysUntil(iso, today);
+  const date = new Date(iso + 'T00:00:00Z');
+  return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `${date.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${date.getUTCDate()}`;
+};
+
+/** One row of the month: logo, name over "Plan" or the category, amount. Plans open their page (long press previews cancelling); payments open theirs. */
+function FeedRow({ item, categories, subs, onLongPress }: { item: FeedItem; categories: Category[]; subs: Subscription[]; onLongPress: (id: string) => void }) {
+  'use no memo';
   const { c } = useTheme();
-  const d = daysUntil(sub.nextCharge, today);
-  const date = new Date(sub.nextCharge + 'T00:00:00Z');
-  const when = d <= 1 ? (d === 0 ? 'Today' : 'Tomorrow') : `${date.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${date.getUTCDate()}`;
+  const plan = item.sub ?? (item.e?.subId ? subs.find((s) => s.id === item.e!.subId) : undefined);
+  const cat = categoryOf(item.category, categories);
+  const logo = item.e ? logoFor(item.e, plan?.brand) : item.sub!.brand;
+  const isPlan = item.kind === 'plan';
+  const tag = isPlan ? 'Plan' : cat.label;
+  const sub = item.sub;
   return (
     <PressCard
-      onPress={() => router.push(`/sub/${sub.id}`)}
-      onLongPress={onLongPress}
+      onPress={() => router.push(item.e ? `/spend/${item.e.id}` : `/sub/${sub!.id}`)}
+      onLongPress={sub ? () => onLongPress(sub.id) : undefined}
       delayLongPress={400}
-      accessibilityLabel={`${sub.name}, ${cedi(sub.amount)}, ${when}`}
-      accessibilityActions={[{ name: 'longpress', label: 'Preview cancelling' }]}
-      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'longpress' && onLongPress()}
+      accessibilityLabel={`${item.name}, ${tag}, ${cedi(item.amount)}`}
+      accessibilityActions={sub ? [{ name: 'longpress', label: 'Preview cancelling' }] : undefined}
+      onAccessibilityAction={(e) => sub && e.nativeEvent.actionName === 'longpress' && onLongPress(sub.id)}
       fill="transparent"
-      style={{ height: 52, borderRadius: 0, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.aHairline }}>
-      <BrandIcon slug={sub.brand} label={sub.name} size={32} />
-      <Text variant="body" color={c.aText} numberOfLines={1} style={{ flex: 1 }}>
-        {sub.name}
-      </Text>
-      {d <= 1 ? (
-        <View style={{ height: 24, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: c.aVioletSoft, justifyContent: 'center' }}>
-          <Text variant="body" color={c.aVioletText} style={{ fontSize: 12, lineHeight: 16 }}>
-            {when}
+      style={{ minHeight: 60, borderRadius: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      {logo ? <BrandIcon slug={logo} label={item.name} size={40} /> : <CategoryIcon category={cat} size={40} />}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="body" color={c.aText} numberOfLines={1} style={{ fontSize: 16, lineHeight: 21 }}>
+          {item.name}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {isPlan && <Icon ios="repeat" android="repeat" size={12} color={c.aVioletText} />}
+          <Text variant="caption" color={isPlan ? c.aVioletText : c.aText3} numberOfLines={1} style={{ fontSize: 13, lineHeight: 17 }}>
+            {tag}
           </Text>
         </View>
-      ) : (
-        <Text variant="caption" color={c.aText3} style={{ fontSize: 12, lineHeight: 16 }}>
-          {when}
-        </Text>
-      )}
-      <Text variant="body" color={c.aText}>
-        {cedi(sub.amount)}
+      </View>
+      <Text variant="body" color={c.aText} style={{ fontSize: 16, lineHeight: 21 }}>
+        {cedi(item.amount)}
       </Text>
     </PressCard>
+  );
+}
+
+/**
+ * This month as one list: plan charges and logged payments together, by day (today, the days to come, then the days
+ * gone). The first rows show here, then See all opens the month's spending. The list shows at once (entering skipped);
+ * after that, rows fade in and out and the rest slide.
+ */
+function ThisMonth({ items, today, subs, onLongPress }: { items: FeedItem[]; today: string; subs: Subscription[]; onLongPress: (id: string) => void }) {
+  'use no memo';
+  const { c } = useTheme();
+  const categories = useCategories();
+  // The first rows in the list's own order, regrouped.
+  const days = feedDays(
+    feedDays(items, today)
+      .flatMap((d) => d.items)
+      .slice(0, FEED_ROWS),
+    today,
+  );
+  if (!days.length) return null;
+  return (
+    <View style={{ paddingHorizontal: 20, gap: 12 }}>
+      <Text accessibilityRole="header" color={c.aText} style={{ fontFamily: fonts.bodySemi, fontSize: 20, lineHeight: 26, letterSpacing: -0.4 }}>
+        This month
+      </Text>
+      <LayoutAnimationConfig skipEntering>
+        {days.map((d) => (
+          <View key={d.date} style={{ gap: 4 }}>
+            <Text variant="caption" color={c.aText3} style={{ fontSize: 13, lineHeight: 18 }}>
+              {feedDay(d.date, today)}
+            </Text>
+            {d.items.map((i) => (
+              <Animated.View key={i.key} entering={FadeIn.duration(motion.base)} exiting={FadeOut.duration(motion.fast)} layout={LinearTransition.duration(motion.base).easing(out)}>
+                <FeedRow item={i} categories={categories} subs={subs} onLongPress={onLongPress} />
+              </Animated.View>
+            ))}
+          </View>
+        ))}
+        {items.length > FEED_ROWS && (
+          <PressCard onPress={() => router.push('/spend')} accessibilityLabel="See all this month" fill="transparent" style={{ height: 48, borderRadius: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text variant="body" color={c.aVioletText}>
+              See all
+            </Text>
+            <Icon ios="chevron.right" android="chevron_right" size={16} color={c.aVioletText} />
+          </PressCard>
+        )}
+      </LayoutAnimationConfig>
+    </View>
   );
 }
 
@@ -424,6 +493,8 @@ export default function Home() {
   const subscriptions = useSubscriptions();
   // Child components still memoize on their props, so the amounts under the ring remount when the eye flips.
   const hidden = useAmountsHidden();
+  // A currency or rate change remounts them too (no fade).
+  const amounts = useAmountsKey();
   // The eye flip remounts the figures below; they fade in (150ms), but not on Home's first mount.
   const [shownHidden, setShownHidden] = useState(hidden);
   const [flipped, setFlipped] = useState(false);
@@ -442,7 +513,7 @@ export default function Home() {
   const [preview, setPreview] = useState<string | null>(null);
 
   const empty = subscriptions.length === 0 && expenses.length === 0;
-  const ring = monthRing(subscriptions, todayIso);
+  const ring = monthRing(subscriptions, todayIso, expenses);
   const pay = payday ? nextPayday(payday, todayIso) : null;
   const paydayDay = pay && pay.slice(0, 7) === ring.month ? Number(pay.slice(8, 10)) : null;
   const previewed = preview ? subscriptions.find((s) => s.id === preview) : undefined;
@@ -465,21 +536,32 @@ export default function Home() {
 
   // The centre: what's left to pay, or what's left after the scrubbed day, or a tapped day's charges, or what's left
   // without the previewed plan. `figure` null: nothing due that day.
-  const after = scrub !== null ? leftAfter(ring, scrub) : null;
-  const onDay = picked === null ? [] : ring.items.filter((i) => i.day === picked);
+  // Plans and spending as one: the list under the ring, a tapped day's total, the ink ticks.
+  const monthSpend = inMonth(expenses, ring.month);
+  const feed = monthFeed(ring.month, ring.items, monthSpend);
+  const spend = spendByDay(monthSpend, ring.month, ring.days);
+  // Scrubbing ahead (today on) shows what's left after the day; scrubbing back shows the day itself, as a tap does.
+  const todayDay = Number(todayIso.slice(8, 10));
+  const after = scrub !== null && scrub >= todayDay ? leftAfter(ring, scrub) : null;
+  const dayShown = scrub !== null ? (scrub < todayDay ? scrub : null) : picked;
+  const dayIso = dayShown === null ? '' : `${ring.month}-${String(dayShown).padStart(2, '0')}`;
+  const onDay = feed.filter((i) => i.date === dayIso).sort((a, b) => b.amount - a.amount);
   const centre: Centre = after
     ? { mode: 'scrub', label: `Left after ${ringDayLabel(ring, scrub!)}`, figure: after.left, sub: `${after.n} ${after.n === 1 ? 'charge' : 'charges'} until then · ${cedi(after.sum)}` }
-    : picked !== null
-      ? { mode: 'day', label: ringDayLabel(ring, picked), figure: onDay.length ? onDay.reduce((n, i) => n + i.amount, 0) : null, sub: onDay.length ? `${onDay[0].sub.name}${onDay.length > 1 ? ` + ${onDay.length - 1} more` : ''}` : '' }
+    : dayShown !== null
+      ? { mode: 'day', label: ringDayLabel(ring, dayShown), figure: onDay.length ? onDay.reduce((n, i) => n + i.amount, 0) : null, sub: onDay.length > 1 ? `${onDay.length} payments · ${onDay[0].name}` : (onDay[0]?.name ?? '') }
       : previewed
         ? { mode: 'preview', label: `If you cancel ${previewed.name}`, figure: withoutPlan(ring, previewed.id), sub: `left this month, was ${cedi(ring.left)}` }
-        : { mode: 'month', label: 'Left to pay', figure: ring.left, sub: `of ${cedi(ring.total)} · ${ring.count} ${ring.count === 1 ? 'plan' : 'plans'}` };
-  const figureText = centre.figure === null ? 'Nothing due' : cedi(centre.figure);
+        : { mode: 'month', label: 'Left to pay', figure: ring.left, sub: `${cedi(spentIn(ring.month, todayIso, subscriptions, expenses))} spent · ${ring.count} ${ring.count === 1 ? 'plan' : 'plans'}` };
+  // A day gone by with nothing on it had nothing spent; one to come has nothing due.
+  const noneText = dayShown !== null && dayShown < todayDay ? 'Nothing spent' : 'Nothing due';
+  const figureText = centre.figure === null ? noneText : cedi(centre.figure);
   // The month's figure counts up on Home's entrance; any other rolls its digits; a day with nothing due says so.
   const figureKind = centre.mode === 'month' ? 'count' : centre.figure === null ? 'none' : 'roll';
-  // The figure fits 200 wide (inside the dial's charge ticks). Sized from the month's total, which no centre figure
-  // exceeds, so the size holds still while scrubbing and every figure stays whole on one line.
-  const size = fitFont(cedi(ring.total), 200, 40);
+  // The figure fits 200 wide (inside the dial's charge ticks). Sized from the biggest figure the centre can show (the
+  // month's plans, or a day's plans and spending), so the size holds still while scrubbing and every figure stays whole on one line.
+  const biggestDay = Math.max(0, ...feedDays(feed, todayIso).map((d) => d.items.reduce((n, i) => n + i.amount, 0)));
+  const size = fitFont(cedi(Math.max(ring.total, biggestDay)), centreSlots().figureW, centreSlots().figureMax);
 
   const upcoming = [...subscriptions].filter((s) => s.nextCharge >= todayIso).sort((a, b) => a.nextCharge.localeCompare(b.nextCharge));
 
@@ -528,7 +610,7 @@ export default function Home() {
             <StartCard ios="plus" android="add" title="Add one myself" sub="Pick from 200+ services" onPress={() => router.push('/new/brand')} />
           </View>
         ) : (
-          <Animated.View key={hidden ? 'hidden' : 'shown'} entering={flipped ? FadeIn.duration(motion.fast) : undefined} style={[page, { paddingTop: 8, gap: 28 }]}>
+          <Animated.View key={amounts} entering={flipped ? FadeIn.duration(motion.fast) : undefined} style={[page, { paddingTop: 8, gap: 28 }]}>
             <MonthRing
               ring={ring}
               label={`${monthName}: ${cedi(ring.left)} left to pay of ${cedi(ring.total)}${paydayDay ? `. Payday ${ringDayLabel(ring, paydayDay)}` : ''}`}
@@ -539,34 +621,18 @@ export default function Home() {
               onScrub={setScrub}
               lifted={preview}
               onLongPressPlan={openPreview}
-              payday={paydayDay}>
-              <DialCentre centre={centre} figureText={figureText} kind={figureKind} left={ring.left} month={ring.month} size={size} pay={pay} />
+              payday={paydayDay}
+              spend={spend}>
+              <DialCentre centre={centre} figureText={figureText} noneText={noneText} kind={figureKind} left={ring.left} month={ring.month} size={size} />
             </MonthRing>
 
             {needs.length > 0 && <NeedsDeck needs={needs} />}
 
-            {upcoming.length > 0 && (
-              <View style={{ paddingHorizontal: 20, gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text variant="body" color={c.aText} accessibilityRole="header" style={{ fontSize: 17, lineHeight: 22 }}>
-                    Up next
-                  </Text>
-                  <Pressable onPress={() => router.navigate('/(tabs)/calendar')} accessibilityRole="button" accessibilityLabel="See month" hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                    <Text variant="body" color={c.aVioletText} style={{ fontSize: 14, lineHeight: 18 }}>
-                      See month
-                    </Text>
-                  </Pressable>
-                </View>
-                <View>
-                  {upcoming.slice(0, 3).map((s, i) => (
-                    <UpNextRow key={s.id} sub={s} today={todayIso} first={i === 0} onLongPress={() => openPreview(s.id)} />
-                  ))}
-                </View>
-              </View>
-            )}
+            <ThisMonth items={feed} today={todayIso} subs={subscriptions} onLongPress={openPreview} />
           </Animated.View>
         )}
       </ScrollView>
+      <StatusScrim />
       {previewed && <CancelSheet sub={previewed} onClose={() => setPreview(null)} />}
     </View>
   );

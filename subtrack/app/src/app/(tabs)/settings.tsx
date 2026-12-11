@@ -5,6 +5,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AaveScreen } from '@/components/aave';
+import { Flag } from '@/components/flag';
 import { Icon } from '@/components/icon';
 import { Menu } from '@/components/menu';
 import { PressCard } from '@/components/press-card';
@@ -66,7 +67,8 @@ function Row({
   danger,
   href,
   flip,
-}: Glyph & { label: string; value?: string; right?: ReactNode; first?: boolean; danger?: boolean; href?: Href | (() => void); /** A toggle row: a tap anywhere on it flips the switch. */ flip?: () => void }) {
+  flag,
+}: Glyph & { label: string; value?: string; /** A country flag before the value. */ flag?: string; right?: ReactNode; first?: boolean; danger?: boolean; href?: Href | (() => void); /** A toggle row: a tap anywhere on it flips the switch. */ flip?: () => void }) {
   const { c } = useTheme();
   const body = (
     <>
@@ -76,6 +78,7 @@ function Row({
       <Text variant="body" color={danger ? c.aDanger : c.aText} numberOfLines={1} style={{ flex: 1 }}>
         {label}
       </Text>
+      {flag ? <Flag code={flag} size={14} /> : null}
       {value ? (
         <Text color={c.aText3} numberOfLines={1} style={{ flexShrink: 1, textAlign: 'right', fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 }}>
           {value}
@@ -156,7 +159,7 @@ export default function Settings() {
         <Row ios="bell" android="notifications" label="Reminders" value={def.on ? `${remindLabel(def)} · ${def.hour}:00` : 'Off'} href="/settings/reminder" />
         <Row ios="wallet.pass" android="account_balance_wallet" label="Payday" value={s.payday ? paydayLabel(s.payday) : 'Set'} href="/safe/payday" />
         <Row ios="arrow.left.arrow.right" android="currency_exchange" label="Currency" value={moneyLabel(s.home, s.showIn)} href="/settings/currency" />
-        <Row ios="globe" android="public" label="Country" value={country(s.country).name} href="/settings/country" />
+        <Row ios="globe" android="public" label="Country" flag={s.country} value={country(s.country).name} href="/settings/country" />
         <Row ios="square.grid.2x2" android="category" label="Categories" value={`${categories.length}`} href="/spend/categories" />
         <Row ios="eye.slash" android="visibility_off" label="Hide amounts" flip={() => setAmountsHidden(!hidden)} right={<Toggle aave value={hidden} onChange={setAmountsHidden} label="Hide amounts" />} />
         <Row

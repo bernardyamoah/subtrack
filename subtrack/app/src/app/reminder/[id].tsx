@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
 
 import { AHeading } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
@@ -18,7 +18,7 @@ import { weekdayDate } from '@/domain/today';
 import type { Subscription } from '@/domain/types';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { radius } from '@/theme/tokens';
+import { radius, space } from '@/theme/tokens';
 
 // "No reminder" is the last choice in the same list: it turns the reminder off.
 type Lead = Reminder['daysBefore'] | 'off';
@@ -73,7 +73,7 @@ function Strip({ sub, fires, on }: { sub: Subscription; fires: string; on: boole
 }
 
 /** A choice tile or pill: `aInk` when picked, `aSurface` otherwise. */
-function Choice({ label, a11y, on, onPress, tile }: { label: string; a11y: string; on: boolean; onPress: () => void; tile?: boolean }) {
+function Choice({ label, a11y, on, onPress, tile, onLayout }: { label: string; a11y: string; on: boolean; onPress: () => void; tile?: boolean; onLayout?: (e: LayoutChangeEvent) => void }) {
   const { c } = useTheme();
   return (
     <Pressable
@@ -84,8 +84,10 @@ function Choice({ label, a11y, on, onPress, tile }: { label: string; a11y: strin
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
       accessibilityLabel={a11y}
+      onLayout={onLayout}
       style={({ pressed }) => ({
         flex: tile ? 1 : undefined,
+        flexShrink: tile ? undefined : 0,
         height: tile ? 56 : 40,
         paddingHorizontal: tile ? 4 : 14,
         borderRadius: tile ? 16 : radius.pill,
@@ -111,6 +113,8 @@ export default function ReminderScreen() {
   const saved = reminderFor(useReminders(), id);
   const [r, setR] = useState<Reminder>(saved);
   const closeRef = useRef<((then?: () => void) => void) | null>(null);
+  const timeRow = useRef<ComponentRef<typeof ScrollView>>(null);
+  const shown = useRef(false);
   if (!sub) return null;
 
   const set = (patch: Partial<Reminder>) => setR((x) => ({ ...x, ...patch }));
@@ -161,11 +165,34 @@ export default function ReminderScreen() {
       {/* Time only matters while there is a reminder. */}
       <View style={{ gap: 10, opacity: r.on ? 1 : 0.4 }} pointerEvents={r.on ? 'auto' : 'none'}>
         <AHeading>Time of day</AHeading>
-        <View accessibilityRole="radiogroup" accessibilityLabel="What time" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {/* One row, edge to edge: it scrolls when the chips don't fit, and opens on the picked one. */}
+        <ScrollView
+          ref={timeRow}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="What time"
+          style={{ marginHorizontal: -space.gutter, flexGrow: 0 }}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: space.gutter }}>
           {hours.map((h) => (
-            <Choice key={h.h} label={h.h === 12 ? h.label : `${h.label} ${hourLabel(h.h)}`} a11y={h.label} on={r.hour === h.h} onPress={() => set({ hour: h.h })} />
+            <Choice
+              key={h.h}
+              label={h.h === 12 ? h.label : `${h.label} ${hourLabel(h.h)}`}
+              a11y={h.label}
+              on={r.hour === h.h}
+              onPress={() => set({ hour: h.h })}
+              onLayout={
+                r.hour === h.h
+                  ? (e) => {
+                      if (shown.current) return;
+                      shown.current = true;
+                      timeRow.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - space.gutter), animated: false });
+                    }
+                  : undefined
+              }
+            />
           ))}
-        </View>
+        </ScrollView>
       </View>
 
       <View style={{ backgroundColor: c.aSurface, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: 16 }}>

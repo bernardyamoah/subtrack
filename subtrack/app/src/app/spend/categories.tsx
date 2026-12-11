@@ -17,8 +17,7 @@ import { cedi } from '@/domain/money';
 import { byCategory, inMonth, monthOf, SUBSCRIPTIONS, total } from '@/domain/spending';
 import { GESTURE_JS, toJS } from '@/lib/gesture-thread';
 import { haptic } from '@/lib/haptics';
-import { Band, BandPage } from '@/screens/band';
-import { group } from '@/screens/band-style';
+import { BandPage, PageTop } from '@/screens/band';
 import { useTheme } from '@/theme/theme';
 import { fonts, radius } from '@/theme/tokens';
 
@@ -27,7 +26,7 @@ const ROW = 60;
 const settle = LinearTransition.duration(200).easing(Easing.bezier(0.23, 1, 0.32, 1));
 
 /**
- * 35 Categories (E07): the month split across categories on the band, then every category with what went there this
+ * 35 Categories (E07): the month split across categories under the title, then every category with what went there this
  * month. Drag the grip to reorder (Subscriptions stays first: it fills itself), tap a row to rename it or change its
  * icon and colour, and add your own with New category.
  */
@@ -46,15 +45,12 @@ export default function Categories() {
   const monthName = new Date(today + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
   const split = byCategory(month);
   const sum = total(month);
-  // The band's bar: the three biggest, then the rest as one.
-  const tones = [c.aViolet, c.aBandText, c.aBandText2, c.aBandFill];
+  // The share bar: the three biggest, then the rest as one.
+  const tones = [c.aViolet, c.aText, c.aText3, c.aBorder];
   const parts = [...split.slice(0, 3).map((s) => ({ key: s.category, n: s.amount })), { key: 'rest', n: split.slice(3).reduce((n, s) => n + s.amount, 0) }].map((p, i) => ({ ...p, tone: tones[i] })).filter((p) => p.n > 0);
 
   const band = (
-    <Band>
-      <Text accessibilityRole="header" color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 32, lineHeight: 38, letterSpacing: -1 }}>
-        Categories
-      </Text>
+    <PageTop title="Categories">
       {sum > 0 && (
         <View style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', gap: 4, height: 12 }}>
@@ -62,18 +58,18 @@ export default function Categories() {
               <View key={p.key} style={{ flex: p.n, borderRadius: 4, backgroundColor: p.tone }} />
             ))}
           </View>
-          <Text variant="caption" color={c.aBandText2}>
+          <Text variant="caption" color={c.aText3}>
             {cedi(sum)} across {split.length} categor{split.length === 1 ? 'y' : 'ies'}
           </Text>
         </View>
       )}
-    </Band>
+    </PageTop>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: c.aCanvas }}>
-      <BandPage band={band} gap={16}>
-        <View style={group(c)}>
+      <BandPage onCanvas band={band} gap={16}>
+        <View>
           {categories.map((k, i) => (
             <Row
               key={k.id}
@@ -149,12 +145,12 @@ function Row({ k, index, count, from, dy, locked, n, amount, monthName, onPress 
   });
 
   return (
-    <Animated.View layout={settle} style={[{ height: ROW, backgroundColor: c.aSurface, borderTopWidth: index ? 1 : 0, borderTopColor: c.aHairline }, style]}>
+    <Animated.View layout={settle} style={[{ height: ROW, backgroundColor: c.aCanvas, borderTopWidth: index ? 1 : 0, borderTopColor: c.aHairline }, style]}>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={`${k.label}${n ? `, ${cedi(amount)}, ${n} in ${monthName}` : ''}. Edit`}
-        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, backgroundColor: pressed ? c.aFill : 'transparent' })}>
+        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 4, backgroundColor: pressed ? c.aFill : 'transparent' })}>
         <CategoryIcon category={k} size={36} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="body" color={c.aText} numberOfLines={1}>

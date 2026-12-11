@@ -9,7 +9,7 @@ import { Text } from '@/components/text';
 import { stepLabel } from '@/data/onboarding';
 import { openShortcuts } from '@/lib/shortcut';
 import { goBack } from '@/navigation/go-back';
-import { AStep } from '@/screens/onboarding-step';
+import { OnbScreen } from '@/features/onboarding/screen';
 import { useTheme } from '@/theme/theme';
 import { motion, radius } from '@/theme/tokens';
 
@@ -37,10 +37,7 @@ function Choice({ label, on, right }: { label: string; on?: boolean; right?: Rea
 function Drawing({ title, children }: { title?: string; children: ReactNode }) {
   const { c } = useTheme();
   return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ backgroundColor: c.aBandFill, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16, gap: 12 }}>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ backgroundColor: c.aBandFill, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16, gap: 12 }}>
       {title ? (
         <Text variant="body" color={c.aBandText} style={{ fontSize: 17, lineHeight: 22 }}>
           {title}
@@ -182,10 +179,10 @@ function Action() {
 
 // iOS 27 Shortcuts (BRIEF.md › I): the trigger lives inside the shortcut, and Confirm Before Run is off already.
 const pages = [
-  { title: 'In Shortcuts, tap +, then Edit.', drawing: <AllShortcuts /> },
-  { title: 'Add Message. Set it to contains GHS.', drawing: <Trigger /> },
-  { title: 'Search subtrack. Tap Add payment text.', drawing: <Search /> },
-  { title: 'Set Message and Sender from the trigger.', drawing: <Action /> },
+  { title: 'Tap +, then Edit.', drawing: <AllShortcuts /> },
+  { title: 'Add Message contains GHS.', drawing: <Trigger /> },
+  { title: 'Search subtrack. Tap Add.', drawing: <Search /> },
+  { title: 'Set Message and Sender.', drawing: <Action /> },
 ];
 
 /** Where the pager stands: a short pill for this page, dots for the rest. */
@@ -217,13 +214,14 @@ export default function Shortcut() {
   };
 
   return (
-    <AStep
+    <OnbScreen
+      tone="band"
+      back
       step={again ? undefined : stepLabel('sms')}
-      within={0.3 + page * 0.15}
       onBack={() => (page ? setPage(page - 1) : goBack(again ? '/settings/sms' : '/onboarding/permission'))}
       title={pages[page].title}
-      band={
-        <View style={{ gap: 16 }}>
+      stage={
+        <View style={{ flex: 1, justifyContent: 'center', gap: 20, paddingHorizontal: 24 }}>
           <Animated.View key={page} entering={FadeIn.duration(motion.fast)}>
             {pages[page].drawing}
           </Animated.View>

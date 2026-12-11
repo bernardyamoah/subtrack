@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { arcAt, centreSlots, fitFont, planYear, shareArcs } from '../rings.ts';
+import { arcAt, CENTRE_R, centreSlots, fitFont, planYear, shareArcs } from '../rings.ts';
 
 test('shareArcs splits the turn by share, leaving the gap after each', () => {
   const arcs = shareArcs([3, 0, 1], 0.02);
@@ -56,13 +56,13 @@ test('fitFont steps down for long figures and stops at the cap', () => {
   assert.equal(fitFont('x'.repeat(100), 200, 44), 14);
 });
 
-test('centreSlots: fixed heights that fit inside the dial', () => {
-  for (const size of [14, 28, 40]) {
-    const s = centreSlots(size);
-    assert.equal(s.figure, size + 6);
-    assert.equal(s.total, s.label + s.figure + s.sub + s.pill + 3 * s.gap);
-    // Inside the charge ticks' circle (r 100), with room to spare.
-    assert.ok(s.total <= 180, `${size}: ${s.total}`);
-  }
-  assert.deepEqual([centreSlots(40).label, centreSlots(40).sub, centreSlots(40).pill], [18, 16, 64]);
+test('centreSlots: every slot stays inside the innermost tick with 8 clear', () => {
+  const s = centreSlots();
+  assert.equal(CENTRE_R, 88);
+  assert.deepEqual([s.above, s.below, s.chipMid, s.textW, s.figureW, s.chipW], [41, 75, 61, 155, 171, 111]);
+  // The farthest corner of each slot, measured from the dial's centre.
+  const far = (x: number, y: number) => Math.hypot(x, y);
+  assert.ok(far(s.textW / 2, s.above) <= CENTRE_R);
+  assert.ok(far(s.figureW / 2, s.figure / 2) <= CENTRE_R);
+  assert.ok(far(s.chipW / 2 - s.chip / 2, s.chipMid) + s.chip / 2 <= CENTRE_R);
 });

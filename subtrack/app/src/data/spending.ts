@@ -8,6 +8,7 @@ import { identify } from '@/data/review-items';
 import type { Sms } from '@/data/sample-sms';
 import { inbox, useInboxRead } from '@/data/sms-inbox';
 import { useData } from '@/data/store';
+import { useToday } from '@/data/today';
 import {
   applyRefunds,
   applyRule,
@@ -36,6 +37,7 @@ import { sourcesFor } from '@/domain/sources';
 import { cedi, cediRaw, original } from '@/domain/money';
 import { weekdayDate } from '@/domain/today';
 import { getSettings } from '@/data/settings';
+import { linkPlanPayments } from '@/domain/month-feed';
 import type { PaymentSource, Subscription, Transaction } from '@/domain/types';
 
 // The spending log, saved on the device in its own store (so a year of payments isn't
@@ -146,7 +148,10 @@ const set = useSpending.setState;
  */
 export function useExpenses() {
   const expenses = useSpending((s) => s.expenses);
-  return useMemo(() => counted(expenses), [expenses]);
+  const subs = useData((d) => d.subscriptions);
+  const today = useToday();
+  // A plan's charge that came in unlinked (another source, "Google Google") is read as that plan's payment, so it counts once.
+  return useMemo(() => linkPlanPayments(counted(expenses), subs, today), [expenses, subs, today]);
 }
 /** Charges given back, newest first: the log shows them crossed out, and they count for nothing. */
 export function useRefunded() {

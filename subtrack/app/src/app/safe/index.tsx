@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { FlatList, View } from 'react-native';
 
-import { ARow, ATile } from '@/components/aave';
+import { ARoundButton, ARow, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { PressCard } from '@/components/press-card';
 import { CountUp } from '@/components/count-up';
@@ -15,18 +15,16 @@ import { useToday } from '@/data/today';
 import { cedi } from '@/domain/money';
 import { daysBetween, paydayLabel } from '@/domain/safe';
 import { weekdayDate } from '@/domain/today';
-import { Band, BandIcon, BandPage, DayGroup, Heading } from '@/screens/band';
-import { figure, group } from '@/screens/band-style';
+import { BandPage, Heading, PageTop } from '@/screens/band';
+import { figure } from '@/screens/band-style';
 import { useTheme } from '@/theme/theme';
-import { palette, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 
-// The band is dark in both modes, so "over" takes the dark palette's danger.
-const OVER = palette.dark.aDanger;
 // More days than this to payday and the strip stops drawing one square each.
 const SQUARES = 31;
 
 /**
- * 34 Safe to spend (A05): the day's number on the band over a square per day to payday (today's fills as it's
+ * 34 Safe to spend (A05): the day's number, loud on the light page, over a square per day to payday (today's fills as it's
  * spent), then how it's worked out: what's in each account from its latest text, the plans due before payday, the
  * share per day; then the payday and today's payments.
  */
@@ -55,36 +53,36 @@ export default function SafeToSpend() {
   const accounts = [...balances.filter((b) => !leftOut.includes(b.source)), ...balances.filter((b) => leftOut.includes(b.source))];
 
   const band = (
-    <Band actions={<BandIcon ios="pencil" android="edit" label="Change payday" onPress={() => router.push('/safe/payday')} />}>
+    <PageTop actions={<ARoundButton ios="pencil" android="edit" label="Change payday" onPress={() => router.push('/safe/payday')} />}>
       <View style={{ gap: 4 }}>
-        <Text variant="bodyRegular" color={c.aBandText2} accessibilityRole="header" style={{ fontSize: 14, lineHeight: 18 }}>
+        <Text variant="bodyRegular" color={c.aText2} accessibilityRole="header" style={{ fontSize: 14, lineHeight: 18 }}>
           {over ? 'Over today’s share by' : 'Safe to spend today'}
         </Text>
-        <CountUp value={Math.abs(safe.left)} color={over ? OVER : c.aBandText} style={figure(cedi(Math.abs(safe.left)))} />
+        <CountUp value={Math.abs(safe.left)} color={over ? c.aDanger : c.aText} style={figure(cedi(Math.abs(safe.left)))} />
       </View>
       <View style={{ gap: 10 }}>
         {/* A square per day to payday; today's fills violet as its share goes. */}
         <View accessible accessibilityRole="progressbar" accessibilityLabel={`${cedi(safe.spentToday)} of ${cedi(safe.perDay)} spent today, ${days} to payday`} style={{ flexDirection: 'row', gap: 4, height: 18 }}>
           {Array.from({ length: Math.max(1, Math.min(SQUARES, safe.days)) }, (_, i) => new Date(Date.parse(today) + i * 86_400_000).toISOString().slice(0, 10)).map((day, i) => (
-            <View key={day} style={{ flex: 1, maxWidth: i === 0 ? 28 : undefined, borderRadius: 4, backgroundColor: c.aBandFill, overflow: 'hidden' }}>
-              {i === 0 && <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(used * 100)}%`, backgroundColor: over ? OVER : c.aViolet }} />}
+            <View key={day} style={{ flex: 1, maxWidth: i === 0 ? 28 : undefined, borderRadius: 4, backgroundColor: c.aFill, overflow: 'hidden' }}>
+              {i === 0 && <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(used * 100)}%`, backgroundColor: over ? c.aDanger : c.aViolet }} />}
             </View>
           ))}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <Text variant="caption" color={c.aBandText2} style={{ flexShrink: 1, fontSize: 12, lineHeight: 16 }}>
+          <Text variant="caption" color={c.aText3} style={{ flexShrink: 1, fontSize: 12, lineHeight: 16 }}>
             Today · {cedi(safe.spentToday)} of {cedi(safe.perDay)} spent
           </Text>
-          <Text variant="caption" color={c.aBandText2} style={{ fontSize: 12, lineHeight: 16 }}>
+          <Text variant="caption" color={c.aText3} style={{ fontSize: 12, lineHeight: 16 }}>
             Payday {weekdayDate(safe.payday).replace(/^\w+ /, '')}
           </Text>
         </View>
       </View>
-    </Band>
+    </PageTop>
   );
 
   return (
-    <BandPage band={band} gap={28}>
+    <BandPage onCanvas band={band} gap={28}>
       {/* Every account, counted ones first; one you left out stays, faded, not in the total. Each opens its sheet. */}
       <View style={{ gap: 12 }}>
         <Heading title="In your accounts" right={cedi(safe.balance)} />
@@ -102,6 +100,8 @@ export default function SafeToSpend() {
               <PressCard
                 onPress={() => router.push({ pathname: '/safe/account', params: { source: b.source } })}
                 accessibilityLabel={`${paidFrom(b.source)}, ${sub}: ${cedi(b.amount)}`}
+                fill="transparent"
+                outline={c.aHairline}
                 style={{ width: 150, padding: 16, gap: 12, opacity: out ? 0.5 : 1 }}>
                 <BrandIcon slug={b.source} label={paidFrom(b.source)} size={36} />
                 <View style={{ gap: 2 }}>
@@ -125,13 +125,16 @@ export default function SafeToSpend() {
         <Heading title="Due before payday" right={safe.due.length ? cedi(dueTotal) : undefined} />
         {safe.due.length ? (
           dueDays.map((date) => (
-            <DayGroup key={date} date={date} a11y={weekdayDate(date)}>
+            <View key={date} style={{ gap: 4 }}>
+              <Text variant="caption" color={c.aText3} style={{ paddingHorizontal: 4 }}>
+                {weekdayDate(date)}
+              </Text>
               {safe.due
                 .filter((d) => d.date === date)
                 .map((d, i) => {
                   const plan = subs.find((s) => s.id === d.id);
                   return (
-                    <View key={`${d.id}-${d.date}`} accessible accessibilityLabel={`${d.name}, ${paidFrom(d.source)}: ${cedi(d.amount)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
+                    <View key={`${d.id}-${d.date}`} accessible accessibilityLabel={`${d.name}, ${paidFrom(d.source)}: ${cedi(d.amount)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingHorizontal: 4, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.aHairline }}>
                       <BrandIcon slug={plan?.brand ?? d.name} label={d.name} size={44} />
                       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                         <View style={{ flex: 1, gap: 2 }}>
@@ -149,20 +152,14 @@ export default function SafeToSpend() {
                     </View>
                   );
                 })}
-            </DayGroup>
+            </View>
           ))
         ) : (
-          <View style={[group(c), { paddingHorizontal: 16 }]}>
-            <ARow first label="Nothing due" />
-          </View>
+          <ARow first label="Nothing due" />
         )}
-        {/* How the day's share is worked out, kept as one quiet line. */}
-        <Text variant="caption" color={c.aText3} style={{ paddingHorizontal: 4 }}>
-          {cedi(Math.max(0, safe.pool))} ÷ {days} = {cedi(safe.perDay)} a day
-        </Text>
       </View>
 
-      <View style={[group(c), { paddingHorizontal: 16 }]}>
+      <View>
         <ARow first lead={<ATile ios="calendar" android="event" />} label="Payday" value={`${paydayLabel(payday)} · ${weekdayDate(safe.payday)}`} onPress={() => router.push('/safe/payday')} />
         <ARow
           lead={<ATile ios="doc.text" android="receipt_long" />}

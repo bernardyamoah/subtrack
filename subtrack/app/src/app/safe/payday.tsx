@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Segmented } from '@/components/segmented';
+import { FilterButton } from '@/components/filter-button';
 import { Text } from '@/components/text';
 import { getSettings, updateSettings } from '@/data/settings';
 import { useToday } from '@/data/today';
@@ -9,8 +9,8 @@ import { nextPayday, type Payday } from '@/domain/safe';
 import { weekdayDate } from '@/domain/today';
 import { haptic } from '@/lib/haptics';
 import { goBack } from '@/navigation/go-back';
-import { Band, BandPage, StatTile } from '@/screens/band';
-import { bandTitle } from '@/screens/band-style';
+import { ARow } from '@/components/aave';
+import { BandPage, PageTop } from '@/screens/band';
 import { useTheme } from '@/theme/theme';
 import { radius } from '@/theme/tokens';
 
@@ -43,7 +43,22 @@ function Pick({ value, onChange }: { value: Payday; onChange: (p: Payday) => voi
   const lastWorking = value.every === 'last-working';
   return (
     <View style={{ gap: 16 }}>
-      <Segmented aave options={['Monthly', 'Weekly'] as const} value={every} fill onChange={(v) => onChange(v === 'Weekly' ? { every: 'weekly', weekday: 5 } : { every: 'monthly', day: 28 })} />
+      <View style={{ flexDirection: 'row' }}>
+        <FilterButton
+          label={every}
+          sections={[
+            {
+              title: 'Paid',
+              options: [
+                { id: 'Monthly', label: 'Monthly' },
+                { id: 'Weekly', label: 'Weekly' },
+              ],
+              value: every,
+              onChange: (v) => v !== every && onChange(v === 'Weekly' ? { every: 'weekly', weekday: 5 } : { every: 'monthly', day: 28 }),
+            },
+          ]}
+        />
+      </View>
       {every === 'Monthly' ? (
         <>
           <Text variant="caption" color={c.aText2}>
@@ -71,9 +86,7 @@ function Pick({ value, onChange }: { value: Payday; onChange: (p: Payday) => voi
           </Pressable>
         </>
       ) : (
-        <View style={{ flexDirection: 'row', gap: 2 }}>
-          {DAYS.map((d, i) => cell(d, value.every === 'weekly' && value.weekday === WEEKDAY[i], () => onChange({ every: 'weekly', weekday: WEEKDAY[i] }), d))}
-        </View>
+        <View style={{ flexDirection: 'row', gap: 2 }}>{DAYS.map((d, i) => cell(d, value.every === 'weekly' && value.weekday === WEEKDAY[i], () => onChange({ every: 'weekly', weekday: WEEKDAY[i] }), d))}</View>
       )}
     </View>
   );
@@ -92,18 +105,23 @@ export default function PaydayScreen() {
     goBack();
   };
   const band = (
-    <Band>
-      <Text color={c.aBandText} accessibilityRole="header" style={bandTitle}>
-        Payday
-      </Text>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <StatTile onBand loud label="Next" value={weekdayDate(next)} />
-        <StatTile onBand label="After that" value={weekdayDate(after)} />
+    <PageTop title="Payday">
+      <View>
+        <ARow
+          first
+          label="Next"
+          right={
+            <Text variant="body" color={c.aVioletText}>
+              {weekdayDate(next)}
+            </Text>
+          }
+        />
+        <ARow label="After that" value={weekdayDate(after)} />
       </View>
-    </Band>
+    </PageTop>
   );
   return (
-    <BandPage band={band} primary={{ label: 'Save', onPress: save }}>
+    <BandPage onCanvas band={band} primary={{ label: 'Save', onPress: save }}>
       <Pick value={value} onChange={setValue} />
     </BandPage>
   );

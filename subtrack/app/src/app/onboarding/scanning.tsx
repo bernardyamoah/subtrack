@@ -1,25 +1,26 @@
 import { autoSortWithAi, notesFrom } from '@/data/ai-sort';
-import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, View } from 'react-native';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Circle } from 'react-native-svg';
 
-import { BrandIcon } from '@/components/brand-icon';
-import { Button } from '@/components/button';
-import { Mark } from '@/components/mark';
+import { Icon } from '@/components/icon';
+import { NumberRoll } from '@/components/number-roll';
 import { Text } from '@/components/text';
-import type { ScanBar, ScanFind } from '@/components/reading-screen';
+import type { ScanFind } from '@/components/reading-screen';
 import { FOREGROUND_PAGES, loadMail, peekOf, syncGmail } from '@/data/gmail';
 import { isConnected, isOnboarded, markConnected, runScan, type Findings } from '@/data/onboarding';
 import { usePrefs } from '@/data/prefs';
+import { getSettings } from '@/data/settings';
 import { loadInbox } from '@/data/sms-inbox';
 import { captureFromInbox, captureFromMail } from '@/data/spending';
-import { cedi } from '@/domain/money';
-import { LineButton } from '@/screens/onboarding-step';
+import { cedi, isMasked } from '@/domain/money';
+import { LogoOrbit } from '@/features/onboarding/art';
+import { OnbScreen } from '@/features/onboarding/screen';
+import { haptic as feel } from '@/lib/haptics';
 import { useTheme } from '@/theme/theme';
-import { fonts, layout, motion, radius, space } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
 // The rhythm follows the message: noise flicks past, a kept payment holds long enough for its row to land.
 const HOLD = { skipped: 90, passed: 140, picked: 440 } as const;
@@ -30,23 +31,12 @@ const ios = process.env.EXPO_OS === 'ios';
 type Phase = 'texts' | 'replay' | 'gmail' | 'done';
 type Mail = { read: number; total: number; found: number };
 
-const haptic = (kind: 'find' | 'done') => {
-  if (process.env.EXPO_OS === 'web') return;
-  if (kind === 'done') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  else Haptics.selectionAsync();
-};
+// A tick for each plan that lands on the orbit; success when it's all read.
+const haptic = (kind: 'find' | 'done') => (kind === 'done' ? feel.success() : feel.tick());
 
 /** An amount as the receipt gave it: in the home currency through cedi() (so Hide amounts holds), else its own code. */
 const money = (amount: number, currency: string) =>
-  currency === 'GHS' ? cedi(amount) : new Intl.NumberFormat('en-GH', { style: 'currency', currency }).format(amount);
-
-/** About how long the rest takes, from the rate so far; nothing until there's enough to go on. */
-function timeLeft(mail: Mail, startedAt: number | null) {
-  if (!startedAt || mail.read < 50 || !mail.total) return undefined;
-  const perMs = mail.read / Math.max(1, Date.now() - startedAt);
-  const s = Math.ceil((mail.total - mail.read) / perMs / 1000);
-  return s > 90 ? `About ${Math.ceil(s / 60)} min` : `About ${Math.max(1, s)} s`;
-}
+  currency === getSettings().home ? cedi(amount) : isMasked() ? '••••' : new Intl.NumberFormat('en-GH', { style: 'currency', currency }).format(amount);
 
 // Gmail keeps reading after "Finish in the background". Once it's done and onboarding is saved (so the plans the
 // texts found are tracked and nothing lands twice), what it found goes to Review through the usual sync.
@@ -80,14 +70,11 @@ export default function Scanning() {
   const [mail, setMail] = useState<Mail>({ read: 0, total: 0, found: 0 });
   const [mailFinds, setMailFinds] = useState<ScanFind[]>([]);
   const [final, setFinal] = useState<ScanFind[] | null>(null);
-  const [startedAt, setStartedAt] = useState<number | null>(null);
 
   const readGmail = () => {
     setGmail('running');
     setMail({ read: 0, total: 0, found: 0 });
-    setStartedAt(null);
     loadMail((read, total, found, p) => {
-      if (total) setStartedAt((t) => t ?? Date.now());
       setMail({ read, total, found });
       const f = p?.find;
       if (f) setMailFinds((xs) => (xs.some((x) => x.brand === f.brand) ? xs : [{ id: `gmail-${f.brand}`, brand: f.brand, name: f.name, amount: money(f.amount, f.currency) }, ...xs]));
@@ -169,31 +156,22 @@ export default function Scanning() {
     return () => clearTimeout(t);
   }, [view]);
 
-  const texts = scan?.checked.sms ?? 0;
   const progress = stream.length ? shown / stream.length : 1;
-  const n = (x: number) => x.toLocaleString('en-GH');
   const onMail = view === 'gmail' || view === 'stopped' || (view === 'done' && gmail !== 'off');
-  const replayLeft = Math.max(1, Math.ceil(stream.slice(shown).reduce((ms, r) => ms + HOLD[r.kind], 0) / 1000));
 
-  let bar: ScanBar = { waiting: true };
-  let count = 'MoMo and bank texts';
-  let right: string | undefined;
-  if (view === 'replay') {
-    bar = { share: progress };
-    count = `${n(Math.round(texts * progress))} of ${n(texts)} texts`;
-    right = `About ${replayLeft} s`;
-  } else if (view === 'gmail') {
-    bar = mail.total ? { share: mail.read / mail.total } : { waiting: true };
-    count = mail.total ? `${n(mail.read)} of ${n(mail.total)} emails` : 'Asking Gmail for receipts';
-    right = timeLeft(mail, startedAt);
-  } else if (view === 'stopped') {
-    bar = { stopped: mail.total ? mail.read / mail.total : 0 };
-    count = `${n(mail.read)} of ${n(mail.total)} emails`;
-  } else if (view === 'done') {
-    bar = { share: 1 };
-    count = onMail ? `${n(mail.total)} of ${n(mail.total)} emails` : `${n(texts)} of ${n(texts)} texts`;
-    right = 'Done';
-  }
+  // One row per source: how far it is, and whether it's reading, done or stopped.
+  const rows: Source[] = [];
+  if (!ios) rows.push({ key: 'texts', label: 'Texts', ios: 'message', android: 'chat_bubble', share: view === 'texts' ? 0 : view === 'replay' ? progress : 1, state: view === 'texts' || view === 'replay' ? 'reading' : 'done' });
+  if (gmail !== 'off' || isConnected('gmail'))
+    rows.push({
+      key: 'gmail',
+      label: 'Gmail',
+      ios: 'envelope',
+      android: 'mail',
+      share: gmail === 'done' ? 1 : mail.total ? mail.read / mail.total : 0,
+      state: gmail === 'failed' ? 'stopped' : gmail === 'done' ? 'done' : 'reading',
+    });
+  const share = rows.length ? rows.reduce((n, r) => n + r.share, 0) / rows.length : 1;
 
   const toResults = () => {
     // Gmail already through (it finished during the replay): Results gets its finds too.
@@ -201,28 +179,13 @@ export default function Scanning() {
     else left = true;
     router.replace('/onboarding/results');
   };
-  const foot =
-    view === 'stopped'
-      ? {
-          label: 'Carry on without the rest',
-          onPress: () => {
-            runScan();
-            router.replace('/onboarding/results');
-          },
-        }
-      : view === 'replay' || view === 'gmail'
-        ? { label: 'Finish in the background', onPress: toResults }
-        : undefined;
 
   return (
-    <ScanScreen
-      caption={view === 'stopped' ? 'Gmail stopped answering' : onMail ? 'Reading your Gmail' : 'Reading your texts'}
-      bar={bar}
-      count={count}
-      right={right}
-      finds={finds}
-      foot={foot}
-      action={
+    <OnbScreen
+      tone="band"
+      stageLabel={`${view === 'stopped' ? 'Gmail stopped' : onMail ? 'Reading Gmail' : 'Reading texts'}. ${finds.length} found${finds.length ? `: ${finds.map((f) => f.name).join(', ')}` : ''}`}
+      stage={<ScanRing share={share} finds={finds} />}
+      primary={
         view === 'stopped'
           ? {
               label: 'Try again',
@@ -231,121 +194,94 @@ export default function Scanning() {
                 readGmail();
               },
             }
-          : undefined
+          : view === 'replay' || view === 'gmail'
+            ? { label: 'Finish in background', onPress: toResults }
+            : undefined
       }
-    />
+      secondary={
+        view === 'stopped'
+          ? {
+              label: 'Carry on',
+              onPress: () => {
+                runScan();
+                router.replace('/onboarding/results');
+              },
+            }
+          : undefined
+      }>
+      <View style={{ gap: 18, paddingTop: 4 }}>
+        {rows.map((r) => (
+          <SourceRow key={r.key} row={r} />
+        ))}
+      </View>
+    </OnbScreen>
   );
 }
 
-const linear = Easing.linear;
+type Source = { key: string; label: string; ios: 'message' | 'envelope'; android: 'chat_bubble' | 'mail'; share: number; state: 'reading' | 'done' | 'stopped' };
 
-/** The bar: `aViolet` on `aBandFill`, moving linearly. Waiting: a short piece sweeps across (still under reduced motion). */
-function Bar({ bar }: { bar: ScanBar }) {
+const RING = 120;
+const STROKE = 10;
+const ORBIT = 168;
+const LOGO = 34;
+const BOX = 2 * ORBIT + LOGO;
+const CIRC = 2 * Math.PI * RING;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/** The ring: a violet arc for how far the scan is, the count found in the middle, found logos popping onto the orbit. */
+function ScanRing({ share, finds }: { share: number; finds: ScanFind[] }) {
   const { c } = useTheme();
   const reduce = useReducedMotion();
-  const share = 'share' in bar ? bar.share : 'stopped' in bar ? bar.stopped : 0;
-  const waiting = 'waiting' in bar;
-  const w = useSharedValue(share);
-  const sweep = useSharedValue(0);
+  const p = useSharedValue(share);
   useEffect(() => {
-    w.set(reduce ? share : withTiming(share, { duration: 400, easing: linear }));
-  }, [share, reduce, w]);
-  useEffect(() => {
-    sweep.set(0);
-    if (waiting && !reduce) sweep.set(withRepeat(withTiming(1, { duration: 1200, easing: linear }), -1));
-  }, [waiting, reduce, sweep]);
-  const fill = useAnimatedStyle(() => ({ width: `${Math.round(w.get() * 1000) / 10}%` }));
-  const chunk = useAnimatedStyle(() => ({ left: `${-30 + sweep.get() * 130}%` }));
+    p.set(reduce ? share : withTiming(share, { duration: 400, easing: Easing.linear }));
+  }, [share, reduce, p]);
+  const arc = useAnimatedProps(() => ({ strokeDashoffset: CIRC * (1 - p.get()) }));
+  // Oldest first, so each logo keeps its place on the orbit as more land.
+  const logos = [...finds].reverse().map((f) => ({ id: f.id, slug: f.brand, name: f.name }));
   return (
-    <View style={{ height: 8, borderRadius: 4, backgroundColor: c.aBandFill, overflow: 'hidden' }}>
-      {waiting ? (
-        <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, width: '30%', borderRadius: 4, backgroundColor: c.aViolet }, chunk]} />
-      ) : (
-        <Animated.View style={[{ height: 8, borderRadius: 4, backgroundColor: 'stopped' in bar ? c.aBandText2 : c.aViolet }, fill]} />
-      )}
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <LogoOrbit logos={logos} radius={ORBIT} size={LOGO} slots={8} start={15} stagger={0}>
+        <Svg width={BOX} height={BOX} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
+          <Circle cx={BOX / 2} cy={BOX / 2} r={RING} stroke={c.aBandFill} strokeWidth={STROKE} fill="none" />
+          <AnimatedCircle cx={BOX / 2} cy={BOX / 2} r={RING} stroke={c.aViolet} strokeWidth={STROKE} fill="none" strokeLinecap="round" strokeDasharray={`${CIRC} ${CIRC}`} animatedProps={arc} />
+        </Svg>
+        <View style={{ alignItems: 'center' }}>
+          <NumberRoll text={String(finds.length)} color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 72, lineHeight: 80, letterSpacing: -3 }} />
+          <Text variant="bodyRegular" color={c.aBandText2} style={{ fontSize: 16, lineHeight: 22 }}>
+            found
+          </Text>
+        </View>
+      </LogoOrbit>
     </View>
   );
 }
 
-/**
- * G09 Scanning: the whole screen is the band. The mark, what is being read, the share as one big figure, the bar,
- * then the plans found so far as logos. Try again (Gmail stopped) and the foot button sit under it.
- */
-function ScanScreen({
-  caption,
-  bar,
-  count,
-  right,
-  finds,
-  foot,
-  action,
-}: {
-  caption: string;
-  bar: ScanBar;
-  count: string;
-  right?: string;
-  finds: ScanFind[];
-  foot?: { label: string; onPress: () => void };
-  action?: { label: string; onPress: () => void };
-}) {
+/** A source: its glyph, its name, a thin bar, then a check, a spinner or a stop mark. */
+function SourceRow({ row }: { row: Source }) {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
-  const share = 'share' in bar ? bar.share : 'stopped' in bar ? bar.stopped : null;
-  const shown = finds.slice(0, 6);
+  const reduce = useReducedMotion();
+  const w = useSharedValue(row.share);
+  useEffect(() => {
+    w.set(reduce ? row.share : withTiming(row.share, { duration: 400, easing: Easing.linear }));
+  }, [row.share, reduce, w]);
+  const fill = useAnimatedStyle(() => ({ width: `${Math.round(w.get() * 1000) / 10}%` }));
+  const done = row.state === 'done';
   return (
-    <View style={{ flex: 1, backgroundColor: c.aBand, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: space.gutter }}>
-      <View style={{ flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, paddingHorizontal: 28 }}>
-          <Mark size={88} onBand />
-          <Text variant="bodyRegular" color={c.aBandText2} style={{ textAlign: 'center' }}>
-            {caption}
-          </Text>
-          <Text accessibilityLabel={share === null ? caption : `${Math.round(share * 100)} percent`} color={c.aBandText} style={{ fontFamily: fonts.body, fontSize: 64, lineHeight: 70, letterSpacing: -3, fontVariant: ['tabular-nums'] }}>
-            {share === null ? '…' : `${Math.round(share * 100)}%`}
-          </Text>
-          <View style={{ alignSelf: 'stretch', gap: 10 }}>
-            <Bar bar={bar} />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-              <Text variant="caption" color={c.aBandText2} style={{ flexShrink: 1 }} numberOfLines={1}>
-                {count}
-              </Text>
-              {right ? (
-                <Text variant="caption" color={c.aBandText}>
-                  {right}
-                </Text>
-              ) : null}
-            </View>
-          </View>
-          <View style={{ alignItems: 'center', gap: 12, paddingTop: 12, minHeight: 80 }} accessible accessibilityLiveRegion="polite" accessibilityLabel={finds.length ? `${finds.length} found so far: ${finds.map((f) => f.name).join(', ')}` : 'Nothing found yet'}>
-            {finds.length ? (
-              <>
-                <Text variant="caption" color={c.aBandText2}>
-                  Found so far
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-                  {shown.map((f) => (
-                    <Animated.View key={f.id} entering={FadeIn.duration(motion.base)}>
-                      <BrandIcon slug={f.brand} label={f.name} size={36} outline="transparent" />
-                    </Animated.View>
-                  ))}
-                  {finds.length > shown.length && (
-                    <View style={{ height: 36, minWidth: 36, paddingHorizontal: 8, borderRadius: radius.tile, backgroundColor: c.aBandFill, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text variant="caption" color={c.aBandText}>{`+${finds.length - shown.length}`}</Text>
-                    </View>
-                  )}
-                </View>
-              </>
-            ) : null}
-          </View>
-        </View>
-        <View style={{ gap: 10, minHeight: 52 }}>
-          {action ? (
-            <Animated.View entering={FadeIn.duration(motion.base)}>
-              <Button tone="aFill" label={action.label} onPress={action.onPress} />
-            </Animated.View>
-          ) : null}
-          {foot ? <LineButton band label={foot.label} onPress={foot.onPress} /> : null}
-        </View>
+    <View accessible accessibilityLabel={`${row.label}: ${row.state === 'stopped' ? 'stopped' : done ? 'done' : `${Math.round(row.share * 100)} percent`}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Icon ios={row.ios} android={row.android} size={22} color={c.aText2} />
+      <Text variant="body" color={c.aText} style={{ width: 56, fontSize: 16, lineHeight: 22 }}>
+        {row.label}
+      </Text>
+      <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.aFill, overflow: 'hidden' }}>
+        <Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: done ? c.aInk : row.state === 'stopped' ? c.aText3 : c.aViolet }, fill]} />
+      </View>
+      <View style={{ width: 24, alignItems: 'center' }}>
+        {row.state === 'reading' ? (
+          <ActivityIndicator size="small" color={c.aText3} />
+        ) : (
+          <Icon ios={done ? 'checkmark' : 'exclamationmark.circle'} android={done ? 'check' : 'error'} size={20} color={done ? c.aSuccess : c.aDanger} />
+        )}
       </View>
     </View>
   );

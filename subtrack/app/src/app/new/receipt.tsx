@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { useAmountsHidden } from '@/data/privacy';
 import { ARow, ATile } from '@/components/aave';
 import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
@@ -26,6 +27,8 @@ const per = { weekly: 'week', monthly: 'month', yearly: 'year' } as const;
 
 /** Check what we found: the plan and its amount on the dark band, then the rest to check, each opening Details. */
 export default function ReceiptCheck() {
+  'use no memo'; // cedi() reads the mask, currency and rate at call time
+  useAmountsHidden(); // re-render when the mask, currency or rate change
   const { c } = useTheme();
   // The text read off the photo by the scanner; the web preview has no OCR and shows the sample.
   const { text } = useLocalSearchParams<{ text?: string }>();

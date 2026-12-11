@@ -12,7 +12,7 @@ import { logoFor } from '@/components/expense-row';
 import { MessageText } from '@/components/message-text';
 import { Sheet, useSheet } from '@/components/sheet';
 import { Text } from '@/components/text';
-import { useAmountsHidden } from '@/data/privacy';
+import { useAmountsHidden, useAmountsKey } from '@/data/privacy';
 import { timeOf, useSource, useSpending, type Expense } from '@/data/spending';
 import { useSubscriptions } from '@/data/store';
 import { cedi, homeCurrency, original } from '@/domain/money';
@@ -103,6 +103,7 @@ function Source({ id, subId, from }: { id: string; subId?: string; from?: string
   'use no memo';
   const { close } = useSheet();
   const hidden = useAmountsHidden();
+  const amounts = useAmountsKey();
   const e = useSpending((s) => s.expenses.find((x) => x.id === id));
   const plan = useSubscriptions().find((s) => s.id === (subId ?? e?.subId));
   const source = useSource(e);
@@ -115,7 +116,7 @@ function Source({ id, subId, from }: { id: string; subId?: string; from?: string
   };
 
   return (
-    <View key={hidden ? 'hidden' : 'shown'} style={{ gap: 20 }}>
+    <View key={amounts} style={{ gap: 20 }}>
       {e && <Heading e={e} logo={logoFor(e, plan?.brand)} />}
       {source ? <Message source={source} /> : <Plain>{e?.origin === 'manual' ? 'Logged by hand' : 'Not on this phone any more'}</Plain>}
       {converted && <Plain>{converted}</Plain>}
