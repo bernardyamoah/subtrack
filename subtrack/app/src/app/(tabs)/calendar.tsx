@@ -191,8 +191,9 @@ function DayHeader({ date, relative, canAdd, empty, sort }: { date: Date; relati
   return (
     <View style={{ paddingTop: 8, marginBottom: -8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingHorizontal: 4 }}>
-        <Text variant="body" color={c.aVioletText} accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontSize: 17, lineHeight: 22 }}>
-          {dayName(date)}
+        {/* No month (the grid above names it) and no truncation: "Sun 13 · Today". The pills keep their size. */}
+        <Text variant="body" color={c.aVioletText} accessibilityRole="header" accessibilityLabel={`${dayName(date, true)}${relative}`} style={{ flex: 1, fontSize: 17, lineHeight: 22 }}>
+          {date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })}
           {relative}
         </Text>
         <SortButton value={sort} onChange={(v) => setPrefs({ calendarSort: v })} />

@@ -122,6 +122,7 @@
       "expo-background-task",
       "./plugins/with-payment-text-intent.js",
       "./plugins/with-gradle-properties.js",
+      "./plugins/with-fresh-updates-manifest.js",
       "expo-mlkit-ocr"
     ],
     "experiments": {

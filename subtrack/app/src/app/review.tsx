@@ -379,7 +379,7 @@ export default function Review() {
           ))}
         </View>
 
-        <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 140 }}>
+        <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 204 }}>
           <GestureDetector gesture={pan}>
             <Animated.View
               accessible
@@ -398,17 +398,16 @@ export default function Review() {
         </View>
       </View>
       <Pinned bg={c.aCanvas}>
+        {/* Keep is the one loud action, full width; One-time and Not a plan share the row under it. */}
+        <Button tone="aInk" label={item.trial ? 'Track trial' : 'Keep'} onPress={() => flyOut(1)} />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Pill label="Not a plan" fill={c.aCanvas} text={c.aText} outline={c.aBorder} onPress={() => flyOut(-1)} />
-          </View>
           {!item.trial && (
             <View style={{ flex: 1 }}>
-              <Pill label="One-time" fill={c.aFill} text={c.aText} onPress={onceOut} />
+              <Pill label="One-time" fill={c.aCanvas} text={c.aText} outline={c.aBorder} onPress={onceOut} />
             </View>
           )}
           <View style={{ flex: 1 }}>
-            <Button tone="aInk" label={item.trial ? 'Track trial' : 'Keep'} onPress={() => flyOut(1)} />
+            <Pill label="Not a plan" fill={c.aCanvas} text={c.aText} outline={c.aBorder} onPress={() => flyOut(-1)} />
           </View>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Edit details" onPress={edit} style={({ pressed }) => ({ height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
