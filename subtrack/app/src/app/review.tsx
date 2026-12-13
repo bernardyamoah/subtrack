@@ -12,7 +12,9 @@ import { BrandIcon } from '@/components/brand-icon';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
+import { pendingWasOneTime } from '@/data/spending';
 import { addSubscription, removeSubscription, resolvePending, restorePending, usePending, type Pending } from '@/data/store';
+import { showToast } from '@/components/toast';
 import { useToday } from '@/data/today';
 import { cedi, monthlyEquivalent } from '@/domain/money';
 import { freeUntil } from '@/domain/trials';
@@ -190,7 +192,8 @@ export default function Review() {
   const [queue] = useState(() => live);
   const pending = queue.map((q) => live.find((p) => p.id === q.id) ?? q);
   const [index, setIndex] = useState(0);
-  const [log, setLog] = useState<{ item: Pending; keep: boolean; subId?: string }[]>([]);
+  // `once`: called one-time, with its undo (the payments it logged and the mark go).
+  const [log, setLog] = useState<{ item: Pending; keep: boolean; subId?: string; once?: () => boolean }[]>([]);
   const x = useSharedValue(0);
   const opacity = useSharedValue(1);
   // Skip all leaves the rest in the queue (undecided) and jumps to the end; undo comes back to the same card.
@@ -202,8 +205,28 @@ export default function Review() {
 
   const item = skipped ? undefined : pending[index];
 
-  const advance = (keep: boolean) => {
+  // A one-time card's Undo, from the toast: its payments and mark go, the card goes back to the queue, and shows again
+  // here when it was the last one decided.
+  const undoOnce = (id: string, revert: () => boolean) => {
+    // Already undone (the header's Undo got there first): nothing to do, whatever happened to the card since.
+    if (!revert()) return;
+    setLog((l) => l.filter((e) => e.item.id !== id));
+    setIndex((i) => (pending[i - 1]?.id === id ? i - 1 : i));
+  };
+
+  const advance = (keep: boolean, once = false) => {
     const current = pending[index];
+    if (once) {
+      const revert = pendingWasOneTime(current);
+      setLog((l) => [...l, { item: current, keep: false, once: revert }]);
+      setIndex((i) => i + 1);
+      deciding.set(false);
+      x.set(0);
+      opacity.set(0);
+      opacity.set(withTiming(1, { duration: ENTER, easing: out }));
+      showToast('Logged as a payment', { undo: () => undoOnce(current.id, revert) });
+      return;
+    }
     const subId = keep
       ? addSubscription({
           brand: current.brand,
@@ -239,6 +262,14 @@ export default function Review() {
     opacity.set(withTiming(0, { duration: LEAVE, easing: out }));
     if (!reduce) x.set(v ? withSpring(dir * OFFSCREEN, { velocity: v, dampingRatio: 1, duration: LEAVE }) : withTiming(dir * OFFSCREEN, { duration: LEAVE, easing: out }));
     setTimeout(() => advance(dir > 0), LEAVE);
+  };
+
+  // One-time (the pill gives the light tap): the card fades and drops a little (reduced motion: fades), and the payment is logged.
+  const onceOut = () => {
+    if (deciding.get()) return;
+    deciding.set(true);
+    opacity.set(withTiming(0, { duration: LEAVE, easing: out }));
+    setTimeout(() => advance(false, true), LEAVE);
   };
 
   // The card follows the finger on the UI thread; only the decision crosses to React, once, on release.
@@ -284,9 +315,12 @@ export default function Review() {
     const last = log[log.length - 1];
     if (!last) return;
     if (last.subId) removeSubscription(last.subId);
-    restorePending(last.item);
+    if (last.once) last.once();
+    else restorePending(last.item);
     setLog((l) => l.slice(0, -1));
-    setIndex((i) => i - 1);
+    // Back to that card (a one-time Undo from the toast may have taken an earlier one out of the log).
+    const at = pending.findIndex((p) => p.id === last.item.id);
+    setIndex((i) => (at >= 0 ? at : i - 1));
     if (reduce) {
       x.set(0);
       opacity.set(0);
@@ -368,6 +402,11 @@ export default function Review() {
           <View style={{ flex: 1 }}>
             <Pill label="Not a plan" fill={c.aCanvas} text={c.aText} outline={c.aBorder} onPress={() => flyOut(-1)} />
           </View>
+          {!item.trial && (
+            <View style={{ flex: 1 }}>
+              <Pill label="One-time" fill={c.aFill} text={c.aText} onPress={onceOut} />
+            </View>
+          )}
           <View style={{ flex: 1 }}>
             <Button tone="aInk" label={item.trial ? 'Track trial' : 'Keep'} onPress={() => flyOut(1)} />
           </View>

@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { getToday, useTodayStore } from '@/data/today';
 import { rollForward } from '@/domain/today';
 import { priceRise, type PriceRise } from '@/domain/history';
+import { heldAsOneTime, type OneTime } from '@/domain/one-time';
 import type { Cancelled } from '@/domain/saved';
 import type { Payment, Subscription } from '@/domain/types';
 
@@ -65,9 +66,11 @@ type Data = {
   lastSyncAt: string | null;
   /** Plans marked cancelled, as they were, with the day (Cancelled's "Saved this year"). Older cancellations weren't kept. */
   cancelled: Cancelled[];
+  /** Payments you said were one-time: the same service and price isn't offered as a plan until it truly repeats. */
+  oneTime: OneTime[];
 };
 
-const empty = (): Data => ({ subscriptions: [], pending: [], reminders: {}, fallback: DEFAULT_REMINDER, paymentsRead: 0, lastScanAt: null, dismissed: [], lastSyncAt: null, cancelled: [] });
+const empty = (): Data => ({ subscriptions: [], pending: [], reminders: {}, fallback: DEFAULT_REMINDER, paymentsRead: 0, lastScanAt: null, dismissed: [], lastSyncAt: null, cancelled: [], oneTime: [] });
 
 export const useData = create<Data>()(
   persist(empty, {
@@ -178,7 +181,17 @@ export function restorePending(p: Pending) {
 
 /** New Review cards from a scan, minus ones already waiting or already turned down. */
 export function addPending(cards: Pending[]) {
-  set((d) => ({ pending: [...d.pending, ...cards.filter((c) => !d.pending.some((x) => x.id === c.id) && !d.dismissed.includes(c.id))] }));
+  set((d) => ({ pending: [...d.pending, ...cards.filter((c) => !d.pending.some((x) => x.id === c.id) && !d.dismissed.includes(c.id) && !heldAsOneTime(d.oneTime, c))] }));
+}
+
+/** "It was one-time": remembered, so the detector holds it back. */
+export function markOneTime(m: OneTime) {
+  set((d) => ({ oneTime: [...d.oneTime, m] }));
+}
+
+/** Undo of a one-time mark: that mark only (by reference), not others for the same service. */
+export function unmarkOneTime(m: OneTime) {
+  set((d) => ({ oneTime: d.oneTime.filter((x) => x !== m) }));
 }
 
 /** Drops waiting Review cards that fail `keep` (the scan no longer offers them). They aren't marked as turned down. */
@@ -215,11 +228,11 @@ export function setDefaultReminder(r: Reminder, applyToAll: boolean) {
 /** A finished scan: add what it found (skipping plans already tracked), queue what needs a look, note how much it read. */
 export function addScanResults(found: Omit<Subscription, 'id'>[], toReview: Pending[], paymentsRead: number) {
   set((d) => {
-    const fresh = found.filter((f) => !d.subscriptions.some((s) => s.brand === f.brand && s.amount === f.amount));
+    const fresh = found.filter((f) => !d.subscriptions.some((s) => s.brand === f.brand && s.amount === f.amount) && !heldAsOneTime(d.oneTime, f));
     const now = Date.now().toString(36);
     return {
       subscriptions: [...d.subscriptions, ...fresh.map((f, i) => ({ ...f, id: `${f.brand}-${now}${i}`, nextCharge: rollForward(f.nextCharge, f.cycle, getToday()) }))],
-      pending: [...d.pending, ...toReview.filter((p) => !d.pending.some((x) => x.id === p.id) && !d.dismissed.includes(p.id))],
+      pending: [...d.pending, ...toReview.filter((p) => !d.pending.some((x) => x.id === p.id) && !d.dismissed.includes(p.id) && !heldAsOneTime(d.oneTime, p))],
       paymentsRead,
       lastScanAt: new Date().toISOString(),
     };

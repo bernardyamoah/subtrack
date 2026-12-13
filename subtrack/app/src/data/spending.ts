@@ -7,8 +7,8 @@ import { useGmailStore } from '@/data/gmail';
 import { identify } from '@/data/review-items';
 import type { Sms } from '@/data/sample-sms';
 import { inbox, useInboxRead } from '@/data/sms-inbox';
-import { useData } from '@/data/store';
-import { useToday } from '@/data/today';
+import { getSubscription, markOneTime, removeSubscription, resolvePending, restorePending, restoreSubscription, unmarkOneTime, useData, type Pending } from '@/data/store';
+import { getToday, useToday } from '@/data/today';
 import {
   applyRefunds,
   applyRule,
@@ -26,6 +26,9 @@ import {
   ownTransfers,
   mergeExpenses,
   nameFromReceipts,
+  knownService,
+  refilable,
+  spendingCategory,
   SUBSCRIPTIONS,
   TO_SORT,
   type Expense,
@@ -38,6 +41,7 @@ import { cedi, cediRaw, original } from '@/domain/money';
 import { weekdayDate } from '@/domain/today';
 import { getSettings } from '@/data/settings';
 import { linkPlanPayments } from '@/domain/month-feed';
+import { markFor, oneOffPayments, oneShot, planToPayments } from '@/domain/one-time';
 import type { PaymentSource, Subscription, Transaction } from '@/domain/types';
 
 // The spending log, saved on the device in its own store (so a year of payments isn't
@@ -259,8 +263,8 @@ function planFor(t: Transaction, subs: Subscription[]) {
 
 /** A charge from a service we know (Netflix, Boomplay…) is a subscription even when you don't track it. */
 function known(e: Expense): Expense {
-  const b = e.merchant && !e.subId && !(e.merchant in get().rules) ? brandForMerchant(e.merchant) : undefined;
-  if (b) return { ...e, category: SUBSCRIPTIONS, name: b.name, brand: b.slug };
+  const b = e.merchant && !e.subId && !(e.merchant in get().rules) ? knownService(e.merchant) : undefined;
+  if (b) return { ...e, category: spendingCategory(b.category), name: b.name, brand: b.slug };
   // A place you named shows under that name (fee entries keep theirs).
   const named = e.merchant && !e.subId && !e.brand ? get().names[e.merchant] : undefined;
   return named ? { ...e, name: named } : e;
@@ -323,7 +327,9 @@ export async function captureFromInbox(messages: Sms[]) {
   const refunds = messages.map((m) => parseRefundSms(m.sender, m.body, m.receivedAt, home)).filter((r) => r !== null);
   set((s) => ({
     expenses: applyRefunds(
-      mergeExpenses(messages.length ? dropUnread(s.expenses, incoming, from) : s.expenses, incoming, s.removed).map((e) => (e.category === TO_SORT && !e.edited ? known(e.merchant ? { ...e, category: categorise(e.merchant, get().rules) } : e) : e)),
+      mergeExpenses(messages.length ? dropUnread(s.expenses, incoming, from) : s.expenses, incoming, s.removed).map((e) =>
+        refilable(e) ? known({ ...e, category: categorise(e.merchant ?? '', get().rules) }) : e.category === TO_SORT && !e.edited ? known(e) : e,
+      ),
       refunds,
     ),
     capturedAt: new Date().toISOString(),
@@ -370,10 +376,11 @@ export function refileToSort() {
   set((s) => {
     let moved = false;
     const expenses = s.expenses.map((e) => {
-      if (e.category !== TO_SORT || e.edited || !e.merchant) return e;
-      const next = known({ ...e, category: categorise(e.merchant, s.rules) });
-      if (next.category !== TO_SORT) moved = true;
-      return next.category === TO_SORT ? e : next;
+      if (!refilable(e)) return e;
+      const next = known({ ...e, category: categorise(e.merchant ?? '', s.rules) });
+      if (next.category === e.category) return e;
+      moved = true;
+      return next;
     });
     return moved ? { expenses } : s;
   });
@@ -490,6 +497,68 @@ export function markTwiceOk(id: string) {
 }
 
 /** "Not spending? Remove it": gone from the log, and a later read won't bring it back. */
+/** Payments logged by "It was one-time" (already shaped, see domain/one-time); ids already in the log are skipped. */
+export function logPayments(list: Expense[]) {
+  set((s) => {
+    const have = new Set(s.expenses.map((e) => e.id));
+    return { expenses: [...s.expenses, ...list.filter((e) => !have.has(e.id))] };
+  });
+}
+
+/** Undo of logPayments: those entries go, and aren't remembered as removed. */
+export function dropPayments(ids: string[]) {
+  const gone = new Set(ids);
+  set((s) => ({ expenses: s.expenses.filter((e) => !gone.has(e.id)) }));
+}
+
+/** Payments let go of a plan (it was one-time), or given back to it on Undo. Their category stays. */
+export function setPlanOf(ids: string[], subId: string | undefined) {
+  const pick = new Set(ids);
+  set((s) => ({ expenses: s.expenses.map((e) => (pick.has(e.id) ? { ...e, subId } : e)) }));
+}
+
+/**
+ * Review's "One-time": the card's payments the log lacks are logged, it's remembered as a one-off, and the card leaves
+ * the queue (not turned down: a real repeat later may be offered). Returns the undo.
+ */
+export function pendingWasOneTime(p: Pending) {
+  const today = getToday();
+  const add = oneOffPayments(p, get().expenses, today);
+  const mark = markFor(p, today);
+  logPayments(add);
+  markOneTime(mark);
+  resolvePending(p.id, true);
+  return oneShot(() => {
+    dropPayments(add.map((e) => e.id));
+    unmarkOneTime(mark);
+    restorePending(p);
+  });
+}
+
+/**
+ * The plan page's "It was one-time": the plan goes, its paid charges with no payment become payments (totals stay as
+ * they were), its payments let go of it, and it's remembered as a one-off. Returns the undo.
+ */
+export function planWasOneTime(id: string) {
+  const sub = getSubscription(id);
+  if (!sub) return undefined;
+  const today = getToday();
+  const { add } = planToPayments(sub, linkPlanPayments(counted(get().expenses), useData.getState().subscriptions, today), today);
+  // Only links saved in the log need undoing; the derived ones go with the plan.
+  const unlink = get().expenses.filter((e) => e.subId === id).map((e) => e.id);
+  const mark = markFor(sub, today);
+  removeSubscription(id);
+  setPlanOf(unlink, undefined);
+  logPayments(add);
+  markOneTime(mark);
+  return oneShot(() => {
+    restoreSubscription(sub);
+    setPlanOf(unlink, id);
+    dropPayments(add.map((e) => e.id));
+    unmarkOneTime(mark);
+  });
+}
+
 export function removeExpense(id: string) {
   set((s) => ({ expenses: s.expenses.filter((e) => e.id !== id), removed: [...s.removed, id] }));
 }

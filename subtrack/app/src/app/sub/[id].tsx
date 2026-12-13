@@ -18,7 +18,7 @@ import { categoryLabels } from '@/data/categories';
 import { chargeSummary, monthYear } from '@/data/charges';
 import { useAmountsHidden } from '@/data/privacy';
 import { useSettings } from '@/data/settings';
-import { useExpenses, useSpending } from '@/data/spending';
+import { planWasOneTime, useExpenses, useSpending } from '@/data/spending';
 import { reminderFor, removeSubscription, restoreSubscription, usePriceChanges, useReminders, useSubscriptions } from '@/data/store';
 import { useToday } from '@/data/today';
 import { cedi, cediShort, daysUntil } from '@/domain/money';
@@ -311,6 +311,18 @@ export default function SubscriptionDetail() {
         items={[
           { label: 'Edit details', ios: 'pencil', android: 'edit', onPress: () => router.push({ pathname: '/new/details', params: { subId: sub.id } }) },
           { label: 'Reminder', ios: 'bell', android: 'notifications', onPress: () => router.push(`/reminder/${sub.id}`) },
+          {
+            label: 'It was one-time',
+            ios: '1.circle',
+            android: 'looks_one',
+            onPress: () => {
+              // The plan goes and its paid charges stay as payments; Undo brings it all back.
+              const id = sub.id;
+              goBack();
+              const undo = planWasOneTime(id);
+              if (undo) showToast('Logged as a payment', { undo });
+            },
+          },
           { label: 'Delete', ios: 'trash', android: 'delete', destructive: true, onPress: () => setAsk('delete') },
         ]}
       />

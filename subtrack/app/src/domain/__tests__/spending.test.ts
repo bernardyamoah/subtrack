@@ -3,7 +3,33 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { parseCredit, parseSms, shopReceipt } from '../sms-parser.ts';
-import { applyRule, byCategory, byPlace, counted, couldBePlan, dedupe, dropUnread, isOwnService, isPerson, ownTransfers, categorise, expensesFrom, inMonth, isGateway, mergeExpenses, nameFromReceipts, settleCash, titleCase, total, myAmount, type Expense } from '../spending.ts';
+import {
+  applyRule,
+  byCategory,
+  byPlace,
+  counted,
+  couldBePlan,
+  dedupe,
+  dropUnread,
+  isOwnService,
+  isPerson,
+  ownTransfers,
+  brandCategory,
+  knownService,
+  categorise,
+  refilable,
+  SUBSCRIPTIONS,
+  expensesFrom,
+  inMonth,
+  isGateway,
+  mergeExpenses,
+  nameFromReceipts,
+  settleCash,
+  titleCase,
+  total,
+  myAmount,
+  type Expense,
+} from '../spending.ts';
 import type { Transaction } from '../types.ts';
 
 const at = '2026-11-01T09:15:00Z';
@@ -157,8 +183,14 @@ test('a rescan drops text entries no longer read as spending, inside the days it
 test('a read of the texts never drops mail entries, and a read of the mail never drops text entries', () => {
   const e = (id: string, source: string, extra: Partial<Expense> = {}): Expense => ({ id, date: '2026-10-05', amount: 10, category: 'other', origin: 'sms', source, ...extra }) as Expense;
   const current = [e('text', 'stanbic'), e('mail', 'gmail'), e('mail-edited', 'gmail', { edited: true }), e('mail-kept', 'gmail')];
-  assert.deepEqual(dropUnread(current, [], '2026-01-01').map((x) => x.id), ['mail', 'mail-edited', 'mail-kept']);
-  assert.deepEqual(dropUnread(current, [{ id: 'mail-kept' }], '2026-01-01', true).map((x) => x.id), ['text', 'mail-edited', 'mail-kept']);
+  assert.deepEqual(
+    dropUnread(current, [], '2026-01-01').map((x) => x.id),
+    ['mail', 'mail-edited', 'mail-kept'],
+  );
+  assert.deepEqual(
+    dropUnread(current, [{ id: 'mail-kept' }], '2026-01-01', true).map((x) => x.id),
+    ['text', 'mail-edited', 'mail-kept'],
+  );
 });
 
 test('money moved between your own accounts is not spending', () => {
@@ -224,7 +256,10 @@ test('one transaction is one entry, however it was keyed', () => {
   const old = e('sms-mtnmomo-2026-10-10-EVA_OKYERE-54', { category: 'family', edited: true, note: 'school' });
   const now = e('sms-mtnmomo-91268087844', { ref: '91268087844' });
   const left = dedupe([old, now, e('sms-mtnmomo-2026-10-10-EVA_OKYERE-54-fee', { merchant: undefined, category: 'fees' })]);
-  assert.deepEqual(left.map((x) => x.id), ['sms-mtnmomo-91268087844']);
+  assert.deepEqual(
+    left.map((x) => x.id),
+    ['sms-mtnmomo-91268087844'],
+  );
   // Your filing on the old copy moves to the one that stays.
   assert.equal(left[0].category, 'family');
   assert.equal(left[0].note, 'school');
@@ -248,11 +283,23 @@ test('a split payment counts as your share in every total', () => {
   assert.equal(myAmount(list[0]), 71);
   assert.equal(myAmount(list[1]), 42);
   assert.equal(total(list.slice(0, 2)), 113);
-  assert.deepEqual(byCategory(list.slice(0, 2)).map((x) => [x.category, x.amount]), [['groceries', 71], ['transport', 42]]);
+  assert.deepEqual(
+    byCategory(list.slice(0, 2)).map((x) => [x.category, x.amount]),
+    [
+      ['groceries', 71],
+      ['transport', 42],
+    ],
+  );
   assert.equal(byPlace(list.slice(0, 1))[0].amount, 71);
   // The counted log: refunds out, the share as the amount (what days, Safe to spend and Insights read).
   const c = counted(list);
-  assert.deepEqual(c.map((x) => [x.id, x.amount]), [['a', 71], ['b', 42]]);
+  assert.deepEqual(
+    c.map((x) => [x.id, x.amount]),
+    [
+      ['a', 71],
+      ['b', 42],
+    ],
+  );
   assert.equal(total(c), 113);
   // Undo split: back to the full amount.
   assert.equal(total(counted([e('a', 142)])), 142);
@@ -261,8 +308,14 @@ test('a split payment counts as your share in every total', () => {
 test('a split survives dedupe, and counted() keeps the full amount as charged', () => {
   const e = (id: string, extra: Partial<Expense> = {}): Expense => ({ id, date: '2026-11-21', at: '2026-11-21T14:22:00Z', amount: 142, category: 'groceries', merchant: 'MELCOM', name: 'Melcom', source: 'mtnmomo', origin: 'sms', ...extra });
   const once = dedupe([e('a', { ref: '7712345' }), e('b', { ref: '7712345', share: 71, edited: true })]);
-  assert.deepEqual(once.map((x) => [x.id, x.share]), [['a', 71]]);
-  assert.deepEqual(counted(once).map((x) => [x.amount, x.charged]), [[71, 142]]);
+  assert.deepEqual(
+    once.map((x) => [x.id, x.share]),
+    [['a', 71]],
+  );
+  assert.deepEqual(
+    counted(once).map((x) => [x.amount, x.charged]),
+    [[71, 142]],
+  );
 });
 
 test('a split cash withdrawal settles against logged cash by your share', () => {
@@ -270,5 +323,29 @@ test('a split cash withdrawal settles against logged cash by your share', () => 
   const logged: Expense = { id: 'm', date: '2026-11-21', amount: 60, category: 'groceries', name: 'Market', source: 'cash', origin: 'manual' };
   const list = counted([out, logged]);
   assert.equal(total(list), 100);
-  assert.deepEqual(list.map((e) => [e.id, e.amount, myAmount(e)]), [['w', 40, 40], ['m', 60, 60]]);
+  assert.deepEqual(
+    list.map((e) => [e.id, e.amount, myAmount(e)]),
+    [
+      ['w', 40, 40],
+      ['m', 60, 60],
+    ],
+  );
+});
+
+test('a known service files under its brand, not Transfers, even when it reads like a name', () => {
+  assert.equal(categorise('GOOGLE GEARUP', {}), SUBSCRIPTIONS);
+  assert.equal(categorise('GOOGLE GEARUP', { 'GOOGLE GEARUP': 'games' }), 'games');
+  // People and Google's catch-all stay as they were.
+  assert.equal(categorise('KWAME MENSAH', {}), 'transfers');
+  assert.equal(brandCategory('GOOGLE SOMETHING'), undefined);
+  // Our own Transfers guess for a known service is looked at again; your filing never is.
+  assert.equal(refilable({ category: 'transfers', merchant: 'GOOGLE GEARUP' }), true);
+  assert.equal(refilable({ category: 'transfers', merchant: 'GOOGLE GEARUP', edited: true }), false);
+  assert.equal(refilable({ category: 'transfers', merchant: 'KWAME MENSAH' }), false);
+  // A person who shares a brand's first word stays a person, and isn't moved.
+  assert.equal(categorise('CLAUDE ADJEI', {}), 'transfers');
+  assert.equal(refilable({ category: 'transfers', merchant: 'CLAUDE ADJEI' }), false);
+  // Read from a text, they aren't filed as that brand's plan either; the brand's own name still is.
+  assert.equal(knownService('CLAUDE ADJEI'), undefined);
+  assert.equal(knownService('NETFLIX')?.slug, 'netflix');
 });

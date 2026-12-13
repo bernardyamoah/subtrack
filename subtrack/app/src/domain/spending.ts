@@ -1,4 +1,5 @@
 import type { PaymentSource, Refund, Transaction } from './types';
+import { brandBySlug, brandForMerchant, logoForMerchant } from '../data/brands.ts';
 import { vendorFor } from './vendors.ts';
 
 // The spending log: every debit we read, plus what you log by hand. Subscriptions stay the
@@ -99,13 +100,38 @@ export const isPerson = (merchant: string) => {
 };
 
 /**
+ * A service we have a brand for, by its shop name ("GOOGLE GEARUP"): health and internet brands file there, the rest
+ * under Subscriptions. Google's catch-all logo for "GOOGLE <anything>" names no service, so it doesn't count.
+ */
+const personNotService = (merchant: string) => isPerson(merchant) && brandForMerchant(merchant)?.name.toUpperCase() !== merchant.replace(/\s+/g, ' ').trim() && !/^GOOGLE\b/.test(merchant);
+
+/** The service a statement name is, as brandForMerchant, except a person who shares a brand's first word ("CLAUDE ADJEI"). */
+export const knownService = (merchant: string) => (personNotService(merchant) ? undefined : brandForMerchant(merchant));
+
+export function brandCategory(merchant: string): string | undefined {
+  // A person who shares a brand's first word ("CLAUDE ADJEI") stays a person: only the brand's exact name, or Google's
+  // Play billing ("GOOGLE GEARUP"), makes a name-shaped merchant a service.
+  if (personNotService(merchant)) return undefined;
+  const slug = logoForMerchant(merchant);
+  const brand = slug && slug !== 'googleone' ? brandBySlug(slug) : undefined;
+  return brand ? spendingCategory(brand.category) : undefined;
+}
+
+/** A brand's plan category as a spending one: health and internet have their own, the rest are Subscriptions. */
+export const spendingCategory = (planCategory: string) => (planCategory === 'health' ? 'health' : planCategory === 'internet' ? 'data' : SUBSCRIPTIONS);
+
+/**
  * The category a merchant files under: your rule first, then the vendor glossary, then what we
- * know by word, then people under Transfers, else To sort.
+ * know by word, then a known service's brand, then people under Transfers, else To sort.
+ * (A brand comes before people: "GOOGLE GEARUP" reads like a name.)
  */
 export function categorise(merchant: string, rules: Record<string, string>): string {
   if (rules[merchant]) return rules[merchant];
-  return vendorFor(merchant)?.category ?? known.find(([re]) => re.test(merchant))?.[1] ?? (isPerson(merchant) || merchant === 'OTHER NETWORKS' ? 'transfers' : TO_SORT);
+  return vendorFor(merchant)?.category ?? known.find(([re]) => re.test(merchant))?.[1] ?? brandCategory(merchant) ?? (isPerson(merchant) || merchant === 'OTHER NETWORKS' ? 'transfers' : TO_SORT);
 }
+
+/** Filed by our guess, not by you, and worth another look: To sort, or a known service guessed to be a person (Transfers). */
+export const refilable = (e: { category: string; edited?: boolean; merchant?: string }) => !e.edited && !!e.merchant && (e.category === TO_SORT || (e.category === 'transfers' && !!brandCategory(e.merchant)));
 
 /**
  * Could repeat payments to this merchant be a subscription? Not when it's a person, a payment
@@ -253,7 +279,20 @@ export function expensesFrom(txs: Transaction[], rules: Record<string, string>, 
     const fx = foreign && t.currency !== 'USD' ? { amount: t.amount, currency: t.currency } : undefined;
     const amount = foreign ? Math.round(t.amount * r * 100) / 100 : t.amount;
     const id = idFor(t);
-    out.push({ id, date: t.date, ...(t.at ? { at: t.at } : {}), amount, ...(usd ? { usd } : {}), ...(fx ? { fx } : {}), category: categorise(t.merchant, rules), merchant: t.merchant, name: titleCase(t.merchant), source: t.source, origin: 'sms', ref: t.reference });
+    out.push({
+      id,
+      date: t.date,
+      ...(t.at ? { at: t.at } : {}),
+      amount,
+      ...(usd ? { usd } : {}),
+      ...(fx ? { fx } : {}),
+      category: categorise(t.merchant, rules),
+      merchant: t.merchant,
+      name: titleCase(t.merchant),
+      source: t.source,
+      origin: 'sms',
+      ref: t.reference,
+    });
     if (t.fee) out.push({ id: `${id}-fee`, date: t.date, ...(t.at ? { at: t.at } : {}), amount: t.fee, ...(t.levy ? { levy: t.levy } : {}), category: FEES, name: 'Fees & E-levy', source: t.source, origin: 'sms' });
   }
   return out;
@@ -343,9 +382,7 @@ function sameCharge(a: Expense, b: Expense): boolean {
  */
 export function chargedTwice(list: Expense[]): Map<string, Expense> {
   const when = (e: Expense) => Date.parse(e.at!);
-  const open = list
-    .filter((e) => e.origin === 'sms' && e.at && e.source !== 'gmail' && e.source !== 'cash' && !e.refunded && !e.twiceOk && !e.id.endsWith('-fee') && e.category !== FEES && e.category !== CASH)
-    .sort((a, b) => when(a) - when(b));
+  const open = list.filter((e) => e.origin === 'sms' && e.at && e.source !== 'gmail' && e.source !== 'cash' && !e.refunded && !e.twiceOk && !e.id.endsWith('-fee') && e.category !== FEES && e.category !== CASH).sort((a, b) => when(a) - when(b));
   const out = new Map<string, Expense>();
   for (let i = 0; i < open.length; i++) {
     const a = open[i];
@@ -402,7 +439,11 @@ export function twiceLabel(group: Expense[]): string {
  * category and account).
  */
 export function matchesSearch(e: Expense, query: string, labels: string[] = []): boolean {
-  const words = query.toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}.,'&-]/gu, '')).filter(Boolean);
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}.,'&-]/gu, ''))
+    .filter(Boolean);
   if (!words.length) return false;
   const text = [e.name, e.merchant, e.note, ...labels].filter(Boolean).join(' ').toLowerCase();
   const amounts = [e.amount, e.usd, e.fx?.amount].filter((x): x is number => x !== undefined);
