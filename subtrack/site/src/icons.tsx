@@ -8,7 +8,6 @@ const PATHS = {
   again: 'M3 12a9 9 0 1 0 3-6.7M3 3v6h6',
   spin: 'M21 12a9 9 0 1 1-6.22-8.56',
   done: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-3.5 9.5 2.5 2.5 4.5-5',
-  lock: 'M8.6 2.5h6.8A2.6 2.6 0 0 1 18 5.1v13.8a2.6 2.6 0 0 1-2.6 2.6H8.6A2.6 2.6 0 0 1 6 18.9V5.1a2.6 2.6 0 0 1 2.6-2.6zM9.8 12.2v-1.4a2.2 2.2 0 0 1 4.4 0v1.4M10 12.2h4a1 1 0 0 1 1 1v2.4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-2.4a1 1 0 0 1 1-1z',
 }
 
 export type IconName = keyof typeof PATHS
@@ -17,6 +16,17 @@ export function Icon({ name, size, stroke = 2, className }: { name: IconName; si
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={PATHS[name]} />
+    </svg>
+  )
+}
+
+/** A phone with a padlock on it, in three parts so the outline can draw and the shackle can shut. */
+export function Lock() {
+  return (
+    <svg data-move="" width={56} height={56} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path pathLength={1} d="M8.6 2.5h6.8A2.6 2.6 0 0 1 18 5.1v13.8a2.6 2.6 0 0 1-2.6 2.6H8.6A2.6 2.6 0 0 1 6 18.9V5.1a2.6 2.6 0 0 1 2.6-2.6z" />
+      <path d="M9.8 12.2v-1.4a2.2 2.2 0 0 1 4.4 0v1.4" />
+      <path d="M10 12.2h4a1 1 0 0 1 1 1v2.4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-2.4a1 1 0 0 1 1-1z" />
     </svg>
   )
 }

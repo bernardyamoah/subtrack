@@ -175,7 +175,7 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; 
 .text-from img { border-radius: 6px; }
 .text-from span { margin-left: auto; }
 .text-body { font-size: 17px; line-height: 1.55; }
-mark { padding: 1px 5px; border-radius: 4px; background: var(--violet); color: #0f0f10; white-space: nowrap; }
+mark { position: relative; padding: 1px 5px; border-radius: 4px; background: var(--violet); color: #0f0f10; white-space: nowrap; }
 .text-found { flex-direction: row; align-items: center; gap: 14px; padding: 12px 16px 12px 12px; font-size: 16px; }
 .text-found img { border-radius: 10px; }
 .text-found > strong { margin-left: auto; }
@@ -200,13 +200,16 @@ mark { padding: 1px 5px; border-radius: 4px; background: var(--violet); color: #
 [data-slot='tabs'] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
 .inside-copy { display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: clamp(24px, 4vw, 52px); }
 [data-slot='tabs-list'] { display: flex; flex-direction: column; gap: 2px; }
-[data-slot='tabs-tab'] { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 52px; padding: 13px 16px; border: 0; border-radius: 12px; background: transparent; font-size: 18px; font-weight: 500; text-align: left; cursor: pointer; }
+[data-slot='tabs-tab'] { display: flex; flex-direction: column; justify-content: center; min-height: 52px; padding: 13px 16px; border: 0; border-radius: 12px; background: transparent; font-size: 18px; font-weight: 500; text-align: left; cursor: pointer; }
 [data-slot='tabs-tab'][data-selected] { background: rgb(255 255 255 / 9%); }
-.shot-text { font-size: 15px; font-weight: 400; color: var(--ink-2); }
-[data-slot='tabs-tab']:not([data-selected]) .shot-text { display: none; }
+.shot-text { display: grid; font-size: 15px; font-weight: 400; color: var(--ink-2); }
+.shot-text > span { overflow: hidden; }
+.shot-text > span::before { content: ''; display: block; height: 3px; }
+[data-slot='tabs-tab']:not([data-selected]) .shot-text { grid-template-rows: 0fr; visibility: hidden; }
 [data-slot='tabs-panel'] { display: flex; justify-content: center; align-items: flex-start; height: 660px; padding: clamp(24px, 4vw, 52px) 16px 0; overflow: hidden; }
 [data-slot='tabs-panel']:focus-visible { outline-offset: -4px; border-radius: 16px; }
-[data-slot='tabs-panel'] img { width: min(340px, 100%); height: auto; border-radius: 36px; box-shadow: 0 0 0 1px rgb(255 255 255 / 16%), 0 0 0 9px #0c0d10, 0 0 0 10px rgb(255 255 255 / 14%); }
+[data-slot='tabs-panel'] img { width: 100%; height: auto; }
+.phone { width: min(340px, 100%); overflow: hidden; background: #0c0d10; border-radius: 36px; box-shadow: 0 0 0 1px rgb(255 255 255 / 16%), 0 0 0 9px #0c0d10, 0 0 0 10px rgb(255 255 255 / 14%); }
 
 /* Receipt printer */
 .receipt-copy { display: flex; flex-direction: column; gap: 16px; }
@@ -309,4 +312,92 @@ footer { align-self: stretch; margin-top: clamp(90px, 10vw, 150px); display: fle
   .press, .stage-icon svg { transition: none; }
   .spin, [data-stage='printing'] .paper, .install-card { animation: none; }
   [data-stage='processing'] .paper { transform: none; }
+}
+
+/* Motion. useMotion marks a part "wait" while it is below the screen, then "go" once. */
+@keyframes rise { from { opacity: 0; filter: var(--blur, none); transform: translateY(var(--y, 16px)) scale(var(--scale, 1)); } }
+@keyframes grow {
+  from { clip-path: inset(var(--from) round var(--r)); }
+  to { clip-path: inset(0 round var(--r)); }
+}
+@keyframes draw {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+@keyframes shut {
+  from { opacity: 0; }
+  from, 56% { transform: translateY(-2px); }
+  56%, to { opacity: 1; }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .hero h1 { --y: 14px; --blur: blur(8px); animation: rise 0.6s var(--out) backwards; }
+  .hero p { --y: 8px; animation: rise 0.5s var(--out) 0.08s backwards; }
+  .hero-button { --y: 6px; animation: rise 0.4s var(--out) 0.12s backwards; }
+
+  [data-move='wait']:not(.bars-chart), .bars-chart[data-move='wait'] i,
+  :is(.receipt-copy, .privacy) [data-move='wait'] ~ *, .end [data-move='wait'] + h2 { opacity: 0; }
+
+  h2[data-move='go'], .privacy [data-move='go'] + h2 { --blur: blur(8px); animation: rise 0.6s var(--out) backwards; }
+  .receipt-copy [data-move='go'] + p, .privacy [data-move='go'] ~ div { animation: rise 0.6s var(--out) 0.08s backwards; }
+
+  .texts[data-move='go'] .text { animation: rise 0.45s var(--out) backwards; }
+  .texts[data-move='go'] .text-found { --y: -20px; --scale: 0.97; animation-delay: 0.9s; }
+  /* The highlight is a copy laid over the plain words, so both stay legible under its edge */
+  .texts[data-move='go'] mark { background: none; color: inherit; }
+  .texts[data-move='go'] mark::after { --from: 0 100% 0 0; --r: 4px; content: attr(data-text); content: attr(data-text) / ''; position: absolute; inset: 0; padding: inherit; border-radius: 4px; background: var(--violet); color: #0f0f10; line-height: normal; animation: grow 0.3s var(--out) 0.38s backwards; }
+  .texts[data-move='go'] mark + mark::after { animation-delay: 0.64s; }
+
+  .months[data-move='go'] i { --from: 100% 0 0; --r: 8px; animation: grow 0.5s var(--out) backwards; }
+  .months i:nth-child(2) { animation-delay: 0.07s; }
+  .months i:nth-child(3) { animation-delay: 0.13s; }
+  .months i:nth-child(4) { animation-delay: 0.18s; }
+  .months i:nth-child(5) { animation-delay: 0.22s; }
+  .months i:nth-child(6) { animation-delay: 0.25s; }
+  .months i:nth-child(7) { animation-delay: 0.27s; }
+  .months i:nth-child(8) { animation-delay: 0.38s; }
+  .bars-chart[data-move='go'] i { --from: 0 100% 0 0; --r: 5px; animation: grow 0.7s var(--out) backwards; }
+  .bars-chart div:nth-child(2) i { animation-delay: 0.06s; }
+  .bars-chart div:nth-child(3) i { animation-delay: 0.11s; }
+  .bars-chart div:nth-child(4) i { animation-delay: 0.15s; }
+  .notice[data-move='go'] { --y: -24px; --scale: 0.96; animation: rise 0.55s cubic-bezier(0.3, 1.25, 0.5, 1) backwards; }
+
+  .phone[data-move='go'] { --y: 60px; animation: rise 0.7s var(--out) backwards; }
+  [data-slot='tabs-panel']:is([data-activation-direction='down'], [data-activation-direction='up']) img { --y: 24px; animation: rise 0.28s var(--out); }
+  [data-slot='tabs-panel'][data-activation-direction='up'] img { --y: -24px; }
+  [data-slot='tabs-panel'][data-ending-style] { display: none; }
+  [data-slot='tabs-tab'] { transition: background-color 0.2s var(--out); }
+  .shot-text { transition: grid-template-rows 0.22s var(--out), visibility 0.22s; }
+
+  .privacy [data-move='go'] path:nth-child(1) { animation: draw 0.6s var(--out) backwards; }
+  .privacy [data-move='go'] path:nth-child(2) { animation: shut 0.5s var(--out) 0.38s backwards; }
+  .privacy [data-move='go'] path:nth-child(3) { --y: 0; animation: rise 0.3s var(--out) 0.38s backwards; }
+
+  .senders [data-move='go'] { --y: 12px; animation: rise 0.4s var(--out) backwards; }
+  .senders li:nth-child(2) { animation-delay: 0.055s; }
+  .senders li:nth-child(3) { animation-delay: 0.105s; }
+  .senders li:nth-child(4) { animation-delay: 0.15s; }
+  .senders li:nth-child(5) { animation-delay: 0.19s; }
+  .senders li:nth-child(6) { animation-delay: 0.22s; }
+  .senders li:nth-child(7) { animation-delay: 0.245s; }
+  .senders li:nth-child(8) { animation-delay: 0.265s; }
+  .senders li:nth-child(9) { animation-delay: 0.28s; }
+  .senders li:nth-child(10) { animation-delay: 0.29s; }
+  @media (max-width: 720px) {
+    /* Two to a row: each row arrives as it is reached */
+    .senders li:nth-child(odd) { animation-delay: 0s; }
+    .senders li:nth-child(even) { animation-delay: 0.06s; }
+  }
+
+  [data-slot='accordion-panel'] { height: var(--accordion-panel-height); overflow: hidden; transition: height 0.24s var(--out); }
+  [data-slot='accordion-panel']:is([data-starting-style], [data-ending-style]) { height: 0; }
+  [data-slot='accordion-panel'][data-ending-style] { transition-duration: 0.18s; }
+  [data-slot='accordion-trigger'] svg { transition: transform 0.2s var(--out); }
+
+  .end .mark { overflow: visible; }
+  .end [data-move='go'] rect { --y: 180px; animation: rise 0.5s var(--out) backwards; }
+  .end [data-move] rect:nth-child(2) { animation-delay: 0.11s; }
+  .end [data-move] rect:nth-child(n + 3) { animation-delay: 0.2s; }
+  .end [data-move='go'] rect:nth-child(5) { --from: 0 100% 0 0; --r: 36px; animation: grow 0.5s var(--out) 0.52s backwards; }
+  .end [data-move='go'] + h2 { --blur: blur(8px); animation: rise 0.6s var(--out) 0.34s backwards; }
 }

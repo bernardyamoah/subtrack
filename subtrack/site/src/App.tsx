@@ -5,9 +5,10 @@ import latest from '../public/downloads/latest.json'
 import { Backdrop } from './Backdrop'
 import { FAQ, SENDERS, SHOTS } from './data'
 import { Finder } from './Finder'
-import { Brand, Icon, Mark } from './icons'
+import { Brand, Icon, Lock, Mark } from './icons'
 import { Printer } from './Printer'
 import LightRays from './react-bits/LightRays'
+import { useMotion } from './useMotion'
 
 function Download({ onTap, small }: { onTap: () => void; small?: boolean }) {
   return (
@@ -39,17 +40,17 @@ const BARS = [['Subscriptions', '1,134', 100], ['Transfers', '900', 79], ['Givin
 function WhatItDoes() {
   return (
     <section id="what" className="stack">
-      <h2>What it does</h2>
+      <h2 data-move="">What it does</h2>
       <div className="cards">
         <article className="card card-wide">
           <div className="card-copy">
             <h3>Reads your texts</h3>
             <p>MoMo and bank alerts, read right on your phone. Chats are never touched, and login codes are skipped.</p>
           </div>
-          <div className="texts">
+          <div className="texts" data-move="">
             <div className="text">
               <span className="text-from"><Brand id="ecobank" size={22} />Ecobank<span>5 Nov</span></span>
-              <span className="text-body">Card ending 4471 debited <mark>GHS 140.00</mark> at <mark>NETFLIX.COM</mark></span>
+              <span className="text-body">Card ending 4471 debited <mark data-text="GHS 140.00">GHS 140.00</mark> at <mark data-text="NETFLIX.COM">NETFLIX.COM</mark></span>
             </div>
             <div className="text text-found">
               <Brand id="netflix" size={40} />
@@ -60,19 +61,19 @@ function WhatItDoes() {
         </article>
         <article className="card card-demo">
           <div>
-            <div className="months" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></div>
+            <div className="months" data-move="" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></div>
             <div className="months-ends"><span>May</span><span>Next, 1 Dec</span></div>
           </div>
           <div className="card-copy"><h3>Finds what repeats</h3><p>DStv, seven months running. It goes on your list with its next date.</p></div>
         </article>
         <article className="card card-demo">
-          <div className="bars-chart">
+          <div className="bars-chart" data-move="">
             {BARS.map(([name, amount, width]) => <div key={name}><span>{name}</span><i style={{ width: `${width}%` }} /><span>{amount}</span></div>)}
           </div>
           <div className="card-copy"><h3>Sorts the rest</h3><p>Transfers, giving, transport. See where everything else goes.</p></div>
         </article>
         <article className="card card-demo">
-          <div className="notice"><Mark size={36} /><span><strong>ChatGPT Plus charges Wednesday</strong><small>GH₵ 260 from your Stanbic card</small></span></div>
+          <div className="notice" data-move=""><Mark size={36} /><span><strong>ChatGPT Plus charges Wednesday</strong><small>GH₵ 260 from your Stanbic card</small></span></div>
           <div className="card-copy"><h3>Reminds you first</h3><p>A heads-up two days before a subscription charges.</p></div>
         </article>
       </div>
@@ -97,19 +98,21 @@ function InsideTheApp() {
     <section id="app" className="card inside" ref={section}>
       <Tabs defaultValue="home" orientation="vertical">
         <div className="inside-copy">
-          <h2>Inside the app</h2>
+          <h2 data-move="">Inside the app</h2>
           <TabsList aria-label="Screens">
             {SHOTS.map(([id, name, text]) => (
               <TabsTab key={id} value={id} aria-labelledby={`shot-${id}`} aria-describedby={`shot-${id}-text`}>
                 <span id={`shot-${id}`}>{name}</span>
-                <span id={`shot-${id}-text`} className="shot-text">{text}</span>
+                <span id={`shot-${id}-text`} className="shot-text"><span>{text}</span></span>
               </TabsTab>
             ))}
           </TabsList>
         </div>
         {SHOTS.map(([id, name]) => (
           <TabsPanel key={id} value={id}>
-            <img src={`/img/screens/ray-${id}.webp`} alt={`${name} screen in subtrack`} width={780} height={1688} loading="lazy" decoding="sync" />
+            <div className="phone" data-move="">
+              <img src={`/img/screens/ray-${id}.webp`} alt={`${name} screen in subtrack`} width={780} height={1688} loading="lazy" decoding="sync" />
+            </div>
           </TabsPanel>
         ))}
       </Tabs>
@@ -120,7 +123,7 @@ function InsideTheApp() {
 function Questions() {
   return (
     <section id="faq" className="split split-top">
-      <h2>Questions</h2>
+      <h2 data-move="">Questions</h2>
       <Accordion className="card faq" multiple hiddenUntilFound defaultValue={[FAQ[0][0]]}>
         {FAQ.map(([question, answer]) => (
           <AccordionItem key={question} value={question}>
@@ -136,6 +139,7 @@ function Questions() {
 export default function App() {
   const [steps, setSteps] = useState<'hero' | 'end' | null>(null)
   const heroTap = () => setSteps('hero')
+  useMotion()
 
   return (
     <>
@@ -169,10 +173,10 @@ export default function App() {
             <InsideTheApp />
             <section className="split">
               <Printer />
-              <div className="receipt-copy"><h2>Your month, on a receipt</h2><p>Save it, or share it in one tap.</p></div>
+              <div className="receipt-copy"><h2 data-move="">Your month, on a receipt</h2><p>Save it, or share it in one tap.</p></div>
             </section>
             <section id="privacy" className="privacy">
-              <Icon name="lock" size={56} stroke={1.3} />
+              <Lock />
               <h2>Your texts stay on your phone</h2>
               <div>
                 <p>They are read on the phone. Nothing from them is sent unless you turn on Use AI.</p>
@@ -181,9 +185,9 @@ export default function App() {
               </div>
             </section>
             <section className="stack">
-              <h2>Works with the texts you already get</h2>
+              <h2 data-move="">Works with the texts you already get</h2>
               <ul className="senders">
-                {SENDERS.map(([id, name, kind]) => <li className="card" key={id}><Brand id={id} size={44} /><span><strong>{name}</strong><small>{kind}</small></span></li>)}
+                {SENDERS.map(([id, name, kind]) => <li className="card" data-move="" key={id}><Brand id={id} size={44} /><span><strong>{name}</strong><small>{kind}</small></span></li>)}
               </ul>
             </section>
             <Questions />
@@ -192,7 +196,7 @@ export default function App() {
         <div className="end">
           <Backdrop className="beam"><LightRays raysColor="#998EFF" lightSpread={0.8} rayLength={3} raysSpeed={0.7} intensity={0.9} /></Backdrop>
           <div className="page end-inner">
-            <Mark size={88} />
+            <div data-move=""><Mark size={88} /></div>
             <h2>Find yours</h2>
             <Download onTap={() => setSteps('end')} />
             <InstallSteps shown={steps === 'end'} />
