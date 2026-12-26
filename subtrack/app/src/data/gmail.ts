@@ -103,6 +103,12 @@ export async function removeAccount(email: string) {
   cache = null;
 }
 
+/** Settings → Wipe data: every account and all kept mail, whether or not Google could be reached to sign out. */
+export function wipeMail() {
+  set(blank());
+  cache = null;
+}
+
 // --- Reading ------------------------------------------------------------------------------
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
@@ -207,6 +213,8 @@ async function readAccount(email: string, progress?: (total: number, read: numbe
       lookedNow += Math.min(10, ids.length - i);
       progress?.(total, box.pass.looked + lookedNow, box.kept.length + fresh.length, peek);
     }
+    // The account was removed while this page was being read: keep none of it.
+    if (!get().accounts.some((x) => x.email === email)) return null;
     const stillFirstPass = !box.pass.done;
     box = {
       kept: mergeMail(box.kept, fresh),
@@ -368,7 +376,7 @@ async function runSync(force: boolean, onProgress?: MailProgress, pages = Infini
   // While a first pass is still working back through a mailbox, every run continues it.
   if (!accounts.length || (!force && !stillReading() && last && Date.now() - Date.parse(last) < EVERY_MS)) return 0;
   const emails = await loadMail(onProgress, pages);
-  if (!emails) return get().accounts.every((a) => a.signedOut) ? null : 0;
+  if (!emails) return get().accounts.length && get().accounts.every((a) => a.signedOut) ? null : 0;
   // Every receipt is a payment: the spending log gets them too, not only the repeats.
   // Every account read: entries from mail the reader no longer counts can go.
   await captureFromMail(emails, get().accounts.every((a) => !a.signedOut)).catch(() => null);

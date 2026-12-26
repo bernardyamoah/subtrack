@@ -48,9 +48,14 @@ type AiState = {
   screened: string[];
 };
 
-const useAiStore = create<AiState>()(persist((): AiState => ({ asked: [], suggest: {}, screened: [] }), { name: 'subtrack.ai', storage: createJSONStorage(() => globalThis.localStorage) }));
+const blank = (): AiState => ({ asked: [], suggest: {}, screened: [] });
+
+const useAiStore = create<AiState>()(persist(blank, { name: 'subtrack.ai', storage: createJSONStorage(() => globalThis.localStorage) }));
 export const useAiSuggest = () => useAiStore((s) => s.suggest);
 const ai = () => useAiStore.getState();
+
+/** Settings → Wipe data: the place names sent to the AI, and what it answered. */
+export const wipeAi = () => useAiStore.setState(blank());
 
 /** How sure the AI must be to file a place on its own, and to show its guess at all. */
 export const SURE = 0.5;
@@ -140,7 +145,7 @@ export async function screenPendingWithAi() {
       if (a.yes !== null && a.yes < NOT_A_PLAN.text) no.add(texts[i].id);
     });
   }
-  if (emails.length) {
+  if (emails.length && getSettings().aiSortOk) {
     const r = await askPlans('email', emails.map((p) => ({ name: p.name.slice(0, 120), hint: p.evidence.text.replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 120) })));
     r?.forEach((a, i) => {
       done.push(emails[i].id);

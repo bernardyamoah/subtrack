@@ -1,4 +1,6 @@
+import { reloadAppAsync } from 'expo';
 import { router } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -7,44 +9,61 @@ import { Dialog } from '@/components/dialog';
 import { HoldRing } from '@/components/hold-ring';
 import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
-import { showToast } from '@/components/toast';
+import { wipeAi } from '@/data/ai-sort';
 import { resetFx } from '@/data/fx';
-import { removeAccount, useGmail, useGmailStore } from '@/data/gmail';
+import { removeAccount, useGmail, useGmailStore, wipeMail } from '@/data/gmail';
 import { notificationsEnabled, wipeAlerts } from '@/data/notification-feed';
-import { resetOnboarding } from '@/data/onboarding';
 import { setPrefs } from '@/data/prefs';
 import { resetSettings, useSettings } from '@/data/settings';
-import { useSpending, wipeCustomCategories, wipeExpenses } from '@/data/spending';
-import { useData, wipeReview, wipeSubscriptions } from '@/data/store';
+import { useSpending, wipeSpending } from '@/data/spending';
+import { useData, wipeData } from '@/data/store';
+import { markWipe } from '@/data/wipe-mark';
 import { haptic } from '@/lib/haptics';
+import { wipeReceipts } from '@/lib/share-receipt';
 import { useTheme } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 let wiping = false;
+/** Longest to wait for Google to answer a sign-out: the wipe goes on without it. */
+const SIGN_OUT_MS = 10_000;
 
-/** Everything on the phone goes, in this order, Gmail included, and the app starts over from its first run. */
+/** Back to a fresh install: every store the app keeps. */
+function clearStores() {
+  // First, so a check that is about to start sees the first run and stops.
+  setPrefs({ onboarded: false, theme: 'system', hideAmounts: false, readNotes: [], receiptSplit: true, homeSort: 'newest', calendarSort: 'newest', spendSort: 'newest' });
+  wipeData();
+  wipeSpending();
+  wipeAi();
+  wipeMail();
+  resetSettings();
+  resetFx();
+}
+
+/** Everything on the phone goes, Gmail included, and the app starts over from its first run. */
 async function wipeEverything() {
   // A second hold (or the dialog) while one wipe is still signing out of Gmail does nothing.
   if (wiping) return;
   wiping = true;
+  markWipe();
+  const mailboxes = useGmailStore.getState().accounts;
+  clearStores();
+  await wipeAlerts().catch(() => {});
   try {
-    wipeSubscriptions();
-    wipeReview();
-    wipeExpenses();
-    wipeAlerts();
-    wipeCustomCategories();
-    resetSettings();
-    resetFx();
-    setPrefs({ theme: 'system', hideAmounts: false, readNotes: [] });
-    // One at a time: each signs out of Google before the next. A failed sign-out doesn't stop the wipe.
-    for (const a of useGmailStore.getState().accounts) await removeAccount(a.email).catch(() => {});
-    // Back to the first run: the welcome, then the scan.
-    resetOnboarding();
-    router.replace('/onboarding');
-    showToast('Everything on this phone was wiped', { tone: 'deleted' });
-  } finally {
-    wiping = false;
+    wipeReceipts();
+  } catch {
+    // Only cached images: Android clears them too.
   }
+  // One at a time: each signs out of Google before the next. A failed or stuck sign-out doesn't stop the wipe.
+  for (const a of mailboxes) await Promise.race([removeAccount(a.email).catch(() => {}), new Promise((r) => setTimeout(r, SIGN_OUT_MS))]);
+  // A scan, Gmail check or AI reply already under way may have saved something since. Clear again, then
+  // restart so none of them lives on; the next start clears whatever they save before that (wipe-mark).
+  clearStores();
+  await wipeAlerts().catch(() => {});
+  router.replace('/onboarding');
+  await Updates.reloadAsync()
+    .catch(() => reloadAppAsync())
+    .catch(() => {});
+  wiping = false;
 }
 
 /** F09 Wipe everything: what goes (plans, payments, sources), export first, then hold to wipe. */

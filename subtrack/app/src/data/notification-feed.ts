@@ -64,5 +64,8 @@ export async function drainAlerts(texts: Sms[]): Promise<Sms[]> {
   }
 }
 
-/** Settings → Wipe data: forget every alert. */
-export const wipeAlerts = () => useFeed.setState({ alerts: [], lastAt: null, count: 0 });
+/** Settings → Wipe data: forget every alert, and the ones still queued by the listener. */
+export async function wipeAlerts() {
+  useFeed.setState({ alerts: [], lastAt: null, count: 0 });
+  await PaymentNotifications?.drain();
+}

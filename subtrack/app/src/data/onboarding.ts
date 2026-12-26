@@ -5,6 +5,7 @@ import type { Href } from 'expo-router';
 import { PermissionsAndroid } from 'react-native';
 
 import { setPrefs, usePrefs } from '@/data/prefs';
+import { clearWipeMark } from '@/data/wipe-mark';
 import { pendingFor } from '@/data/review-items';
 import { inbox, shortcutLast } from '@/data/sms-inbox';
 import type { Pending } from '@/data/store';
@@ -23,9 +24,10 @@ const ios = process.env.EXPO_OS === 'ios';
 // First-run state, saved on the device by the prefs store (hydrated synchronously, so the
 // tabs layout can decide on its redirect before the first frame).
 export const isOnboarded = () => usePrefs.getState().onboarded;
-export const finishOnboarding = () => setPrefs({ onboarded: true });
-/** Settings → wipe: forget onboarding so the next screen is the welcome. */
-export const resetOnboarding = () => setPrefs({ onboarded: false });
+export function finishOnboarding() {
+  clearWipeMark();
+  setPrefs({ onboarded: true });
+}
 
 // --- Where to look (step 2) and the steps that follow from it ---------------------------
 

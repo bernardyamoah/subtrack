@@ -239,12 +239,5 @@ export function addScanResults(found: Omit<Subscription, 'id'>[], toReview: Pend
   });
 }
 
-/** Settings → Wipe data: the plans, with their charges and reminders. Review and the scan stats stay. */
-export function wipeSubscriptions() {
-  set({ subscriptions: [], reminders: {}, cancelled: [] });
-}
-
-/** Settings → Wipe data: the Review queue, including the cards you turned down (they may come back on the next scan). */
-export function wipeReview() {
-  set({ pending: [], dismissed: [] });
-}
+/** Settings → Wipe data: all of it. Plans, Review, reminders, one-time marks and what the scans read. */
+export const wipeData = () => set(empty());

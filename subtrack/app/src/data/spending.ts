@@ -588,15 +588,5 @@ export function moveCategory(from: number, to: number) {
   });
 }
 
-/** Settings → Wipe data: the log, your rules and what you removed; categories stay. */
-export function wipeExpenses() {
-  set({ expenses: [], rules: {}, removed: [], capturedAt: null, balances: [], names: {}, leftOut: [] });
-}
-
-/** Settings → Wipe data: categories you made; payments filed under them go to Other. */
-export function wipeCustomCategories() {
-  set((s) => {
-    const gone = new Set(s.categories.filter((k) => k.custom).map((k) => k.id));
-    return { categories: s.categories.filter((k) => !k.custom), expenses: s.expenses.map((e) => (gone.has(e.category) ? { ...e, category: 'other' } : e)) };
-  });
-}
+/** Settings → Wipe data: the log, your rules and names, and the categories back to the built-in ones as they came. */
+export const wipeSpending = () => set({ ...empty(), leftOut: [] });

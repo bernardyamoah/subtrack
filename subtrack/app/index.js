@@ -1,3 +1,10 @@
+// A wipe that was cut short is finished first, before anything reads what's saved.
+try {
+  require('./src/data/wipe-mark').finishWipe();
+} catch (e) {
+  console.warn('[wipe] could not finish', String(e));
+}
+
 // The app's entry. Background work must be registered before anything else loads, because
 // Android can start the app with no screen just to run it:
 // - "SubtrackPaymentSms": a payment text arrived (modules/sms-inbox PaymentSmsReceiver).

@@ -17,6 +17,13 @@ export function download(name: string, href: string) {
   a.click();
 }
 
+/** Settings → Wipe data: the receipt images left in the cache by sharing. */
+export function wipeReceipts() {
+  if (web) return;
+  const dir = new Directory(Paths.cache, 'receipts');
+  if (dir.exists) dir.delete();
+}
+
 /** A receipt view as a PNG: a temp file on the phone, a data URI on the web. */
 export const captureReceipt = (view: unknown) => capturePng(view);
 
