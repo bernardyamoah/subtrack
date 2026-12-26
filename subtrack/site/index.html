@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>subtrack · Every payment that leaves, found for you</title>
+    <meta name="description" content="See every subscription you pay for, straight from your MoMo and bank texts. Free for Android. Your texts stay on your phone." />
+    <link rel="canonical" href="https://subtrack.bernardyamoah.com/" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#040506" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="subtrack · Every payment that leaves, found for you" />
+    <meta property="og:description" content="See every subscription you pay for, straight from your MoMo and bank texts. Free for Android. Your texts stay on your phone." />
+    <meta property="og:url" content="https://subtrack.bernardyamoah.com/" />
+    <meta property="og:image" content="https://subtrack.bernardyamoah.com/img/og-ray.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/img/mark-ink.png" />
+    <script>
+      // The HTML is the finished page. This hides the payments only where the radar scan will bring them
+      // back, and gives up after 2.5 s if it never starts (no WebGL2, a script error, a slow phone).
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('scan')
+        setTimeout(function () { document.documentElement.classList.remove('scan') }, 2500)
+      }
+    </script>
+    <noscript><style>[data-slot='accordion-panel'][hidden], .shot-text { display: block !important }</style></noscript>
+    <script defer src="https://umami.bernardyamoah.com/script.js" data-website-id="924d1643-b074-405b-9e44-a22e2c509554"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/entry.tsx"></script>
+  </body>
+</html>
