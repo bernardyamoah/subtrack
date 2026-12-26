@@ -1,0 +1,22 @@
+# subtrack
+
+> A free Android app that finds every subscription you pay for in your MoMo and bank texts, and reminds you before each one charges.
+
+- Reads payment texts from MTN MoMo, Telecel Cash, AT Money, Ecobank, GCB, Stanbic, Absa, Fidelity, CalBank and Standard Chartered in Ghana.
+- Finds payments that repeat and lists them with their next date. The rest is sorted into transfers, giving, transport and more.
+- Reminds you two days before a subscription charges.
+- Shows a calendar of charges, spending by category, what each plan has cost so far and how to cancel it, and a monthly receipt to save or share.
+- Needs Android 7 or later. There is no iPhone version, because iPhones don't let apps read texts.
+- Not on the Play Store yet. It is downloaded from the home page.
+
+## Privacy
+
+- Texts are read on the phone. Chats are never touched, and login codes are skipped.
+- There is no account, and it never asks for a PIN or bank password.
+- Use AI is off until you turn it on. It then sends shop names, rough amounts, payment notes, and receipt senders and subjects to be sorted, never full texts.
+- Gmail receipts are optional.
+
+## Links
+
+- [Home page and download](https://subtrack.bernardyamoah.com/): what it does, how to install it, and answers to common questions
+- [Latest version](https://subtrack.bernardyamoah.com/downloads/latest.json): version number, download address, size and checksum, as JSON
